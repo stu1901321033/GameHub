@@ -71,7 +71,7 @@
     return no ? sample(unseen, need, null) : null;
   }
 
-  const N = { easy: 3, hard: 44 };
+  const N = { easy: 3, hard: 44 }, MOST = 160, BUDGET = 110, now = () => performance.now();
   function chooseCard(G, s, level) {
     const L = legal(G.hands[s], G.trick, G.con.t, s);
     if (L.length === 1) return L[0];
@@ -80,7 +80,9 @@
     // Анонсите са известни на всички след първата взятка; преди това ботът брои само своите.
     const dp = B.declPoints(G.decl.map((d, i) => i === s || G.log.length >= 4 ? d : []));
     const tot = L.map(() => 0), me = team(s);
-    for (let n = 0; n < (N[level] || N.hard); n++) {
+    // Силният бот пробва колкото повече раздавания, толкова по-добре, но спира, преди да забави телефона.
+    const t0 = now();
+    for (let n = 0; level === 'easy' ? n < N.easy : n < N.hard || (n < MOST && now() - t0 < BUDGET); n++) {
       const h = sample(unseen, need, no); h[s] = G.hands[s];
       L.forEach((c, i) => {
         const r = rollout({ hands: h.map(x => x.slice()), trick: G.trick.slice(), turn: s, raw: G.raw.slice(), tk: G.tk.slice(), t: G.con.t, left: 32 - G.log.length }, c);
