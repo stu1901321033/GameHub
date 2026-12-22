@@ -133,7 +133,8 @@
     if (code.length !== 5) { S = { at: 'home', err: 'Кодът е от 5 букви и цифри.' }; return draw(); }
     myName(); joinCode = code; S = { at: 'wait', t: `Свързване с маса ${code}…` }; const my = S; draw();
     try {
-      const l = await Net.join('tabla-' + code, { onState: s => { if (S.at === 'game') { lost = false; show(s); } else early = s; }, onLost: () => { lost = true; draw(); } });
+      const l = await Net.join('tabla-' + code, { onState: s => { if (S.at === 'game') { lost = false; show(s); } else early = s; }, onLost: () => { lost = true; draw(); },
+        onClosed: () => { leave(); S = { at: 'home', err: 'Домакинът затвори масата.' }; draw(); } });
       if (S !== my) return l.close();
       link = l; lost = false; S = { at: 'game' }; view = null;
       link.publish({ u: uid, n: me.name });

@@ -175,7 +175,8 @@
     myName(); joinCode = code; S = { at: 'wait', t: `Свързване с маса ${code}…` }; const my = S; draw();
     try {
       out = []; hk = ''; skey = null; early = null;
-      const l = await Net.join('varkolak-' + code, { onState, onLost: () => { lost = true; draw(); } });
+      const l = await Net.join('varkolak-' + code, { onState, onLost: () => { lost = true; draw(); },
+        onClosed: () => { leave(); S = { at: 'home', err: 'Домакинът затвори масата.' }; draw(); } });
       if (S !== my) return l.close();
       link = l; lost = false; S = { at: 'game' }; view = null; flush();
       if (early) { show(early); early = null; } else draw();

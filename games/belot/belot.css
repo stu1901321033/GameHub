@@ -72,7 +72,7 @@ legend{float:left;font-weight:600;margin-right:4px}
 .pl.on .nm{background:var(--gold);color:var(--ink)}
 .pl.off .nm{opacity:.6}
 .dl{font-size:13px;color:var(--soft)}
-.mini{display:flex;height:54px}.mini i{width:36px;height:54px;margin-left:-29px;border-radius:4px;background:var(--belot-back);background-color:var(--linen);border:1.500px solid var(--linen);box-shadow:-1px 0 3px #0006}.mini i:first-child{margin-left:0}
+.mini{display:flex;height:54px}.mini i{width:36px;height:54px;margin-left:-29px;border-radius:4px;background:var(--card-back);background-color:var(--linen);border:1.500px solid var(--linen);box-shadow:-1px 0 3px #0006}.mini i:first-child{margin-left:0}
 .backs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.backs button{display:grid;justify-items:center;gap:6px;padding:10px 4px 8px;border-radius:12px;background:var(--night);color:var(--linen);font-weight:700;font-size:15px}
 .backs i{width:56px;height:84px;border-radius:6px;border:2px solid var(--linen);background-color:var(--linen)}
 .backs button[aria-pressed=true]{background:var(--linen);color:var(--ink);box-shadow:0 0 0 3px var(--gold)}

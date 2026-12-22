@@ -1,0 +1,74 @@
+/* Бот за сантасе. Знае само своите карти, изиграното и показаното от противника: раздава останалите
+   наслуки много пъти, доиграва наум и избира хода с най-добър среден резултат. */
+(function (root) {
+  const E = root.Santase || require('./engine.js');
+  const { suit, rank, power, value, beats, legal, marriage, outcome, shuffle, DECK } = E;
+
+  /** Бърз избор на карта за доиграването наум. */
+  function quick(hand, led, t, hard, n) {
+    const L = legal(hand, led, t, hard);
+    if (L.length === 1) return L[0];
+    const pair = c => (rank(c) === 5 || rank(c) === 6) && hand.includes(c ^ 3), cost = c => value(c) + (suit(c) === t ? 9 : 0) + (pair(c) ? 14 : 0) + Math.random();
+    const low = l => l.reduce((a, c) => cost(c) < cost(a) ? c : a);
+    if (led === undefined) {
+      const m = L.filter(c => marriage(hand, c, t, n)).sort((a, b) => (suit(b) === t) - (suit(a) === t) || value(a) - value(b));
+      if (m.length) return m[0];
+      if (hard) { const top = L.filter(c => rank(c) === 7); if (top.length) return top.find(c => suit(c) === t) ?? top[0]; }
+      return low(L);
+    }
+    const win = L.filter(c => beats(c, led, t));
+    if (win.length) {
+      const own = win.filter(c => suit(c) === suit(led) && suit(c) !== t);
+      if (hard) return own.length ? own.reduce((a, c) => power(c) > power(a) ? c : a) : low(win);
+      if (own.length && (value(own[own.length - 1]) >= 10 || Math.random() < .5)) return own.reduce((a, c) => value(c) > value(a) ? c : a);
+      if (value(led) >= 10 || Math.random() < .15) return low(win);
+    }
+    return low(L);
+  }
+  /** Доиграва раздаването; връща печалбата в точки от гледна точка на me. */
+  function rollout(W, me, first) {
+    const { hands, talon, t, closed, pts, tk } = W; let { turn, led, n } = W, c = first;
+    for (;;) {
+      const hard = closed !== null || !talon.length;
+      if (c === undefined) c = quick(hands[turn], led, t, hard, n);
+      if (led === undefined) { const m = marriage(hands[turn], c, t, n); if (m && (pts[turn] += m) >= 66) return gain(turn); }
+      hands[turn].splice(hands[turn].indexOf(c), 1);
+      if (led === undefined) { led = c; turn = 1 - turn; c = undefined; continue; }
+      const w = beats(c, led, t) ? turn : 1 - turn;
+      pts[w] += value(c) + value(led); tk[w]++; n++; led = c = undefined; turn = w;
+      if (closed === null && talon.length) { hands[w].push(talon.shift()); hands[1 - w].push(talon.shift()); }
+      if (!hands[0].length && closed === null) pts[w] += 10;
+      if (pts[w] >= 66) return gain(w);
+      if (!hands[0].length) return gain(null);
+    }
+    function gain(w) { const r = outcome(w, pts, tk, closed); return (r.w === null ? 0 : r.w === me ? r.p : -r.p) + (pts[me] - pts[1 - me]) / 400; }
+  }
+
+  const N = { easy: 3, hard: 110 };
+  /** Връща действие: { k: 'swap' }, { k: 'close' } или { k: 'play', x: карта }. */
+  function choose(G, s, level) {
+    if (E.canSwap(G, s) && (level !== 'easy' || Math.random() < .6)) return { k: 'swap' };
+    const o = 1 - s, hand = G.hands[s], led = G.trick[0]?.c, L = legal(hand, led, G.trump, E.strict(G));
+    const shut = E.canAct(G, s), up = G.talon[G.talon.length - 1];
+    if (L.length === 1 && !shut) return { k: 'play', x: L[0] };
+    // Видени: моите, изиграните, откритият коз и картите, които противникът е показал.
+    const gone = new Set([...hand, ...G.seen, ...(led === undefined ? [] : [led]), ...G.known[o]]); if (up !== undefined) gone.add(up);
+    const free = DECK.filter(c => !gone.has(c)), need = G.hands[o].length - G.known[o].length;
+    // При строга игра отговорите му издават какво няма.
+    const cant = free.filter(x => G.log.some(([a, b, q]) => q === o && !legal([x, b], a, G.trump, true).includes(b)));
+    const opts = [...L.map(c => [c, false]), ...(shut ? L.map(c => [c, true]) : [])], tot = opts.map(() => 0);
+    for (let i = 0; i < (N[level] || N.hard); i++) {
+      const mix = shuffle(free.slice()).sort((a, b) => cant.includes(a) - cant.includes(b));
+      const his = [...G.known[o], ...mix.slice(0, need)], rest = mix.slice(need); if (up !== undefined) rest.push(up);
+      if (cant.length) { const u = rest.pop(); shuffle(rest); if (u !== undefined) rest.push(u); }
+      opts.forEach(([c, cl], k) => {
+        const hands = []; hands[s] = hand.slice(); hands[o] = his.slice();
+        tot[k] += rollout({ hands, talon: rest.slice(), t: G.trump, closed: cl ? s : G.closed, pts: G.pts.slice(), tk: G.tk.slice(), turn: s, led, n: G.n }, s, c);
+      });
+    }
+    const best = tot.indexOf(Math.max(...tot));
+    return opts[best][1] ? { k: 'close' } : { k: 'play', x: opts[best][0] };
+  }
+  root.SantaseBot = { choose };
+  if (typeof module !== 'undefined') module.exports = root.SantaseBot;
+})(typeof window !== 'undefined' ? window : globalThis);

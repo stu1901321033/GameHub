@@ -24,8 +24,7 @@
   const tidy = x => typeof x === 'string' ? x.replace(/[<>&"'`]/g, '') : Array.isArray(x) ? x.map(tidy) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, tidy(v)])) : x;
   const pts = n => n === 1 ? '1 точка' : n + ' точки';
 
-  const me = { name: clean(store.get('name', '')), level: store.get('level', 'hard'), sound: store.get('sound', true), back: store.get('back', 'shevitsa') };
-  BelotBacks.use(me.back);
+  const me = { name: clean(store.get('name', '')), level: store.get('level', 'hard'), sound: store.get('sound', true), back: Backs.get() };
   let S = { at: 'home' };            // състояние на екрана
   let host = null, link = null;      // host: аз водя играта; link: връзка към домакин
   let view = null, prev = null;      // последното показано състояние
@@ -157,12 +156,7 @@
       this.seats = this.seats.map(x => x.k === 'free' ? { k: 'bot', n: names.pop() } : x);
       this.calm(); this.ready.clear(); this.G = B.create(target); this.changed();
     }
-    close() {
-      this.dead = true; clearTimeout(this.timer);
-      const net = this.net; if (!net) return;
-      // Първо казва на гостите, че масата се затваря.
-      net.publish(() => ({ closed: true })); setTimeout(() => net.close(), 600);
-    }
+    close() { this.dead = true; clearTimeout(this.timer); if (this.net) this.net.close(); }
   }
 
   // ================= действия =================
@@ -198,17 +192,11 @@
     if (code.length !== 5) { S = { at: 'home', err: 'Кодът е от 5 букви и цифри.' }; return draw(); }
     myName(); joinCode = code; S = { at: 'wait', t: `Свързване с маса ${code}…` }; const my = S; draw();
     try {
-      const cb = { onState: s => { s = tidy(s); if (s.closed) { if (link || S === my) gone(); return; } if (S.at === 'game') { lost = false; show(s); } else early = s; }, onLost: () => { lost = true; draw(); } };
-      let l;
-      // Домакинът може тъкмо да праща линка от друго приложение: опитва още известно време.
-      for (let i = 0; !l; i++) {
-        try { l = await Net.join('belot-' + code, cb); }
-        catch (e) {
-          if ((e.type || e.message) !== 'peer-unavailable' || i > 7 || S !== my) throw e;
-          S.t = `Търся маса ${code}. Домакинът трябва да е отворил играта…`; draw(); await new Promise(r => setTimeout(r, 4000));
-          if (S !== my) return;
-        }
-      }
+      const l = await Net.join('belot-' + code, {
+        onState: s => { s = tidy(s); if (S.at === 'game') { lost = false; show(s); } else early = s; },
+        onLost: () => { lost = true; draw(); }, onClosed: () => { if (link || S === my) gone(); },
+        onWait: () => { if (S === my) { S.t = `Търся маса ${code}. Домакинът трябва да е отворил играта…`; draw(); } }
+      });
       if (S !== my) return l.close();
       link = l; lost = false; S = { at: 'game' }; view = null;
       link.publish({ u: uid, n: me.name });
@@ -257,7 +245,7 @@
       <div class="panel">${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
       <label>Твоето име<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Играч" value="${esc(me.name)}"></label>
       <button class="btn main" data-do="accept">Седни на масата</button><button class="btn ghost" data-do="decline">Към белота</button></div></section>`;
-  const backs = () => `<div class="backs" role="group" aria-label="Гръб на картите">${BelotBacks.LIST.map(b => `<button type="button" data-do="back" data-x="${b.id}" aria-pressed="${b.id === me.back}"><i class="bk-${b.id}"></i>${b.name}</button>`).join('')}</div>`;
+  const backs = () => `<div class="backs" role="group" aria-label="Гръб на картите">${Backs.LIST.map(b => `<button type="button" data-do="back" data-x="${b.id}" aria-pressed="${b.id === me.back}"><i class="bk-${b.id}"></i>${b.name}</button>`).join('')}</div>`;
   const wait = () => `<section class="home"><div class="poster"><div><h1>Белот</h1><p style="text-align:center;margin-top:24px;font-weight:700" role="status">${esc(S.t)}</p></div></div><div class="panel"><button class="btn" data-do="leave">Отказ</button></div></section>`;
   const mySeat = v => v.seats.findIndex(s => host ? s.k === 'me' : s.u === uid);
 
@@ -419,7 +407,7 @@
   const url = () => location.href.split('#')[0] + '#belot-' + view.code;
   const DO = {
     solo, rules, leave, menu, chat, pick,
-    back(x) { me.back = x; store.set('back', x); BelotBacks.use(x); if (dlg.open) pick(); else draw(); },
+    back(x) { me.back = x; Backs.set(x); if (dlg.open) pick(); else draw(); },
     no: x => send({ k: 'no', x: +x }), regroup: () => { dlgFor = ''; dlg.close(); host.regroup(); },
     say(x) { DO.close(); send({ k: 'say', x: +x }); },
     sound() { me.sound = !me.sound; store.set('sound', me.sound); menu(); },

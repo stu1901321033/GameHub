@@ -7,11 +7,11 @@
 
 | Игра | Папка | Състояние |
 | --- | --- | --- |
-| Белот | `games/belot/` | готова, служи за пример |
-| Върколак | `games/varkolak/` | свободна |
-| Табла: обикновена, гюлбара и тапа | `games/tabla/` | свободна |
-| Сантасе | `games/santase/` | свободна |
-| Шах | `games/shah/` | свободна |
+| Белот | `games/belot/` | готова |
+| Върколак | `games/varkolak/` | готова |
+| Табла: обикновена, гюлбара и тапа | `games/tabla/` | готова |
+| Сантасе | `games/santase/` | готова |
+| Шах | `games/shah/` | готова |
 
 Работи само по играта, която потребителят ти е дал.
 
@@ -63,7 +63,11 @@ const net = await Net.host('<id>-' + code, {
   onLeave(pid) {}
 });
 net.publish(pid => state);   // пълното състояние за играча; pid === null значи за всички наведнъж
-const link = await Net.join('<id>-' + code, { onState(s) {}, onLost() {} });
+const link = await Net.join('<id>-' + code, {
+  onState(s) {}, onLost() {},
+  onClosed() {},        // домакинът затвори масата: излез към началото на играта
+  onWait() {}           // по желание: домакинът още не се намира, опитите продължават
+});
 link.publish({ u: uid, n: name, a: act });   // пълното състояние на играча, не само промяната
 net.close(); link.close();
 Net.inClaude                 // true, когато страницата е отворена в Claude
@@ -80,6 +84,8 @@ Net.watchTables('<id>', list => {});   // отворени маси, само в
 
 **`Cards` (`js/cards.js`)**: карта = боя*8 + ранг; бои: спатия, каро, купа, пика; рангове: 7 8 9 10 В Д К А.
 `Cards.svg(c)`, `Cards.suitSvg(s)`, `Cards.label(c)`, `Cards.RANK`, `RNAME`, `SNAME`. CSS променливи: `--back` (гръб с шевица) и `--band` (ивица шевица).
+
+**`Backs` (`js/backs.js`)**: гръбчета за игрите с карти, общ избор за всички. `Backs.LIST`, `Backs.get()`, `Backs.set(id)`, класове `bk-<id>` за преглед и CSS променлива `--card-back`.
 
 ## Вид
 

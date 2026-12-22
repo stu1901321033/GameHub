@@ -1,4 +1,4 @@
-/* Гръбчета на картите. Рисунките са собствени, без марки и отбори. */
+/* Гръбчета на картите, общи за всички игри с карти. Избраното е в CSS променливата --card-back. Рисунките са собствени, без марки и отбори. */
 (function () {
   const uri = x => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 150">${x}</svg>`)}") center/100% 100% no-repeat`;
   const check = (x0, y0, cols, rows, s) => { let d = ''; for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if ((r + c) % 2) d += `M${x0 + c * s} ${y0 + r * s}h${s}v${s}h-${s}z`; return d; };
@@ -27,9 +27,10 @@
     { id: 'f1', name: 'Формула 1', css: uri(f1) },
     { id: 'nargile', name: 'Наргиле', css: uri(nargile) }
   ];
-  window.BelotBacks = {
-    LIST,
-    use(id) { document.documentElement.style.setProperty('--belot-back', (LIST.find(b => b.id === id) || LIST[0]).css); }
-  };
+  let now = 'shevitsa';
+  try { now = JSON.parse(localStorage.getItem('cards.back') || localStorage.getItem('belot.back')) || now; } catch {}
+  const use = id => { now = (LIST.find(b => b.id === id) || LIST[0]).id; document.documentElement.style.setProperty('--card-back', LIST.find(b => b.id === now).css); };
+  use(now);
+  window.Backs = { LIST, get: () => now, set(id) { use(id); try { localStorage.setItem('cards.back', JSON.stringify(now)); } catch {} } };
   const st = document.createElement('style'); st.textContent = LIST.map(b => `.bk-${b.id}{background:${b.css}}`).join(''); document.head.append(st);
 })();

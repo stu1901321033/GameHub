@@ -15,6 +15,8 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
     await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: !fs.existsSync(FF) ? '' : [['Sofia Sans', 'sofia-sans'], ['Sofia Sans Extra Condensed', 'sofia-sans-extra-condensed']].flatMap(([n, d]) => ['cyrillic', 'latin'].map(u => `@font-face{font-family:"${n}";font-weight:1 1000;src:url(data:font/woff2;base64,${fs.readFileSync(`${FF}/${d}/files/${d}-${u}-wght-normal.woff2`).toString('base64')});unicode-range:${u === 'latin' ? 'U+0-FF,U+2000-206F' : 'U+0400-04FF'}}`)).join('') }));
     await c.addInitScript(() => { window.BELOT_PEER = { host: '127.0.0.1', port: 9123, path: '/', config: { iceServers: [] } }; });
     if (init) await c.addInitScript(init);
+    // Паузите на ботовете се ускоряват, за да не чака тестът.
+    await c.addInitScript(() => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms >= 700 && ms <= 1700 ? ms / 10 : ms, ...a); });
     return c;
   };
   const page = async (c, at = '#belot') => { const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); await p.goto('http://localhost:8123/' + at); if (at) await p.waitForSelector('#name'); return p; };

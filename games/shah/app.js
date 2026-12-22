@@ -192,7 +192,8 @@
           if (!s || !Array.isArray(s.seats) || s.seats.length !== 2 || (s.G && (typeof s.G.m !== 'string' || !Array.isArray(s.G.tm) || (s.G.ph === 'over' && !s.G.res)))) return;
           // Закъсняло състояние отпреди моя ход: изчаква се потвърждението.
           if (ahead) { if (s.G && s.G.v < ahead.v && Date.now() - ahead.t < 9000) { lost = false; return; } ahead = null; } if (mine && link === mine) { lost = false; show(s); } else if (S === at) early = s; },
-        onLost: () => { if (mine && link === mine) { lost = true; draw(); } }
+        onLost: () => { if (mine && link === mine) { lost = true; draw(); } },
+        onClosed: () => { if (S === at || (mine && link === mine)) { leave(); S = { at: 'home', err: 'Домакинът затвори масата.' }; draw(); } }
       });
       if (S !== at) return l.close();
       link = mine = l; lost = false; enter(); link.publish({ u: uid, n: me.name });

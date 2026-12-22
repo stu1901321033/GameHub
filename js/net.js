@@ -136,5 +136,31 @@
     if (inClaude) getRoom().then(r => r.onPeers(({ peers }) => fn(peers.filter(p => !p.sameTab && p.presence.host && String(p.presence.rm).startsWith(game + '-'))
       .map(p => ({ code: String(p.presence.rm).slice(game.length + 1), name: String(p.presence.st?.seats?.find(s => s.h)?.n || 'Играч') }))))).catch(() => {});
   }
-  window.Net = { inClaude, host: inClaude ? hostRoom : hostPeer, join: inClaude ? joinRoom : joinPeer, watchTables };
+  // ---------- общо за двата преноса ----------
+  let calls = 0;
+  async function host(code, cb) {
+    calls++;
+    const n = await (inClaude ? hostRoom : hostPeer)(code, cb);
+    // Първо казва на гостите, че масата се затваря, после прекъсва.
+    return { publish: n.publish, close() { n.publish(() => ({ bye: 1 })); setTimeout(n.close, 600); } };
+  }
+  /** Освен onState и onLost приема onClosed() (домакинът затвори масата) и onWait() (още търси домакина). */
+  async function join(code, cb) {
+    const my = ++calls; let over = false;
+    const own = { onLost: () => { if (!over) cb.onLost(); }, onState(s) {
+      if (over) return;
+      if (s && s.bye) { over = true; (cb.onClosed || cb.onLost)(); } else cb.onState(s);
+    } };
+    // Домакинът може тъкмо да праща линка от друго приложение: опитва около половин минута.
+    for (let i = 0; ; i++) {
+      try { return await (inClaude ? joinRoom : joinPeer)(code, own); }
+      catch (e) {
+        if ((e.type || e.message) !== 'peer-unavailable' || i > (inClaude ? 1 : 6) || my !== calls) throw e;
+        if (cb.onWait) cb.onWait();
+        await new Promise(r => setTimeout(r, 4000));
+        if (my !== calls) throw e;
+      }
+    }
+  }
+  window.Net = { inClaude, host, join, watchTables };
 })();
