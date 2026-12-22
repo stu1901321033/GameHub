@@ -24,9 +24,32 @@
     }
     return cheap();
   }
-  function rollout(st, first) {
+  /** Точен край: при известни карти намира най-доброто за двата отбора. Връща разликата в точки за отбор 0. */
+  function solve(hands, trick, turn, t, left, a, b) {
+    if (!left) return 0;
+    const L = legal(hands[turn], trick, t, turn), mx = !team(turn); let best = mx ? -999 : 999;
+    const ord = L.length > 2 ? L.slice().sort((x, y) => power(y, t) - power(x, t)) : L;
+    for (const c of ord) {
+      const h = hands.slice(); h[turn] = hands[turn].filter(x => x !== c);
+      const tr = [...trick, { s: turn, c }]; let v;
+      if (tr.length < 4) v = solve(h, tr, (turn + 1) & 3, t, left - 1, a, b);
+      else {
+        const w = tr[winner(tr, t)].s, g = (tr.reduce((q, x) => q + value(x.c, t), 0) + (left === 1 ? 10 : 0)) * (team(w) ? -1 : 1);
+        v = g + solve(h, [], w, t, left - 1, a - g, b - g);
+      }
+      if (mx ? v > best : v < best) { best = v; if (mx) a = Math.max(a, v); else b = Math.min(b, v); if (a >= b) break; }
+    }
+    return best;
+  }
+  /** exact: последните толкова карти се доиграват точно, а не по бързото правило. */
+  function rollout(st, first, exact = 0) {
     let { hands, trick, turn, raw, tk, t, left } = st, c = first;
     while (left > 0) {
+      if (c === undefined && left <= exact && tk[0] && tk[1]) {
+        let sum = 10; for (const h of hands) for (const x of h) sum += value(x, t); for (const x of trick) sum += value(x.c, t);
+        const d = solve(hands, trick, turn, t, left, -999, 999); raw[0] += (sum + d) / 2; raw[1] += (sum - d) / 2;
+        return { raw, tk };
+      }
       if (c === undefined) c = quick(hands[turn], trick, t, turn);
       hands[turn].splice(hands[turn].indexOf(c), 1);
       trick.push({ s: turn, c }); c = undefined; left--;
@@ -111,7 +134,7 @@
   }
 
   // Три нива: колко раздавания пробва наум за карта и за обява и дали чете обявите на другите.
-  const LEVEL = { easy: { n: 2, most: 2, bids: 8 }, mid: { n: 16, most: 16, bids: 30 }, hard: { n: 60, most: 400, bids: 150, read: true } }, BUDGET = 220, now = () => performance.now();
+  const LEVEL = { easy: { n: 2, most: 2, bids: 8 }, mid: { n: 16, most: 16, bids: 30 }, hard: { n: 60, most: 400, bids: 150, read: true, exact: 12 } }, BUDGET = 220, now = () => performance.now();
   function chooseCard(G, s, level) {
     const L = legal(G.hands[s], G.trick, G.con.t, s), Q = LEVEL[level] || LEVEL.hard;
     if (L.length === 1) return L[0];
@@ -125,7 +148,7 @@
     for (let n = 0; n < Q.n || (n < Q.most && now() - t0 < BUDGET); n++) {
       const h = Q.read ? guess(G, s, unseen, need, no) : sample(unseen, need, no); h[s] = G.hands[s];
       L.forEach((c, i) => {
-        const r = rollout({ hands: h.map(x => x.slice()), trick: G.trick.slice(), turn: s, raw: G.raw.slice(), tk: G.tk.slice(), t: G.con.t, left: 32 - G.log.length }, c);
+        const r = rollout({ hands: h.map(x => x.slice()), trick: G.trick.slice(), turn: s, raw: G.raw.slice(), tk: G.tk.slice(), t: G.con.t, left: 32 - G.log.length }, c, Q.exact);
         const f = B.score(G.con, r.raw, r.tk, dp, G.bel, G.hang);
         tot[i] += f.add[me] - f.add[1 - me] + (r.raw[me] - r.raw[1 - me]) / 100;
         if (B.isBelot(G.hands[s], G.trick, G.con.t, c)) tot[i] += 1;
@@ -134,6 +157,12 @@
     return L[tot.indexOf(Math.max(...tot))];
   }
 
+  /** Белотите в коз при това раздаване. */
+  function belots(h, t) {
+    const out = [0, 0]; if (t === 4) return out;
+    h.forEach((x, i) => { for (let y = 0; y < 4; y++) if (B.isTrump(y, t) && x.includes(y * 8 + 5) && x.includes(y * 8 + 6)) out[team(i)] += 20; });
+    return out;
+  }
   function chooseBid(G, s, level) {
     const opts = B.bidsFor(G, s), seen = new Set(G.hands[s]), unseen = ALL.filter(c => !seen.has(c)), me = team(s);
     const Q = LEVEL[level] || LEVEL.hard, n = Q.bids, lead = (G.dealer + 1) & 3;
@@ -146,7 +175,7 @@
       let ev = 0, won = 0;
       for (const { h, d } of deals) {
         const r = rollout({ hands: h.map(x => x.slice()), trick: [], turn: lead, raw: [0, 0], tk: [0, 0], t: con.t, left: 32 });
-        const f = B.score(con, r.raw, r.tk, con.t === 4 ? [0, 0] : B.declPoints(d), [0, 0], 0);
+        const f = B.score(con, r.raw, r.tk, con.t === 4 ? [0, 0] : B.declPoints(d), Q.read ? belots(h, con.t) : [0, 0], 0);
         ev += f.add[me] - f.add[1 - me]; if (f.p[me] > f.p[1 - me]) won++;
       }
       return { ev: ev / n, won: won / n };

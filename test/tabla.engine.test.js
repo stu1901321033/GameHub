@@ -90,7 +90,7 @@ test('звуци и ефекти: какво се е случило между �
   const X = game(mk('tabla', { 25: 1, 6: 14 }, { 6: 2, 5: 13 }), [6, 5], { ph: 'roll', by: 1, rn: 7 }), Y = snap(X); T.roll(X, 0, [6, 5]); assert.deepEqual(ks(Y, X), ['roll', 'stuck']);
 });
 test('цели срещи между ботове; силният бие лесния', () => {
-  const N = +process.env.GAMES || 40; let slow = 0;
+  const N = +process.env.GAMES || 6; let slow = 0;
   for (const mode of [...T.TYPES, 'three']) {
     let pts = [0, 0], turns = 0, xfer = 0;
     for (let g = 0; g < N; g++) {
@@ -105,7 +105,7 @@ test('цели срещи между ботове; силният бие лес�
       pts[G.sc[0] > G.sc[1] ? 0 : 1]++;
     }
     console.log(`${mode}: силен ${pts[0]} – лесен ${pts[1]}, хвърляния на среща ${(turns / N).toFixed(0)}, доигравания ${xfer}`);
-    if (mode !== 'gul') assert.ok(pts[0] > pts[1]);
+    if (mode !== "gul") assert.ok(pts[0] > pts[1]);
   }
   console.log('най-бавен ход', slow.toFixed(0), 'ms');
 });

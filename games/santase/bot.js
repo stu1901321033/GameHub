@@ -44,7 +44,29 @@
     function gain(w) { const r = outcome(w, pts, tk, closed); return (r.w === null ? 0 : r.w === me ? r.p : -r.p) + (pts[me] - pts[1 - me]) / 400; }
   }
 
-  const N = { easy: 3, hard: 110 };
+  /** Талонът е свършил: картите на другия се знаят, затова краят се смята точно. Връща печалбата за me. */
+  function solve(hands, led, t, pts, tk, closed, turn, n, me, a, b) {
+    const end = w => { const r = outcome(w, pts, tk, closed); return (r.w === null ? 0 : r.w === me ? r.p : -r.p) + (pts[me] - pts[1 - me]) / 400; };
+    if (pts[turn] >= 66 && led === undefined) return end(turn);
+    if (!hands[0].length && led === undefined) return end(E.count(pts, closed));
+    const mx = turn === me; let best = mx ? -99 : 99;
+    for (const c of legal(hands[turn], led, t, true).slice().sort((x, y) => power(y) - power(x))) {
+      const h = hands.slice(), p = pts.slice(), k = tk.slice(); let v;
+      h[turn] = h[turn].filter(x => x !== c);
+      if (led === undefined) {
+        p[turn] += marriage(hands[turn], c, t, n);
+        v = p[turn] >= 66 && p[turn] !== pts[turn] ? solve(h, undefined, t, p, k, closed, turn, n, me, a, b) : solve(h, c, t, p, k, closed, 1 - turn, n, me, a, b);
+      } else {
+        const w = beats(c, led, t) ? turn : 1 - turn; p[w] += value(c) + value(led); k[w]++;
+        if (!h[0].length && !h[1].length && closed === null) p[w] += 10;
+        v = solve(h, undefined, t, p, k, closed, w, n + 1, me, a, b);
+      }
+      if (mx ? v > best : v < best) { best = v; if (mx) a = Math.max(a, v); else b = Math.min(b, v); if (a >= b) break; }
+    }
+    return best;
+  }
+
+  const N = { easy: 3, mid: 12, hard: 160 };
   /** Връща действие: { k: 'swap' }, { k: 'close' } или { k: 'play', x: карта }. */
   function choose(G, s, level) {
     if (E.canSwap(G, s) && (level !== 'easy' || Math.random() < .6)) return { k: 'swap' };
@@ -56,6 +78,18 @@
     const free = DECK.filter(c => !gone.has(c)), need = G.hands[o].length - G.known[o].length;
     // При строга игра отговорите му издават какво няма.
     const cant = free.filter(x => G.log.some(([a, b, q]) => q === o && !legal([x, b], a, G.trump, true).includes(b)));
+    if (!G.talon.length && level !== 'easy' && level !== 'mid') {
+      const his = free.concat(G.known[o]); let top = -100, x = L[0];
+      if (his.length === G.hands[o].length) {
+        for (const c of L) {
+          const hands = [], p = G.pts.slice(), k = G.tk.slice(); hands[s] = hand.filter(y => y !== c); hands[o] = his; let v;
+          if (led === undefined) { p[s] += marriage(hand, c, G.trump, G.n); v = p[s] >= 66 ? solve(hands, undefined, G.trump, p, k, G.closed, s, G.n, s, -99, 99) : solve(hands, c, G.trump, p, k, G.closed, o, G.n, s, -99, 99); }
+          else { const w = beats(c, led, G.trump) ? s : o; p[w] += value(c) + value(led); k[w]++; if (!his.length && !hands[s].length && G.closed === null) p[w] += 10; v = solve(hands, undefined, G.trump, p, k, G.closed, w, G.n + 1, s, -99, 99); }
+          if (v > top) { top = v; x = c; }
+        }
+        return { k: 'play', x };
+      }
+    }
     const opts = [...L.map(c => [c, false]), ...(shut ? L.map(c => [c, true]) : [])], tot = opts.map(() => 0);
     for (let i = 0; i < (N[level] || N.hard); i++) {
       const mix = shuffle(free.slice()).sort((a, b) => cant.includes(a) - cant.includes(b));

@@ -152,3 +152,4 @@ dialog .btn.ghost{color:var(--ink);box-shadow:inset 0 0 0 2px #1d1a2240}
 @media(max-width:400px){.tg[data-do=buzz]{display:none}}
 
 .foot{position:relative}.foot .msg{padding:0 50px}.foot .talkb{top:-4px;left:0}.foot .talkb.chat{left:auto;right:0}
+.opts{grid-template-columns:1.7fr 3.4fr}.opts .seg button{padding-inline:2px;font-size:15.5px}

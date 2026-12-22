@@ -16,7 +16,7 @@
   const BOTS = ['Бай Ганчо', 'Пенка', 'Митко', 'Стоянка', 'Васко', 'Радка', 'Гошо', 'Цонка', 'Пешо', 'Минка', 'Дядо Йоцо', 'Кера', 'Тошо', 'Злата', 'Кольо', 'Невена', 'Рангел'];
   const ROOM_MAX = 6; // в Claude цялото състояние трябва да е под 4 KB
   const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); } };
-  const CONF = { n: 10, deck: 'classic', min: 3, ev: true, mayor: true, own: null };
+  const CONF = { n: 10, deck: 'classic', min: 3, ev: true, mayor: true, own: null, lvl: 'mid' };
   const conf0 = () => { const c = { ...CONF, ...store.get('conf', {}) }; if (!V.DECKS[c.deck] && !(c.deck === 'own' && c.own)) c.deck = 'classic'; c.n = Math.min(V.MAX, Math.max(V.MIN, c.n | 0)); return c; };
   let S = { at: 'home' }, host = null, link = null, view = null, book = { g: null, l: [] };
   let tables = [], joinCode = '', invited = false, sel = { tk: -1, t: [] }, endAt = 0, endTk = -1, lost = false, early = null;
@@ -72,7 +72,7 @@
       const w = V.waiting(G), alone = !this.seats.some((x, i) => !this.auto(i) && G.pl[i].a), q = alone ? .5 : 1;
       const later = (ms, f) => { ms /= SPEED; this.timer = setTimeout(() => { if (!this.dead) { f(); this.changed(); } }, this.end ? Math.max(0, Math.min(ms, this.end - Date.now())) : ms); };
       if (!w.length) return later((SHOW[G.ph] || 1500) * (alone ? .7 : 1), () => V.force(G));
-      const late = () => this.end && Date.now() >= this.end, move = i => { if (!V.act(G, i, Bot.move(V.view(G), V.priv(G, i), i))) { V.act(G, i, { k: 'ready', tk: G.tk }) || V.act(G, i, { k: 'pick', tk: G.tk, t: [] }) || V.act(G, i, { k: 'vote', tk: G.tk, t: null }); } };
+      const late = () => this.end && Date.now() >= this.end, move = i => { if (!V.act(G, i, Bot.move(V.view(G), V.priv(G, i), i, this.conf.lvl))) { V.act(G, i, { k: 'ready', tk: G.tk }) || V.act(G, i, { k: 'pick', tk: G.tk, t: [] }) || V.act(G, i, { k: 'vote', tk: G.tk, t: null }); } };
       let b = w.filter(i => this.auto(i));
       const H = V.hunters(G), own = i => !G.done[i] && V.ask(G, i);
       // Вампирите ботове чакат избора на хората сред тях, а вълците ботове изчакват предложението им.
@@ -84,7 +84,7 @@
           if (G.tk !== tk || !V.waiting(G).includes(i)) return;
           const h = V.hunters(G); if (!h.includes(i)) return move(i);
           const t = this.pack(i, h); if (t !== undefined) V.act(G, i, { k: 'prop', tk, t });
-          if (G.tk === tk && own(i)) V.act(G, i, Bot.move(V.view(G), { ...V.priv(G, i), h: null }, i));
+          if (G.tk === tk && own(i)) V.act(G, i, Bot.move(V.view(G), { ...V.priv(G, i), h: null }, i, this.conf.lvl));
         });
       });
       if (!this.end) return;
@@ -94,7 +94,7 @@
     pack(i, H) {
       const G = this.G, P = G.prop, men = H.filter(j => !this.auto(j)), said = men.filter(j => j in P), rush = this.end && this.end - Date.now() < RUSH;
       const top = a => { const c = {}; a.forEach(j => c[P[j]] = (c[P[j]] || 0) + 1); return +Object.keys(c).sort((x, y) => c[y] - c[x] || x - y)[0]; };
-      const any = Object.keys(P).map(Number), idea = () => Bot.move(V.view(G), V.priv(G, i), i).t; let t;
+      const any = Object.keys(P).map(Number), idea = () => Bot.move(V.view(G), V.priv(G, i), i, this.conf.lvl).t; let t;
       if (said.length && (said.length === men.length || rush)) t = top(said);
       else if (men.length && !rush) return any.length ? undefined : idea();
       else t = any.length ? top(any) : idea();
@@ -243,6 +243,7 @@
       <div class="decks" role="group" aria-label="Роли в играта">${Object.entries(V.DECKS).map(([k, d]) => `<button data-do="deck" data-x="${k}" aria-pressed="${k === c.deck}"><b>${d.n}</b><span>${d.d}${d.min > V.MIN ? ` От ${d.min} играчи.` : ''}</span></button>`).join('')}
         <button data-do="deck" data-x="own" aria-pressed="${c.deck === 'own'}"><b>По твой избор</b><span>${c.deck === 'own' ? own.map(([r, n]) => R[r].n + (n > 1 ? ` ×${n}` : '')).join(', ') || 'Избери ролите.' : 'Избери сам всяка роля.'}</span></button></div>
       ${v.multi ? `<div class="opt"><b>Обсъждане</b>${seg('min', [[1, '1 мин'], [3, '3 мин'], [5, '5 мин']], c.min)}</div>` : ''}
+      <div class="opt"><b>Ботове</b>${seg('lvl', [['easy', 'Лесни'], ['mid', 'Средни'], ['hard', 'Силни']], c.lvl || 'mid')}</div>
       <div class="opt"><b>Карта „Кмет“</b>${seg('mayor', [[1, 'Да'], [0, 'Не']], c.mayor === false ? 0 : 1)}</div>
       <div class="opt"><b>Карти със събития</b>${seg('ev', [[1, 'Да'], [0, 'Не']], c.ev ? 1 : 0)}</div>
       ${v.multi ? '<p class="hint">Дръж играта отворена, докато играете: тя се води от твоето устройство.</p>' : ''}`
@@ -487,7 +488,7 @@
     share() { navigator.share({ title: 'Върколак', text: `Ела на маса ${view.code} във върколака`, url: url() }).catch(() => {}); },
     solo, rules, leave, menu, card, roles: x => roles(x), open: () => openTable(), join: () => join(document.getElementById('code').value), table: join,
     resume() { const s = store.get('save', null); if (!s) return draw(); Hub.rename(s.seats); if (s.multi) return openTable(s); host = new Host(false, s.seats, s.G, '', s.conf); host.gid = s.gid; view = null; S = { at: 'game' }; host.changed(); },
-    n: x => setConf(c => { c.n = Math.min(V.MAX, Math.max(V.MIN, host.seats.length, c.n + +x)); }), min: x => setConf(c => { c.min = +x; }), ev: x => setConf(c => { c.ev = x === '1'; }), mayor: x => setConf(c => { c.mayor = x === '1'; }),
+    lvl: x => setConf(c => { c.lvl = ['easy', 'mid', 'hard'].includes(x) ? x : 'mid'; }), n: x => setConf(c => { c.n = Math.min(V.MAX, Math.max(V.MIN, host.seats.length, c.n + +x)); }), min: x => setConf(c => { c.min = +x; }), ev: x => setConf(c => { c.ev = x === '1'; }), mayor: x => setConf(c => { c.mayor = x === '1'; }),
     deck(x) { setConf(c => { if (x === 'own') { if (c.deck !== 'own' || !c.own) { c.own = {}; V.deck(V.DECKS[c.deck] && c.n >= V.DECKS[c.deck].min ? c.deck : 'classic', c.n).forEach(r => c.own[r] = (c.own[r] || 0) + 1); } } c.deck = x; }); if (x === 'own') ownDeck(); },
     own(x) { const r = x.slice(0, -1), d = x.endsWith('+') ? 1 : -1; setConf(c => { c.own[r] = Math.max(0, (c.own[r] || 0) + d); if (!c.own[r]) delete c.own[r]; }); ownDeck(); },
     fill() { setConf(c => { c.own.selyanin = (c.own.selyanin || 0) + c.n - Object.values(c.own).reduce((a, b) => a + b, 0); }); ownDeck(); },

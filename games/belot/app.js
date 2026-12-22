@@ -50,7 +50,7 @@
         // Пази се под 4 KB: старите раздавания остават само при домакина и в общия резултат.
         g.hist = g.hist.slice(-24);
         if (s !== undefined) g.hands = g.hands.map((h, i) => i === s ? h : h.length);
-        g.sure = !!g.con && this.seats[G.turn].k !== 'bot' && !!Bot.sure(G, G.turn) || undefined;
+        g.sure = (s === undefined || s === G.turn) && !!g.con && this.seats[G.turn].k !== 'bot' && !!Bot.sure(G, G.turn) || undefined;
         pub.G = g;
       }
       return pub;

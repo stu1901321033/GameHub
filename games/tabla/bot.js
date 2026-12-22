@@ -38,17 +38,31 @@
     })(b, dice, []);
     return [...ends.values()];
   }
-  /** Избира ходовете за сегашните зарове: [[откъде, зар], …]. Лесният бот греши в преценката. */
-  function choose(G, level) {
-    const s = G.turn, all = plays(G.b, s, T.run(G.left)); if (all.length === 1) return all[0].path;
-    let best = -Infinity, pick;
-    for (const x of all) {
-      const e = T.verdict(x.b, s);
-      let v = e ? e.w < 0 ? 0 : (e.w === s ? 1 : -1) * e.pts : G.xfer ? -equity(x.b, G.rolls, 1 - s) : equity(x.b, G.rolls, s);
-      if (level === 'easy') v += (Math.random() - .5) * .9;
-      if (v > best) { best = v; pick = x.path; }
+  const NOISE = { easy: .85, mid: .45, hard: 0 }, BUDGET = 260, now = () => performance.now();
+  const worth = (b, rolls, s) => { const e = T.verdict(b, s); return e ? e.w < 0 ? 0 : (e.w === s ? 1 : -1) * e.pts : equity(b, rolls, s); };
+  /** Поглед напред: средното за s след всички 21 хвърляния на другия и най-добрия му отговор. NaN, ако времето свърши. */
+  function ahead(b, rolls, s, stop) {
+    const o = 1 - s, r = rolls.slice(); r[o]++; let sum = 0;
+    for (let i = 1; i < 7; i++) for (let j = i; j < 7; j++) {
+      if (now() > stop) return NaN;
+      let top = -Infinity; for (const x of plays(b, o, i === j ? [i, i, i, i] : [i, j])) top = Math.max(top, worth(x.b, r, o));
+      sum -= top * (i === j ? 1 : 2);
     }
-    return pick;
+    return sum / 36;
+  }
+  /** Избира ходовете за сегашните зарове: [[откъде, зар], …]. Лесният и средният бот грешат в преценката, силният гледа и отговора на другия. */
+  function choose(G, level) {
+    const s = G.turn, all = plays(G.b, s, T.run(G.left)), noise = NOISE[level] || 0; if (all.length === 1) return all[0].path;
+    for (const x of all) { const e = T.verdict(x.b, s); x.e = !!e; x.v = (e || !G.xfer ? worth(x.b, G.rolls, s) : -equity(x.b, G.rolls, 1 - s)) + (Math.random() - .5) * noise; }
+    all.sort((a, b) => b.v - a.v);
+    if (!noise && !G.xfer && G.mode !== 'gul' && G.b.t !== 'gul') {
+      const near = all.filter(x => x.v > all[0].v - .12).slice(0, 4), stop = now() + BUDGET;
+      if (near.length > 1) {
+        const w = near.map(x => x.e ? x.v : ahead(x.b, G.rolls, s, stop));
+        if (!w.some(Number.isNaN)) return near[w.indexOf(Math.max(...w))].path;
+      }
+    }
+    return all[0].path;
   }
   root.TablaBot = { equity, plays, choose };
   if (typeof module !== 'undefined') module.exports = root.TablaBot;

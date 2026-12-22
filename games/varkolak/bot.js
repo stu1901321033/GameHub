@@ -4,6 +4,9 @@
   const list = m => { const a = []; for (let i = 0; i < 16; i++) if (m >> i & 1) a.push(i); return a; };
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const hash = (...a) => { let h = 2166136261; for (const x of a) h = Math.imul(h ^ (x + 77), 16777619) ^ h >>> 13; return (h >>> 0) % 1000 / 1000; };
+  // Три нива: колко предчувствието заглушава фактите (n), колко от чутото и видяното ботът пропуска (miss) и колко наслуки напада глутницата (wild).
+  const LEVEL = { easy: { n: 9, miss: .55, wild: 9, vote: 0, heat: .45, sure: 2.2, join: .45, lie: 1, drop: [3, 3, .6] }, mid: { n: 2.6, miss: .15, wild: 1.5, vote: 1, heat: .45, sure: 2.2, join: .45, lie: 1, drop: [3, 3, .6] }, hard: { n: 2.6, miss: 0, wild: .5, vote: 1, heat: 0, sure: 2.2, join: .45, lie: 1, drop: [1, 1, .9] } };
+  let Q = LEVEL.mid;
   const SEERS = ['yasnovidka', 'lovveshtitsi', 'cheren'];
   const says = (v, f) => v.log.filter(l => l.k === 'say' && (!f || f(l)));
   const claims = v => { const c = {}; says(v, l => l.x.k === 'claim').forEach(l => c[l.s] = l.x.r); return c; };
@@ -20,12 +23,12 @@
   }
   /** Подозрение към всеки; по-голямо = по-подозрителен. */
   function suspect(v, p, s) {
-    const bad = evil(p.r), k = known(v, p, s), c = claims(v), S = v.pl.map((_, i) => hash(s, i, v.n) * 2.6), one = r => v.deck.filter(x => x === r).length === 1;
+    const bad = evil(p.r), k = known(v, p, s), c = claims(v), S = v.pl.map((_, i) => hash(s, i, v.n) * Q.n), one = r => v.deck.filter(x => x === r).length === 1;
     const cred = i => k[i] === 1 ? -.7 : k[i] === -1 ? 1 : .5;
     if (!bad) for (const i in k) S[i] += k[i] * 20;
     p.x.forEach(([, t, a, b]) => { if (t === 'c' && !bad) { S[a] += 2.5; S[b] += 2.5; } });
     says(v).forEach(({ s: w, x }) => {
-      if (w === s) return;
+      if (w === s || hash(s, w, x.t ?? 31, 7) < Q.miss) return;
       if (x.k === 'sus') S[x.t] += .5 * cred(w); if (x.k === 'trust') S[x.t] -= .4 * cred(w);
       if (x.k === 'seen') {
         const seer = !SEERS.includes(c[w]) ? .3 : Object.keys(c).some(j => +j !== w && c[j] === c[w]) ? .45 : .8; // двама с една и съща роля: вярва им се по-малко
@@ -43,7 +46,7 @@
     }
     v.log.forEach(l => {
       if (l.k !== 'votes' || !l.v || l.q === 'mayor' || l.q === 'wish') return;
-      l.v.forEach((t, w) => { if (t >= 0 && w !== s && v.pl[t].r) S[w] += evil(v.pl[t].r) ? -.7 : .4; });
+      l.v.forEach((t, w) => { if (t >= 0 && w !== s && v.pl[t].r) S[w] += (evil(v.pl[t].r) ? -.7 : .4) * Q.vote; });
     });
     S[s] = -99; return S;
   }
@@ -52,7 +55,7 @@
   /** Колко е опасен играч за злодеите. */
   function threat(v, p, s, S) {
     const c = claims(v), k = p.x, val = { yasnovidka: 6, lovveshtitsi: 6, misrouz: 6, prorok: 4, nablyudatel: 4, magyosnitsa: 3, pazitel: 3, dete: 3 };
-    return v.pl.map((_, i) => (c[i] ? val[c[i]] ?? .5 : 0) - S[i] * .25 + (v.mayor === i ? 1 : 0) + k.reduce((a, [, t, x, r]) => a + (t === 's' && x === i ? (val[r] ?? 0) : t === 'k' && x === i ? 4 : 0), 0) + Math.random() * 1.5);
+    return v.pl.map((_, i) => (c[i] ? val[c[i]] ?? .5 : 0) - S[i] * .25 + (v.mayor === i ? 1 : 0) + k.reduce((a, [, t, x, r]) => a + (t === 's' && x === i ? (val[r] ?? 0) : t === 'k' && x === i ? 4 : 0), 0) + Math.random() * Q.wild);
   }
 
   /** Избор нощем или при реакция: { t: [място|null, …], y }. */
@@ -106,14 +109,14 @@
     if (!o.length) return null;
     if (k === 'mayor') return bad && Math.random() < .5 ? pick(o) : best(S, o, -1);
     if (k === 'wish') { const A = p.all; if (!A) return best(S, o); const f = o.filter(i => bad ? team(A[i]) !== team(p.r) : evil(A[i])); return f.length ? pick(f) : null; }
-    const P = S.map((x, i) => x + heat(i) * .45 + (v.acc === i ? .8 : 0) + (p.r === 'zhoker' ? Math.random() * 3 : 0));
+    const P = S.map((x, i) => x + heat(i) * (bad ? Q.join : Q.heat) + (v.acc === i ? .8 : 0) + (p.r === 'zhoker' ? Math.random() * 3 : 0));
     if (bad) {
       const f = o.filter(i => !mate(i)), m = o.filter(mate), t = best(P, f), x = m.length ? best(P, m) : undefined;
       // Загубен съюзник се жертва, за да не личи.
-      if (x !== undefined && heat(x) >= 3 && P[x] > (t === undefined ? 0 : P[t]) + 3 && Math.random() < .6) return x;
+      if (x !== undefined && heat(x) >= Q.drop[0] && P[x] > (t === undefined ? 0 : P[t]) + Q.drop[1] && Math.random() < Q.drop[2]) return x;
       return t ?? null;
     }
-    const t = best(P, o); return P[t] < 2.2 && Math.random() < .5 ? null : t;
+    const t = best(P, o); return P[t] < Q.sure && Math.random() < .5 ? null : t;
   }
 
   /** Следващото изказване за деня или null, ако ботът е казал каквото има. */
@@ -131,7 +134,7 @@
     if (!bad && me === 'misrouz') { const e = (p.x.find(x => x[1] === 'r') || [])[2]; if (e && v.n > 1) { if (!said('claim')) return { k: 'claim', r: me }; const t = e.find(i => v.pl[i].a && !said('seen', i)); if (t !== undefined) return { k: 'seen', t, b: 1 }; } }
     // Понякога злодей се представя за ясновидка.
     const lie = ['yasnovidka', 'lovveshtitsi'].find(r => v.deck.includes(r) && !v.pl.some(x => x.r === r));
-    if (bad && lie && v.n > 1 && (c[s] === lie || (!said('claim') && (Object.keys(c).some(i => c[i] === lie) ? Object.keys(c).every(i => c[i] !== lie || !mate(+i)) && hash(s, v.pl.length, 4) < .5 : hash(s, v.deck.length, 9) < .3)))) {
+    if (bad && lie && v.n > 1 && (c[s] === lie || (!said('claim') && (Object.keys(c).some(i => c[i] === lie) ? Object.keys(c).every(i => c[i] !== lie || !mate(+i)) && hash(s, v.pl.length, 4) < .5 * Q.lie : hash(s, v.deck.length, 9) < .3 * Q.lie)))) {
       if (!said('claim')) return { k: 'claim', r: lie };
       const f = A.filter(i => !mate(i) && !said('seen', i)); if (!now.some(l => l.x.k === 'seen') && f.length) return { k: 'seen', t: best(S, f), b: hash(s, v.n, 3) < .6 ? 1 : 0 };
     }
@@ -145,7 +148,8 @@
   }
 
   /** Ходът на бота за сегашната фаза, готов за Varkolak.act. */
-  function move(v, p, s) {
+  function move(v, p, s, level) {
+    Q = LEVEL[level] || LEVEL.mid;
     const tk = v.tk;
     if (p.h && p.h.on) return { k: 'prop', tk, t: hunt(v, p, s) };
     if (v.ph === 'night' || v.ph === 'react') return { k: 'pick', tk, ...choose(v, p, s) };
@@ -156,6 +160,6 @@
     }
     return { k: 'ready', tk };
   }
-  root.VarkolakBot = { move, suspect };
+  root.VarkolakBot = { LEVEL, move, suspect };
   if (typeof module !== 'undefined') module.exports = root.VarkolakBot;
 })(typeof window !== 'undefined' ? window : globalThis);

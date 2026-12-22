@@ -165,3 +165,9 @@ test('случайни колоди от всички роли, със случ�
     }
   }
 });
+
+test('три нива ботове: по-силното село печели по-често', () => {
+  const rate = g => { let w = 0; for (let i = 0; i < 240; i++) { const G = V.create(V.deck('classic', 10)); while (G.ph !== 'over') { const q = V.waiting(G); if (!q.length) { V.force(G); continue; }
+    for (const s of q) { if (!V.waiting(G).includes(s)) break; assert.ok(V.act(G, s, Bot.move(V.view(G), V.priv(G, s), s, V.evil(G.pl[s].r) ? 'mid' : g))); } } w += G.win.k === 'good'; } return w / 240; };
+  const r = ['easy', 'mid', 'hard'].map(rate); console.log('село', r); assert.ok(r[0] < r[1] - .1 && r[0] < r[2] - .15, r.join());
+});

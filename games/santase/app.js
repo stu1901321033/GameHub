@@ -13,7 +13,7 @@
   const clean = n => String(n ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 14);
   const BOTS = ['Бай Ганчо', 'Пенка', 'Митко', 'Стоянка', 'Васко', 'Радка'], TURN = 60000, NEXT = 25000, WARN = 20;
   const pts = n => n === 1 ? '1 точка' : n + ' точки';
-  const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); }, level: store.get('level', 'hard') === 'easy' ? 'easy' : 'hard', sound: store.get('sound', true) };
+  const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); }, level: ['easy', 'mid'].includes(store.get('level', '')) ? store.get('level') : 'hard', sound: store.get('sound', true) };
   let S = { at: 'home' }, host = null, link = null, view = null, prev = null, tables = [], joinCode = '', invited = false, lost = false, early = null;
 
   // ================= домакин =================
@@ -168,7 +168,7 @@
       <button class="btn" data-do="open">Направи маса за приятел</button>
       <div class="row"><input type="text" id="code" aria-label="Код на маса" placeholder="Код на маса" maxlength="5" autocapitalize="characters" autocomplete="off" value="${esc(joinCode)}"><button class="btn" data-do="join">Влез</button></div>
       ${tables.map(t => `<button class="btn" data-do="table" data-x="${esc(t.code)}">Седни при ${esc(clean(t.name))}</button>`).join('')}
-      <div class="opt">Бот ${seg('level', [['easy', 'Лесен'], ['hard', 'Силен']], me.level)}</div>${backs()}</div></section>`;
+      <div class="opt">Бот ${seg('level', [['easy', 'Лесен'], ['mid', 'Среден'], ['hard', 'Силен']], me.level)}</div>${backs()}</div></section>`;
   }
   const wait = () => `<section class="home">${poster(`<p style="margin-top:22px;font-weight:700" role="status">${esc(S.t)}</p>`)}<div class="panel"><button class="btn" data-do="leave">Отказ</button></div></section>`;
   const mySeat = v => v.seats.findIndex(s => host ? s.k === 'me' : s.u === uid);
