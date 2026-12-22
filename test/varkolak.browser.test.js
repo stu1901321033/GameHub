@@ -25,6 +25,7 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
       for (const p of ps) await p.evaluate(() => {
         const q = s => document.querySelector(s); let b;
         if ((b = q('dialog[open] [data-do=ready], dialog[open] [data-do=close]'))) return b.click();
+        if ((b = q('[data-do=prop].main:not(:disabled)'))) return b.click();
         if ((b = q('[data-do=vote]:not(:disabled), [data-do=go][data-x="1"]:not(:disabled), [data-do=skip]'))) return b.click();
         const c = [...document.querySelectorAll('.hs.can:not(.sel)')]; if (c.length) return c[Math.floor(Math.random() * c.length)].click();
         q('[data-do=ready]:not(:disabled)')?.click();
@@ -59,6 +60,29 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
   if (!await ended(p)) { await p.reload(); await p.click('[data-do=resume]'); await p.waitForSelector('.play'); }
   await auto([p], () => ended(p)); await shot(p, '10-end'); await fits(p, 'край'); console.log('ботове ок');
   await p.click('[data-do=again]'); await p.waitForSelector('.lobby'); await c.close();
+
+  // ---------- глутница: двама души и бот ----------
+  {
+    const ca = await ctx({ width: 360, height: 640 }), cb = await ctx(phone), a = await page(ca), b = await page(cb);
+    await a.fill('#name', 'Иван'); await a.click('[data-do=open]'); await a.waitForSelector('.code'); const code = await a.innerText('.code');
+    await b.fill('#name', 'Мария'); await b.fill('#code', code); await b.click('[data-do=join]'); await b.waitForSelector('.lobby'); await a.getByText('Мария').waitFor();
+    await a.click('[data-do=mayor][data-x="0"]'); await b.getByText('Без карта „Кмет“').waitFor(); await shot(a, 'pack-lobby');
+    // Хората и един бот стават върколаци.
+    await a.evaluate(() => { const f = Varkolak.create; Varkolak.create = (...x) => { const G = f(...x), o = G.pl; window.GG = G; return G; }; const g = Varkolak.view; Varkolak.view = G => { if (!G.fix) { G.fix = 1; const S = JSON.parse(JSON.stringify(window.SEATS || [])); if (S.length) { const w = [...S.keys()].filter(i => S[i] !== 'bot'); w.push([...S.keys()].find(i => S[i] === 'bot')); const r = G.pl.map(p => p.r), k = r.filter(x => x !== 'varkolak'); G.pl.forEach((p, i) => p.r = w.includes(i) ? 'varkolak' : k.pop() || 'selyanin'); } } return g(G); };
+      const sh = Varkolak.shuffle; Varkolak.shuffle = x => { const r = sh(x); if (r[0] && r[0].k) window.SEATS = r.map(s => s.k); return r; }; });
+    await a.click('[data-do=start]'); await b.waitForSelector('dialog.card[open]');
+    assert.equal(await b.innerText('dialog h2'), 'Върколак'); assert.equal(await b.locator('dialog .pack b').count(), 2); await b.locator('dialog .pack').getByText('Иван').waitFor(); await shot(b, 'pack-card');
+    await b.click('dialog [data-do=ready]'); await a.click('dialog [data-do=ready]'); await a.waitForSelector('.play[data-sky=night] .can');
+    assert.equal(await a.locator('.hs.mate').count(), 2); assert.equal(await a.locator('.hs.can').count(), 7, 'свой не може да е жертва');
+    const pickN = async (p, n) => { await p.click(`.hs.can >> nth=${n}`); await p.click('.two [data-do=prop].main'); };
+    await pickN(a, 1); await b.locator('.props').getByText('Иван').waitFor(); await fits(a, 360); await shot(a, 'pack-a'); await shot(b, 'pack-b');
+    assert.ok(await a.locator('.play[data-sky=night]').count(), 'един не стига');
+    const name = await a.locator('.hs.can .nm').nth(1).innerText();
+    await b.locator('.props li', { hasText: name }).locator('.btn.main').click();
+    await a.getByText(`Глутницата напада ${name}.`).or(a.getByText('Селото се събужда')).first().waitFor(); await shot(b, 'pack-done');
+    await auto([a, b], async () => await sky(a, 'day') || await ended(a)); assert.equal(await a.locator('.hs .mayor').count(), 0, 'без карта Кмет');
+    console.log('глутница ок'); await a.close(); await b.close();
+  }
 
   // ---------- двама ----------
   async function pair(tag, init, spy) {
