@@ -46,6 +46,7 @@
     else if (k === 'off') { puff(t, 1500, .1, .14, 1, 3200, .03); wood(t + .06, 300 + (o.n || 0) * 14, .36); }
     else if (k === 'undo') { puff(t, 2200, .13, .16, 1, 800, .03); wood(t + .11, 220, .2); }
     else if (k === 'stuck') { tone(t, 130, .2, .4, 'triangle', 100); tone(t + .2, 98, .32, .4, 'triangle', 74); }
+    else if (k === 'wrong') [[0, 196], [.13, 147]].forEach(([at, f]) => [f, f * 1.06].forEach(q => { const s = c.createOscillator(), b = c.createBiquadFilter(); s.type = 'sawtooth'; s.frequency.value = q; b.type = 'lowpass'; b.frequency.value = 900; s.connect(b).connect(env(t + at, .22, .13, .006)); s.start(t + at); s.stop(t + at + .2); }));
     else if (k === 'turn') bell(t, 587, .8, .11);
     else if (k === 'tick') wood(t, 900, .14);
     else if (k === 'twin') { bell(t, 880, .5, .06); bell(t + .09, 1175, .6, .06); }
@@ -62,7 +63,7 @@
     } catch {}
   }
   const play = (k, ms = 0, o) => { if (ctx && ctx.state === 'running') try { sound(ctx, bus, k, ctx.currentTime + .005 + ms / 1000, o); } catch {} };
-  const BUZZ = { roll: [10, 45, 10, 60, 14], move: 8, off: 12, hit: [45, 40, 20], pin: [20, 50, 35], stuck: [30, 80, 30], turn: 25, win: [30, 60, 30, 60, 90], lose: 120 };
+  const BUZZ = { roll: [10, 45, 10, 60, 14], move: 8, off: 12, hit: [45, 40, 20], pin: [20, 50, 35], stuck: [30, 80, 30], wrong: [30, 50, 30], turn: 25, win: [30, 60, 30, 60, 90], lose: 120 };
   const buzz = k => { try { if (BUZZ[k] && navigator.vibrate) navigator.vibrate(BUZZ[k]); } catch {} };
 
   // ================= картина =================

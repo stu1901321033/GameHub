@@ -384,10 +384,17 @@
   }
 
   // ================= местене =================
+  /** Двама на едно устройство: фигура на този, който не е на ход, и не може да се вземе с избраната. */
+  const alien = s => view.kind === 'local' && canMove(view) && E.replay(view.G.m).p.b[s] * (E.turn(view.G) ? -1 : 1) < 0 && !cell(s).classList.contains('hit');
+  function wrong(s) {
+    Fx.play('wrong'); Fx.buzz([30, 50, 30]);
+    if (Fx.live()) cell(s).querySelector('svg')?.animate([0, -9, 9, -6, 4, 0].map(x => ({ transform: `translateX(${x}%)` })), 300);
+  }
   function tap(s) {
     if (!view || !view.G || !canMove(view)) return;
     const { p } = E.replay(view.G.m), all = E.legal(p), ms = all.filter(m => (m & 63) === sel && (m >> 6 & 63) === s);
     if (sel >= 0 && ms.length) return ms.length > 1 ? promote(ms, p.t) : move(ms[0]);
+    if (alien(s)) { if (!warned) wrong(s); warned = false; return; }
     foc = s; sel = s !== sel && all.some(m => (m & 63) === s) ? s : -1; draw();
     if (sel >= 0) return Fx.play('pick');
     // Моя фигура, която не може да мърда: поклаща се. Ако е заради шах, светва царят.
@@ -402,10 +409,12 @@
     open(`<h2>Произведи пешката</h2><div class="promo">${ms.map(m => { const v = m >> 12 & 7; return `<button data-do="promo" data-x="${m}" aria-label="${PIECE[v][t > 0 ? 0 : 1]}">${svg(v * t)}</button>`; }).join('')}</div><button class="btn ghost" data-do="close">Отказ</button>`, 'promo' + view.G.v);
   }
   // Влачене с мишка или пръст. Кратко докосване остава обикновено натискане.
-  let drag = null, mute = false;
+  let drag = null, mute = false, warned = false;
   document.addEventListener('pointerdown', e => {
-    mute = false;
-    const q = active && e.button === 0 && e.target.closest('.sq.own'); if (!q) return;
+    mute = warned = false; if (!active || e.button) return;
+    // Предупреждава още при допира, за да се чуе и когато чуждата фигура се влачи.
+    const any = e.target.closest('.sq'); if (any && view && view.G && alien(+any.dataset.x)) { warned = true; wrong(+any.dataset.x); return; }
+    const q = e.target.closest('.sq.own'); if (!q) return;
     drag = { s: +q.dataset.x, x: e.clientX, y: e.clientY, id: e.pointerId, on: false };
   });
   document.addEventListener('pointermove', e => {
@@ -482,6 +491,7 @@
   document.addEventListener('click', e => { const b = active && e.target.closest('[data-do]'); if (mute && b?.dataset.do === 'sq') { mute = false; return; } if (b && !b.disabled) DO[b.dataset.do](b.dataset.x); });
   document.addEventListener('keydown', e => {
     if (!active) return;
+    warned = false;
     if (e.key === 'Enter' && e.target.id === 'code') return DO.join();
     const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], q = d && e.target.closest?.('.sq');
     if (d && !q && d[0] && S.at === 'game' && view?.G && !dlg.open && !e.target.matches('input')) { const n = E.plies(view.G); if (d[0] < 0 ? (look ?? n) > 0 : look !== null) { e.preventDefault(); DO.step(d[0]); } return; }

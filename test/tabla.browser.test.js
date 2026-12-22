@@ -59,6 +59,11 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
     console.log(tag, mode, 'ок'); await a.close(); await b.close();
   }
 
+  // Двама на едно устройство: чужд пул предупреждава, своят не.
+  { const c = await ctx(phone), p = await page(c); await p.click('[data-do=two]'); await p.waitForSelector('.game'); await p.evaluate(() => { window.HEARD = []; const f = TablaFx.play; TablaFx.play = (k, ...a) => { HEARD.push(k); f(k, ...a); }; });
+    const hit = async mine => { const r = await p.evaluate(mine => { const on = document.querySelector('.who.on .ck').classList.contains('c0') ? 0 : 1, c = 'c' + (mine ? on : 1 - on), t = [...document.querySelectorAll('.pt:not(.off)')].map(q => [...q.querySelectorAll('.ck')].pop()).find(k => k && k.classList.contains(c) && (!mine || k.classList.contains('can'))), b = t.getBoundingClientRect(); HEARD.length = 0; return [b.left + b.width / 2, b.top + b.height / 2]; }, mine); await p.mouse.click(...r); return p.evaluate(() => HEARD.slice()); };
+    await p.waitForSelector('.who.on'); assert.deepEqual(await hit(false), ['wrong']); if (await p.locator('[data-do=roll]').count()) await p.click('[data-do=roll]'); await p.waitForSelector('.ck.can'); await p.waitForTimeout(900); assert.deepEqual(await hit(false), ['wrong']); assert.deepEqual(await hit(true), ['pick']);
+    console.log('чужд ред ок'); await c.close(); }
   // ONLINE=1 пропуска игрите с ботове и пуска само тези между устройства.
   if (!process.env.ONLINE) {
   const c = await ctx({ width: 360, height: 640 }), p = await page(c, ''); await p.click('a[href="#tabla"].game-tile'); await p.waitForSelector('#name'); await fits(p); await shot(p, 'home360');

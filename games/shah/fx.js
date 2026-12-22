@@ -45,6 +45,8 @@
       offer: () => { bell(0, 659, .13, .9); bell(.17, 784, .13, 1.1); },
       back: () => { tap(0, 1100, .3); tap(.09, 1500, .2); },
       no: () => { tap(0, 420, .4, .05); tap(.1, 360, .4, .05); },
+      // Не е твой ред: два къси, фалшиви и глухи тона надолу.
+      wrong: () => [[0, 196], [.13, 147]].forEach(([at, f]) => [f, f * 1.06].forEach(q => { const o = ctx.createOscillator(), b = ctx.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = q; b.type = 'lowpass'; b.frequency.value = 900; o.connect(b).connect(env(t + at, .22, .006, .13, .04)); o.start(t + at); o.stop(t + at + .2); })),
       warn: () => { bell(0, 880, .14, .7); bell(.22, 880, .14, .7); },
       tick: () => tap(0, 3200, .22, .05)
     })[kind]?.();

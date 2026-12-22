@@ -380,6 +380,19 @@
     const s = src.find(is); if (s === undefined) return;
     sel = sel === s && src.length > 1 ? null : s; if (me.sound) Fx.play('pick'); draw();
   }
+  /** Двама на едно устройство: горният пул под пръста, ако е на този, който не е на ход. */
+  function alien(x, y) {
+    const G = view && view.G; if (!G || view.seats[1].k !== 'loc' || !['open', 'roll', 'move'].includes(G.ph)) return null;
+    for (const p of app.querySelectorAll('.pt:not(.off)')) {
+      const c = [...p.querySelectorAll('.ck')], top = c[c.length - 1]; if (!top || !top.classList.contains('c' + (1 - G.turn)) || p.classList.contains('to')) continue;
+      if (c.some(e => { const r = e.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; })) return top;
+    }
+    return null;
+  }
+  function wrong(e) {
+    if (me.sound) Fx.play('wrong'); if (me.buzz) Fx.buzz('wrong');
+    if (!still()) e.animate([0, -3, 3, -2, 0].map(x => ({ translate: x + 'px 0' })), 280);
+  }
   const flip = k => { menu(); dlg.querySelector(`[data-do=${k}]`)?.focus(); };
   const setOpt = (k, x) => { me[k] = x; store.set(k, x); draw(); };
   const url = () => location.href.split('#')[0] + '#tabla-' + view.code;
@@ -408,6 +421,9 @@
     const board = e.target.closest('[data-board]'); if (!board) return;
     const box = board.getBoundingClientRect(), up = e.clientY < box.top + box.height / 2; let best = null, min = box.width / 14 * 1.7;
     board.querySelectorAll('.pt:not(:disabled)').forEach(p => { if (p.classList.contains('up') !== up) return; const r = p.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - e.clientX); if (d < min) { min = d; best = p; } });
+    const foe = alien(e.clientX, e.clientY);
+    // Чужд пул: предупреждава, освен ако пръстът е почти върху позволено поле.
+    if (foe && !(best && best.classList.contains('to') && min < box.width / 14 * .8)) return wrong(foe);
     if (best) tap(best.dataset.x);
   });
   document.addEventListener('keydown', e => { if (active && e.key === 'Enter' && e.target.id === 'code') DO.join(); });

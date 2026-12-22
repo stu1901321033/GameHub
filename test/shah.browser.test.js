@@ -71,7 +71,7 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
   const ec = await ctx(phone), e = await page(ec), heard = () => e.evaluate(() => { const a = window.HEARD; window.HEARD = []; return a; });
   // Всеки звук се чува, не пращи и затихва.
   const lev = await e.evaluate(async () => {
-    const o = {}; for (const k of ['pick', 'move', 'take', 'castle', 'check', 'promo', 'win', 'loss', 'draw', 'start', 'offer', 'back', 'no', 'warn', 'tick']) {
+    const o = {}; for (const k of ['pick', 'move', 'take', 'castle', 'check', 'promo', 'win', 'loss', 'draw', 'start', 'offer', 'back', 'no', 'wrong', 'warn', 'tick']) {
       const c = new OfflineAudioContext(1, 44100 * 6, 44100); ShahFx.score(c, c.destination, k, .05); const d = (await c.startRendering()).getChannelData(0); let pk = 0, end = 0, last = 0;
       d.forEach((v, i) => { v = Math.abs(v); if (v > pk) pk = v; if (v > .01) last = i; if (i > 44100 * 5.8 && v > end) end = v; }); o[k] = [pk, end, last / 44100]; } return o; });
   if (SHOTS) console.log(Object.entries(lev).map(([k, v]) => `${k} ${v[0].toFixed(2)}/${v[2].toFixed(1)}s`).join('  '));
@@ -81,6 +81,11 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
   assert.ok(same > .7 && same < 1.4, 'звукът се променя с ходовете: ' + same);
   await e.evaluate(() => { window.HEARD = []; const f = ShahFx.play; ShahFx.play = (k, a) => { if (k !== 'pick') HEARD.push(k); f(k, a); }; });
   await e.click('[data-do=local]'); assert.deepEqual(await heard(), ['start']); let q = 0;
+  // Двама на едно устройство: черните пипат, докато са на ход белите. Едно предупреждение и за допир, и за влачене, и за клавиш; избраната фигура остава.
+  await sq(e, 'e7').click(); assert.deepEqual(await heard(), ['wrong']); await drag(e, 'd7d5'); assert.deepEqual(await heard(), ['wrong']); await sq(e, 'e7').press('Enter'); assert.deepEqual(await heard(), ['wrong']);
+  await sq(e, 'e2').click(); await sq(e, 'b8').click(); assert.deepEqual(await heard(), ['wrong']); assert.equal(await e.locator('.sq.sel').getAttribute('data-x'), await sq(e, 'e2').getAttribute('data-x')); await sq(e, 'e2').click(); assert.deepEqual(await heard(), []);
+  // Буквите и цифрите по дъската стоят на едно място.
+  const labels = () => e.evaluate(() => [...document.querySelectorAll('.sq i')].map(i => { const r = i.getBoundingClientRect(); return [r.left, r.top, r.height].join(); }).join(' ')), l0 = await labels(); for (let i = 0; i < 8; i++) { await e.waitForTimeout(90); assert.equal(await labels(), l0, 'буквите мърдат'); }
   const say = async (m, want, name) => { await mv(e, m); await sync([e], ++q); await e.waitForTimeout(name ? 330 : 300); if (name && SHOTS) await e.screenshot({ path: `${SHOTS}/${name}.png` }); assert.deepEqual(await heard(), want, m); };
   await say('e2e4', ['move']); await say('d7d5', ['move']); await say('e4d5', ['take'], 'fx-take'); await say('d8d5', ['take']); await say('g1f3', ['move']); await say('d5e4', ['move', 'check'], 'fx-check');
   await sq(e, 'a2').click(); assert.deepEqual(await heard(), ['no']); await say('f1e2', ['move']); await say('e4c2', ['take']); await say('e1g1', ['castle']); await say('c2d1', ['take']);
