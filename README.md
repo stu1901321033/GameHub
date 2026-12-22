@@ -16,7 +16,7 @@
 
 1. **Settings → Pages**. При безплатен план хранилището трябва да е публично (**Settings → General → Change visibility**).
 2. **Source: Deploy from a branch**, клон `main`, папка `/ (root)`, после **Save**.
-3. След минута-две играта е на `https://stu1901321033.github.io/gamehub/`.
+3. След минута-две играта е на `https://stu1901321033.github.io/GameHub/`.
 
 ## Игра с приятели
 
