@@ -22,7 +22,8 @@
   const TURN = 60000, WARN = 20;      // време за ход онлайн; последните секунди се броят на екрана
   const pts = n => n === 1 ? '1 точка' : n + ' точки';
 
-  const me = { name: clean(store.get('name', '')), level: store.get('level', 'hard'), sound: store.get('sound', true) };
+  const me = { name: clean(store.get('name', '')), level: store.get('level', 'hard'), sound: store.get('sound', true), back: store.get('back', 'shevitsa') };
+  BelotBacks.use(me.back);
   let S = { at: 'home' };            // състояние на екрана
   let host = null, link = null;      // host: аз водя играта; link: връзка към домакин
   let view = null, prev = null;      // последното показано състояние
@@ -36,7 +37,7 @@
     state(s) {
       const G = this.G, pub = {
         code: this.code, multi: this.multi, ready: [...this.ready],
-        seats: this.seats.map(x => ({ n: x.n, k: x.k, on: x.k !== 'net' || !!x.on, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined, say: x.say })),
+        seats: this.seats.map(x => ({ n: x.n, k: x.k, on: x.k !== 'net' || !!x.on, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined, say: x.say, w: x.w })),
         t: G && this.slowV === G.v ? Date.now() - this.slowT : 0
       };
       if (G) {
@@ -50,7 +51,7 @@
     }
     changed() {
       if (this.dead) return;
-      store.set('save', this.G && this.G.ph !== 'over' ? { multi: this.multi, code: this.code, G: this.G, seats: this.seats.map(x => ({ ...x, on: false, pid: null, say: undefined })) } : null);
+      store.set('save', this.G && this.G.ph !== 'over' ? { multi: this.multi, code: this.code, G: this.G, seats: this.seats.map(x => ({ ...x, on: false, pid: null, say: undefined, w: undefined })) } : null);
       this.push(); this.plan();
     }
     push() {
@@ -118,23 +119,35 @@
       const a = m.a;
       if (a && a.id !== this.seen[u]) {
         this.seen[u] = a.id;
-        if (a.k === 'seat') this.move(i, a.x); else this.act(i, a);
+        if (a.k === 'seat') this.move(i, a.x); else if (a.k === 'no') this.refuse(i, a.x); else this.act(i, a);
       }
     }
     onLeave(pid) {
       const s = this.seats.find(x => x.k === 'net' && x.pid === pid);
       if (!s) return;
-      if (this.G) s.on = false; else this.seats[this.seats.indexOf(s)] = { k: 'free' };
+      if (this.G) s.on = false; else { this.seats[this.seats.indexOf(s)] = { k: 'free' }; this.calm(); }
       if (this.G && this.G.ph === 'result') this.checkReady(); else this.changed();
     }
     move(i, j) {
-      if (this.G || !this.seats[j] || this.seats[j].k !== 'free') return;
-      [this.seats[i], this.seats[j]] = [this.seats[j], this.seats[i]]; this.changed();
+      const a = this.seats[i], b = this.seats[j];
+      if (this.G || !b || i === j) return;
+      // Заето място: предлага размяна и тя става, когато и другият я поиска.
+      if (b.k === 'free' || b.w === i) { this.seats[i] = b; this.seats[j] = a; this.calm(); }
+      else a.w = a.w === j ? undefined : j;
+      this.changed();
+    }
+    refuse(i, j) { const s = this.seats[j]; if (!this.G && s && s.w === i) { s.w = undefined; this.changed(); } }
+    /** Местата се смениха: старите предложения вече не важат. */
+    calm() { this.seats.forEach(s => { s.w = undefined; }); }
+    /** След края: обратно на масата за нов избор на отбори. */
+    regroup() {
+      this.G = null; this.ready.clear();
+      this.seats = this.seats.map(x => x.k === 'bot' || (x.k === 'net' && !x.on) ? { k: 'free' } : x); this.changed();
     }
     start(target) {
       const names = B.shuffle(BOTS.slice());
       this.seats = this.seats.map(x => x.k === 'free' ? { k: 'bot', n: names.pop() } : x);
-      this.ready.clear(); this.G = B.create(target); this.changed();
+      this.calm(); this.ready.clear(); this.G = B.create(target); this.changed();
     }
     close() { this.dead = true; clearTimeout(this.timer); if (this.net) this.net.close(); }
   }
@@ -144,7 +157,7 @@
   function send(a) {
     if (host) {
       const s = host.seats.findIndex(x => x.k === 'me');
-      return a.k === 'seat' ? host.move(s, a.x) : host.act(s, a);
+      return a.k === 'seat' ? host.move(s, a.x) : a.k === 'no' ? host.refuse(s, a.x) : host.act(s, a);
     }
     if (link) { lastAct = { ...a, id: uid + Date.now().toString(36) + ++actN }; link.publish({ u: uid, n: me.name, a: lastAct }); }
   }
@@ -211,8 +224,9 @@
       <button class="btn" data-do="open">Направи маса за приятели</button>
       <div class="row"><input type="text" id="code" aria-label="Код на маса" placeholder="Код на маса" maxlength="5" autocapitalize="characters" autocomplete="off" value="${esc(joinCode)}"><button class="btn" data-do="join">Влез</button></div>
       ${tables.map(t => `<button class="btn" data-do="table" data-x="${esc(t.code)}">Седни при ${esc(clean(t.name))}</button>`).join('')}
-      <fieldset><legend>Ботове</legend>${seg('level', [['easy', 'Лесни'], ['hard', 'Силни']], me.level)}</fieldset></div></section>`;
+      <fieldset><legend>Ботове</legend>${seg('level', [['easy', 'Лесни'], ['hard', 'Силни']], me.level)}</fieldset>${backs()}</div></section>`;
   }
+  const backs = () => `<div class="backs" role="group" aria-label="Гръб на картите">${BelotBacks.LIST.map(b => `<button type="button" data-do="back" data-x="${b.id}" aria-pressed="${b.id === me.back}"><i class="bk-${b.id}"></i>${b.name}</button>`).join('')}</div>`;
   const wait = () => `<section class="home"><div class="poster"><div><h1>Белот</h1><p style="text-align:center;margin-top:24px;font-weight:700" role="status">${esc(S.t)}</p></div></div><div class="panel"><button class="btn" data-do="leave">Отказ</button></div></section>`;
   const mySeat = v => v.seats.findIndex(s => host ? s.k === 'me' : s.u === uid);
 
@@ -220,12 +234,14 @@
     const my = mySeat(v), free = v.seats.filter(s => s.k === 'free').length;
     const seat = i => { const s = v.seats[i]; return s.k === 'free'
       ? `<button class="seat free" data-do="seat" data-x="${i}"><b>Свободно</b><small>Седни тук</small></button>`
-      : `<div class="seat ${i === my ? 'me' : ''}"><b>${esc(clean(s.n))}</b><small>${i === my ? 'Ти' : s.h ? 'Домакин' : 'На масата'}</small></div>`; };
+      : i === my ? `<div class="seat me"><b>${esc(clean(s.n))}</b><small>Ти</small></div>`
+      : `<button class="seat" data-do="seat" data-x="${i}"><b>${esc(clean(s.n))}</b><small>${v.seats[my].w === i ? 'Чакаш отговор. Откажи' : 'Предложи размяна'}</small></button>`; };
+    const asks = v.seats.map((s, i) => s.w === my && i !== my ? `<div class="ask" role="alert"><p><b>${esc(clean(s.n))}</b> иска да си смените местата${(i ^ my) & 1 ? ' и отборите' : ''}.</p><button class="btn main" data-do="seat" data-x="${i}">Смени</button><button class="btn ghost" data-do="no" data-x="${i}">Не</button></div>` : '').join('');
     return `<section class="lobby"><div class="edge"></div><div><p>Код на масата</p><p class="code">${esc(v.code)}</p>
       ${Net.inClaude ? '<p class="hint">Приятелите ти отварят същата страница и пишат кода. Трябва да имат профил в Claude и да са поканени от бутона за споделяне.</p><claude-share></claude-share>'
         : '<button class="btn" data-do="copy">Копирай линк за покана</button>'}</div>
-      <div><div class="seats"><h3>Отбор 1</h3><h3>Отбор 2</h3>${[0, 1, 2, 3].map(seat).join('')}</div>
-      <p class="hint">${free ? 'Празните места се заемат от ботове.' : 'Масата е пълна.'} ${host ? 'Дръж играта отворена, докато играете: тя се води от твоето устройство.' : ''}</p></div>
+      <div>${asks}<p><b>Избери си отбор</b> · ${4 - free} от 4 играчи</p><div class="seats"><h3>Отбор 1</h3><h3>Отбор 2</h3>${[0, 1, 2, 3].map(seat).join('')}</div>
+      <p class="hint">${free ? 'Празните места се заемат от ботове.' : 'Всички са тук.'} ${host ? 'Дръж играта отворена, докато играете: тя се води от твоето устройство.' : ''}</p></div>
       <div class="two" style="display:grid;grid-template-columns:1fr 1fr"><button class="btn ghost" data-do="leave">Излез</button>${host ? '<button class="btn main" data-do="start">Започни</button>' : '<p class="hint" role="status" style="align-self:center">Домакинът ще започне играта.</p>'}</div></section>`;
   }
 
@@ -347,7 +363,7 @@
       ${(r.shown || []).map(d => `<p class="ann"><b>${esc(clean(view.seats[d.s].n))}</b> ${d.c.map(c => `<span>${K.RANK[c & 7]}${K.suitSvg(c >> 3)}</span>`).join('')}</p>`).join('')}
       ${r.kind === 'hang' ? `<p>Висят ${pts(r.left)} за победителя в следващото раздаване.</p>` : r.was ? `<p>Включени са и ${pts(r.was)} от висяща игра.</p>` : ''}
       ${!over && Math.max(...G.sc) >= G.target ? `<p>${r.valat >= 0 ? 'С капо не се излиза: играе се още едно раздаване.' : 'Равенство: играе се още едно раздаване.'}</p>` : ''}
-      ${over ? `${host ? '<button class="btn main" data-do="again">Нова игра</button>' : '<p>Домакинът може да започне нова игра.</p>'}<button class="btn ghost" data-do="leave">Излез</button>`
+      ${over ? `${host ? '<button class="btn main" data-do="again">Нова игра</button>' + (view.multi ? '<button class="btn" data-do="regroup">Смени отборите</button>' : '') : '<p>Домакинът може да започне нова игра.</p>'}<button class="btn ghost" data-do="leave">Излез</button>`
         : won ? '<p role="status" style="margin-top:12px;font-weight:700">Чакаме другите…</p>' : '<button class="btn main" data-do="next">Следващо раздаване</button>'}`, tag);
   }
   function scoreSheet() {
@@ -355,7 +371,7 @@
     open(`<h2>Резултат до ${G.target}</h2>${G.hist.length ? `<table><thead><tr><th>Договор</th><th>Ние</th><th>Вие</th></tr></thead><tbody>${G.hist.map(h => `<tr><td>${conHtml({ t: h[2], m: h[4] })}${h[5] ? ` (висят ${h[5]})` : ''}</td><td>${h[us]}</td><td>${h[1 - us]}</td></tr>`).join('')}<tr class="sum"><td>Общо</td><td>${G.sc[us]}</td><td>${G.sc[1 - us]}</td></tr></tbody></table>` : '<p>Още няма завършено раздаване.</p>'}<button class="btn" data-do="close">Затвори</button>`);
   }
   const lastTrick = () => { const L = view.G.last; if (L) open(`<h2>Последна взятка</h2><div class="last">${L.cards.map(x => `<div><div class="card" role="img" aria-label="${K.label(x.c)}">${K.svg(x.c)}</div>${x.s === L.w ? '<b>' : ''}${esc(clean(view.seats[x.s].n))}${x.s === L.w ? '</b>' : ''}</div>`).join('')}</div><button class="btn" data-do="close">Затвори</button>`); };
-  const menu = () => open(`<h2>Меню</h2>${view.multi ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="rules">Правила</button><button class="btn" data-do="score">Резултат по раздавания</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button><button class="btn" data-do="ask">Излез от играта</button><button class="btn main" data-do="close">Обратно към играта</button>`);
+  const menu = () => open(`<h2>Меню</h2>${view.multi ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="rules">Правила</button><button class="btn" data-do="score">Резултат по раздавания</button><button class="btn" data-do="pick">Гръб на картите</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button><button class="btn" data-do="ask">Излез от играта</button><button class="btn main" data-do="close">Обратно към играта</button>`);
   const rules = () => open(`<h2>Правила</h2>
     <p>Играят два отбора по двама, партньорите седят един срещу друг. Раздават се 5 карти, следва обявяване и още 3 карти. Печели отборът, който пръв стигне 151.</p>
     <h3>Обявяване</h3><p>Във възходящ ред: спатия, каро, купа, пика, без коз, всичко коз. Противникът може да каже контра (×2), а обявилите да отговорят с реконтра (×4). Тогава победителят взема всичко.</p>
@@ -365,11 +381,14 @@
     <h3>Анонси</h3><p>Обявяват се сами с първата ти карта: терца 20, кварта 50, квинта 100, каре 100, каре деветки 150, каре валета 200. При поредните и при каретата точките взема отборът с по-силния анонс. Белот (поп и дама коз) е 20. При без коз няма анонси.</p>
     <h3>Записване</h3><p>Обявилият отбор трябва да има повече точки от другия, иначе е вътре и всичко отива при противника. При равенство играта е висяща: точките му чакат победителя в следващото раздаване. Капо (всички взятки) носи 90, но с капо не се излиза.</p>
     <button class="btn main" data-do="close">Затвори</button>`);
+  const pick = () => open(`<h2>Гръб на картите</h2>${backs()}<button class="btn main" data-do="close">Готово</button>`);
   const chat = () => open(`<h2>Кажи на масата</h2><div class="phr">${SAY.map((t, i) => `<button class="btn" data-do="say" data-x="${i}">${t}</button>`).join('')}</div><button class="btn ghost" data-do="close">Затвори</button>`);
   function toast(t) { document.querySelector('.toast')?.remove(); const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 2500); }
 
   const DO = {
-    solo, rules, leave, menu, chat,
+    solo, rules, leave, menu, chat, pick,
+    back(x) { me.back = x; store.set('back', x); BelotBacks.use(x); if (dlg.open) pick(); else draw(); },
+    no: x => send({ k: 'no', x: +x }), regroup: () => { dlgFor = ''; dlg.close(); host.regroup(); },
     say(x) { DO.close(); send({ k: 'say', x: +x }); },
     sound() { me.sound = !me.sound; store.set('sound', me.sound); menu(); },
     score: scoreSheet, last: lastTrick,

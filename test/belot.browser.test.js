@@ -65,11 +65,46 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
     await auto([a, b], async () => await dlgOpen(a) && await dlgOpen(b));
     console.log(tag, 'ок', code); await a.close(); await b.close();
   }
+  // Четирима истински играчи: размяна на отбори, пълна маса, раздаване докрай, нов избор на отбори.
+  async function four(tag, init) {
+    const one = init && await ctx(phone, init), ps = [];
+    for (const n of ['Иван', 'Мария', 'Гошо', 'Ели']) { const p = await page(one || await ctx(phone)); p.n = n; ps.push(p); await p.fill('#name', n); }
+    const [a, b, c, d] = ps, team = p => p.evaluate(() => [...document.querySelectorAll('.seat')].findIndex(x => x.matches('.me')) % 2);
+    await a.click('[data-do=open]'); await a.waitForSelector('.code'); const code = await a.innerText('.code');
+    for (const p of [b, c, d]) { await p.fill('#code', code); await p.click('[data-do=join]'); await p.waitForSelector('.seat.me'); }
+    for (const p of ps) await p.getByText('4 от 4 играчи').waitFor();
+    const e = await page(one || await ctx(phone)); await e.fill('#name', 'Пети'); await e.fill('#code', code); await e.click('[data-do=join]'); await e.getByText('Масата е пълна').waitFor(); await e.close();
+    // b е партньор на a; d иска мястото на b: първо отказ, после съгласие.
+    const was = [await team(b), await team(d)]; assert.notEqual(was[0], was[1]);
+    const ask = () => d.locator('.seat', { hasText: 'Мария' }).click();
+    await ask(); await b.click('.ask [data-do=no]'); await d.waitForFunction(() => !document.body.innerText.includes('Чакаш отговор'));
+    await ask(); await b.waitForSelector('.ask'); await shot(b, tag + '-swap'); await b.click('.ask [data-do=seat]');
+    await d.waitForFunction(t => [...document.querySelectorAll('.seat')].findIndex(x => x.matches('.me')) % 2 === t, was[0]); assert.equal(await team(b), was[1]);
+    await a.click('[data-do=start]'); for (const p of ps) await p.waitForSelector('.game');
+    assert.equal(await a.locator('.pl.p2').innerText().then(t => t.includes('Ели')), true);
+    await auto(ps, async () => (await Promise.all(ps.map(dlgOpen))).every(Boolean));
+    const sums = await Promise.all(ps.map(p => p.locator('dialog .sum').innerText().then(t => t.match(/\d+/g)))); await shot(d, tag + '-res');
+    assert.deepEqual(sums[0], sums[3]); assert.deepEqual(sums[1], sums[2]); assert.deepEqual(sums[0], [...sums[1]].reverse());
+    if (init) console.log('най-голямо състояние, байтове:', await a.evaluate(() => window.maxB));
+    if (!init) {
+      // Домакинът се връща при 150:150, играта свършва и всички избират отбори наново.
+      const save = await a.evaluate(() => { const s = JSON.parse(localStorage['belot.save']); s.G.sc = [150, 150]; return JSON.stringify(s); });
+      await a.addInitScript(s => { if (!sessionStorage.once) { sessionStorage.once = 1; localStorage['belot.save'] = s; } }, save);
+      await a.reload(); await a.waitForSelector('#name'); await a.click('[data-do=resume]'); await a.waitForSelector('.game', { timeout: 60000 });
+      await a.waitForFunction(() => !document.querySelector('.pl.off'), null, { timeout: 60000 });
+      await auto(ps, () => a.locator('dialog [data-do=regroup]').isVisible()); await shot(a, tag + '-over');
+      await a.click('[data-do=regroup]'); for (const p of ps) { await p.waitForSelector('.seat.me'); await p.getByText('4 от 4 играчи').waitFor(); assert.equal(await p.locator('dialog[open]').count(), 0); }
+      await a.click('[data-do=start]'); for (const p of ps) await p.waitForSelector('.game');
+    }
+    console.log(tag, 'ок', code); for (const p of ps) await p.close();
+  }
   // Един играч
   const c = await ctx(phone), p = await page(c, ''); await shot(p, 'hub');
   for (const [w, h] of [[360, 640], [720, 800], [1280, 800]]) { await p.setViewportSize({ width: w, height: h }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await shot(p, 'hub' + w); }
   await p.setViewportSize(phone);
   await p.click('a[href="#belot"].game-tile'); await p.waitForSelector('#name'); await shot(p, 'home');
+  for (const k of ['nargile', 'f1']) { await p.click(`[data-do=back][data-x=${k}]`); assert.equal(await p.getAttribute(`[data-do=back][data-x=${k}]`, 'aria-pressed'), 'true'); }
+  await p.screenshot({ path: SHOTS ? SHOTS + '/homefull.png' : undefined, fullPage: true });
   await p.click('text=Всички игри'); await p.waitForSelector('.tiles'); await p.click('a[href="#belot"].game-tile'); await p.waitForSelector('#name');
   await p.fill('#name', 'Иван'); await p.click('[data-do=solo]');
   await p.waitForSelector('.game');
@@ -88,7 +123,7 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
   await c.close();
   await pair('webrtc');
   // Имитация на «room» на Claude между два раздела.
-  await pair('room', () => {
+  const room = () => {
     const ch = new BroadcastChannel('room'), me = Math.random().toString(36).slice(2), P = new Map([[me, { peer: me, kind: 'viewer', sameTab: true, presence: {} }]]), L = [];
     const fire = () => L.forEach(f => f({ peers: [...P.values()] })), say = () => ch.postMessage({ id: me, p: P.get(me).presence });
     ch.onmessage = ({ data: d }) => { if (d.bye) P.delete(d.id); else { const nu = !P.has(d.id); P.set(d.id, { peer: d.id, kind: 'viewer', sameTab: false, presence: d.p }); if (nu) say(); } fire(); };
@@ -98,6 +133,8 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
       const n = new TextEncoder().encode(JSON.stringify(m)).length; if (n > 4096) throw setTimeout(() => { throw new Error('над 4 KB: ' + n); });
       window.maxB = Math.max(window.maxB || 0, n); P.set(me, { ...P.get(me), presence: m }); say(); fire(); } };
     window.claude = { use: async n => n === 'room' ? room : null }; setTimeout(say);
-  });
+  };
+  await pair('room', room);
+  await four('webrtc4'); await four('room4', room);
   assert.deepEqual(errs, []); console.log('без грешки в страницата'); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
