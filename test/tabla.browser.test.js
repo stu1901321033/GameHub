@@ -71,6 +71,10 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
     if (await p.locator('.pt.to').count()) { const was = await p.locator('.mee span').innerText(), d = await p.locator('[data-do=undo]').isDisabled(); if (d) { await p.locator('.pt.to').first().click(); while (await p.locator('[data-do=undo]:not(:disabled)').count()) await p.click('[data-do=undo]'); assert.equal(await p.locator('.mee span').innerText(), was); console.log('връщане ок'); } }
     await auto([p], () => over(p)); await shot(p, mode + '-result'); await p.click('dialog [data-do=leave]'); await p.waitForSelector('#name'); console.log('бот', mode, 'ок');
   }
+  // Звукът тръгва след докосване, а изборът се помни.
+  assert.equal(await p.evaluate(() => TablaFx.ctx && TablaFx.ctx.state), 'running');
+  await p.click('[data-do=solo]'); await p.click('[data-do=menu]'); await p.click('dialog [data-do=sound]'); await p.getByText('Звук: изключен').waitFor(); assert.equal(await p.evaluate(() => localStorage['tabla.sound']), 'false');
+  await p.click('dialog [data-do=sound]'); await p.click('dialog [data-do=ask]'); await p.click('dialog [data-do=leave]'); await p.waitForSelector('#name'); assert.equal(await p.locator('.fx').count(), 0); console.log('звук ок');
   await p.click('[data-do=two]'); await p.waitForSelector('.game'); await auto([p], () => over(p)); await p.click('dialog [data-do=leave]'); console.log('двама на едно устройство ок');
   await c.close();
   await pair('webrtc', 'three');

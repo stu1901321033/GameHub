@@ -1,6 +1,6 @@
 Hub.add({
   id: 'tabla', name: 'Табла', text: 'Обикновена, гюлбара и тапа', color: '#a8541f', theme: '#170d09',
-  css: 'games/tabla/tabla.css', files: ['games/tabla/engine.js', 'games/tabla/nets.js', 'games/tabla/bot.js', 'games/tabla/app.js'],
+  css: 'games/tabla/tabla.css', files: ['games/tabla/engine.js', 'games/tabla/nets.js', 'games/tabla/bot.js', 'games/tabla/fx.js', 'games/tabla/app.js'],
   glass: ['#4a2210', '#6b3413', '#2e150b', '#824318', '#3a1a0d'], at: [100, 134],
   art: (() => {
     const K = Hub.lead, tri = (i, up) => `<path d="M${i * 33 + 1} ${up ? -6 : 262}h33l-16.500 ${up ? 122 : -108}z" fill="${(i + up) % 2 ? '#7d1127' : '#d2bd93'}"/>`;

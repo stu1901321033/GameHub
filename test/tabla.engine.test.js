@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert');
-const T = require('../games/tabla/engine.js'), Bot = require('../games/tabla/bot.js');
+const T = require('../games/tabla/engine.js'), Bot = require('../games/tabla/bot.js'), Fx = require('../games/tabla/fx.js');
 /** Дъска от { позиция: брой } за двамата, всеки от своята гледна точка. */
 const mk = (t, a, b, z0 = [], z1 = []) => { const x = T.board(t); [a, b].forEach((o, s) => { x.p[s].fill(0); for (const k in o) x.p[s][k] = o[k]; }); z0.forEach(i => x.z[0][i] = 1); z1.forEach(i => x.z[1][i] = 1); return x; };
 const game = (b, left, extra) => Object.assign(T.create(b.t, 5), { b, ph: 'move', turn: 0, left, dice: left.slice(0, 2), rolls: [5, 5], steps: [], undo: [], stuck: false }, extra);
@@ -75,6 +75,19 @@ test('чужд ход, грешен зар и ранен край се отка�
   for (const f of [() => T.step(G, 1, 24, 6), () => T.step(G, 0, 24, 5), () => T.step(G, 0, 24, 2), () => T.step(G, 0, 'x', 6), () => T.done(G, 0), () => T.roll(G, 0), () => T.undo(G, 0)]) assert.ok(!f());
   assert.equal(G.v, v);
   assert.deepEqual(Object.keys(T.targets(G, 24)).sort(), ['13', '18']);
+});
+test('звуци и ефекти: какво се е случило между две състояния', () => {
+  const snap = G => JSON.parse(JSON.stringify(G)), ks = (P, G, me = 0) => Fx.events(P, G, me).map(e => e.k);
+  const b = mk('tabla', { 10: 1, 1: 14 }, { 19: 1, 1: 14 }), G = game(b, [4, 1], { by: 0 }), P = snap(G);
+  assert.deepEqual(ks(P, P), []); assert.deepEqual(ks(null, P), []);             // повторено състояние мълчи
+  T.step(G, 0, 10, 4); const Q = snap(G); assert.deepEqual(ks(P, Q), ['hit']); assert.deepEqual(ks(Q, P), ['undo']);
+  T.step(G, 0, 6, 1); assert.deepEqual(ks(P, snap(G)), ['hit', 'move']); assert.ok(G.stuck);
+  const E = snap(G); T.done(G, 0); assert.deepEqual(ks(E, G, 1), ['turn']); assert.deepEqual(ks(E, G, 0), []); assert.deepEqual(ks(E, G, -1), []);
+  const R = snap(G); T.roll(G, 1, [3, 3]); const r = Fx.events(R, G, 1); assert.equal(r[0].k, 'roll'); assert.equal(r[0].twin, 3);
+  const W = game(mk('tabla', { 1: 1, 0: 14 }, { 1: 15 }), [1, 2], { by: 0 }), V = snap(W); T.step(W, 0, 1, 2);
+  assert.deepEqual(ks(V, W, 0), ['off', 'win']); assert.deepEqual(ks(V, W, 1), ['off', 'lose']); assert.ok(Fx.events(V, W, 0)[1].mars);
+  const N = snap(W); T.next(W); assert.ok(!ks(N, W, 0).includes('roll'));
+  const X = game(mk('tabla', { 25: 1, 6: 14 }, { 6: 2, 5: 13 }), [6, 5], { ph: 'roll', by: 1, rn: 7 }), Y = snap(X); T.roll(X, 0, [6, 5]); assert.deepEqual(ks(Y, X), ['roll', 'stuck']);
 });
 test('цели срещи между ботове; силният бие лесния', () => {
   const N = +process.env.GAMES || 40; let slow = 0;
