@@ -292,15 +292,15 @@
     let msg = '', you = false;
     if (lost) msg = 'Връзката с домакина прекъсна. Свързвам пак…';
     else if (G.ph === 'passed') msg = 'Всички пасуваха. Ново раздаване.';
-    else if (G.ph === 'trick') msg = G.turn === my ? 'Взятката е твоя' : `Взема ${name(G.turn)}`;
+    else if (G.ph === 'trick') msg = G.turn === my ? 'Ръката е твоя' : `Взема ${name(G.turn)}`;
     else if (mine && G.ph === 'bid') { msg = 'Ти обявяваш'; you = true; }
-    else if (mine && G.ph === 'play') { msg = trick.length ? 'Твой ред е' : 'Твой ред е, започни взятката'; you = true; }
+    else if (mine && G.ph === 'play') { msg = trick.length ? 'Твой ред е' : 'Твой ред е, започни ръката'; you = true; }
     else if (G.ph === 'bid' || G.ph === 'play') msg = `На ход е ${name(G.turn)}`;
     const bids = G.ph === 'bid' && mine ? B.bidsFor(G, my) : null;
     const bb = (b, cls, html) => `<button class="${cls}" data-do="bid" data-x="${b}" ${bids.includes(b) ? '' : 'disabled'} aria-label="${bidName(b)}">${html}</button>`;
     return `<section class="game"><header class="bar"><button class="sc" data-do="score" aria-label="Резултат: ние ${G.sc[us]}, вие ${G.sc[1 - us]}"><span>Ние</span><b>${G.sc[us]}</b><span>Вие</span><b>${G.sc[1 - us]}</b></button>
       <div class="con">${G.con ? `<span>${conHtml(G.con)}</span><small>${G.con.s === my ? 'обявена от теб' : 'обяви ' + esc(name(G.con.s))}</small>` : '<span>Обявяване</span>'}${G.hang ? `<small>висят ${G.hang}</small>` : ''}</div>
-      ${G.last ? '<button class="ic" data-do="last" aria-label="Последна взятка"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200"><rect x="3" y="7" width="11" height="16" rx="2"/><path d="M9 4l10 2.500-3 14"/></svg></button>' : ''}
+      ${G.last ? '<button class="ic" data-do="last" aria-label="Последна ръка"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200"><rect x="3" y="7" width="11" height="16" rx="2"/><path d="M9 4l10 2.500-3 14"/></svg></button>' : ''}
       ${v.multi ? '<button class="ic" data-do="chat" aria-label="Кажи нещо"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linejoin="round"><path d="M4 5h18v13H12l-5 4v-4H4z"/></svg></button>' : ''}
       <button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>
       <div class="table">${[0, 1, 2, 3].map(seat).join('')}
@@ -315,7 +315,7 @@
     const G = v.G, P = prev && prev.G;
     if (G && G.v !== turnV) { turnV = G.v; turnAt = Date.now() - (+v.t || 0); }
     const live = active && S.at === 'game' && P && G, was = live ? snap() : null;
-    // Последната взятка се прибира, преди да излезе резултатът.
+    // Последната ръка се прибира, преди да излезе резултатът.
     if (live && P.ph === 'trick' && (G.ph === 'result' || G.ph === 'over')) { hold = true; setTimeout(() => { hold = false; if (!active || !view || !view.G || view.G.no !== G.no) return; results(); finale(view); }, 950); }
     draw(); tick(); if (live && mySeat(v) >= 0) react(v, P, was);
   }
@@ -385,7 +385,7 @@
         Fx.play('ann'); G.ann[s].forEach((a, i) => Fx.say(a === 'c' ? 'c' : 't' + Math.min(5, a), tuneOf(v, s), .15 + i * .5)); Fx.pop(at(p(s)));
       }
     }
-    // Прибрана взятка
+    // Прибрана ръка
     if (P.ph === 'trick' && G.ph !== 'trick') {
       const w = P.turn; Fx.play('sweep'); if ((w & 1) === us) Fx.play('mine'); Fx.sweep(was.trick, was.seats[p(w)]);
     }
@@ -446,16 +446,16 @@
     const G = view.G, us = mySeat(view) & 1;
     open(`<h2>Резултат до ${G.target}</h2>${G.hist.length ? `<table><thead><tr><th>Договор</th><th>Ние</th><th>Вие</th></tr></thead><tbody>${G.hist.map(h => `<tr><td>${conHtml({ t: h[2], m: h[4] })}${h[5] ? ` (висят ${h[5]})` : ''}</td><td>${h[us]}</td><td>${h[1 - us]}</td></tr>`).join('')}<tr class="sum"><td>Общо</td><td>${G.sc[us]}</td><td>${G.sc[1 - us]}</td></tr></tbody></table>` : '<p>Още няма завършено раздаване.</p>'}<button class="btn" data-do="close">Затвори</button>`);
   }
-  const lastTrick = () => { const L = view.G.last; if (L) open(`<h2>Последна взятка</h2><div class="last">${L.cards.map(x => `<div><div class="card" role="img" aria-label="${K.label(x.c)}">${K.svg(x.c)}</div>${x.s === L.w ? '<b>' : ''}${esc(clean(view.seats[x.s].n))}${x.s === L.w ? '</b>' : ''}</div>`).join('')}</div><button class="btn" data-do="close">Затвори</button>`); };
+  const lastTrick = () => { const L = view.G.last; if (L) open(`<h2>Последна ръка</h2><div class="last">${L.cards.map(x => `<div><div class="card" role="img" aria-label="${K.label(x.c)}">${K.svg(x.c)}</div>${x.s === L.w ? '<b>' : ''}${esc(clean(view.seats[x.s].n))}${x.s === L.w ? '</b>' : ''}</div>`).join('')}</div><button class="btn" data-do="close">Затвори</button>`); };
   const menu = () => open(`<h2>Меню</h2>${view.multi ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="rules">Правила</button><button class="btn" data-do="score">Резултат по раздавания</button><button class="btn" data-do="pick">Гръб на картите</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button>${me.sound ? `<button class="btn" data-do="voice" aria-pressed="${me.voice}">Гласове: ${me.voice ? 'включени' : 'изключени'}</button>` : ''}<button class="btn" data-do="ask">Излез от играта</button><button class="btn main" data-do="close">Обратно към играта</button>`);
   const rules = () => open(`<h2>Правила</h2>
     <p>Играят два отбора по двама, партньорите седят един срещу друг. Раздават се 5 карти, следва обявяване и още 3 карти. Печели отборът, който пръв стигне 151.</p>
     <h3>Обявяване</h3><p>Във възходящ ред: спатия, каро, купа, пика, без коз, всичко коз. Противникът може да каже контра (×2), а обявилите да отговорят с реконтра (×4). Тогава победителят взема всичко.</p>
     <h3>Сила и точки</h3><table><thead><tr><th>Коз</th><th>Без коз</th></tr></thead><tbody>${[['В 20', 'А 11'], ['9 14', '10 10'], ['А 11', 'К 4'], ['10 10', 'Д 3'], ['К 4', 'В 2'], ['Д 3', '9 0'], ['8 0', '8 0'], ['7 0', '7 0']].map(([a, b]) => { const f = x => { const [r, n] = x.split(' '); return `<b>${r}</b> – ${n}`; }; return `<tr><td>${f(a)}</td><td>${f(b)}</td></tr>`; }).join('')}</tbody></table>
-    <p>Последната взятка носи още 10. При без коз точките се удвояват.</p>
-    <h3>Игра</h3><p>Отговаря се на исканата боя. Нямаш ли я и противник държи взятката, цакаш, а ако вече е цакано, надцакваш. Не можеш ли да надцакаш, играеш каквото искаш. На коз и при всичко коз се качва, ако може. Непозволените карти са затъмнени.</p>
+    <p>Последната ръка носи още 10. При без коз точките се удвояват.</p>
+    <h3>Игра</h3><p>Отговаря се на исканата боя. Нямаш ли я и противник държи ръката, цакаш, а ако вече е цакано, надцакваш. Не можеш ли да надцакаш, играеш каквото искаш. На коз и при всичко коз се качва, ако може. Непозволените карти са затъмнени.</p>
     <h3>Анонси</h3><p>Обявяват се сами с първата ти карта: терца 20, кварта 50, квинта 100, каре 100, каре деветки 150, каре валета 200. При поредните и при каретата точките взема отборът с по-силния анонс. Белот (поп и дама коз) е 20. При без коз няма анонси.</p>
-    <h3>Записване</h3><p>Обявилият отбор трябва да има повече точки от другия, иначе е вътре и всичко отива при противника. При равенство играта е висяща: точките му чакат победителя в следващото раздаване. Капо (всички взятки) носи 90, но с капо не се излиза.</p>
+    <h3>Записване</h3><p>Обявилият отбор трябва да има повече точки от другия, иначе е вътре и всичко отива при противника. При равенство играта е висяща: точките му чакат победителя в следващото раздаване. Капо (всички ръце) носи 90, но с капо не се излиза.</p>
     <button class="btn main" data-do="close">Затвори</button>`);
   const pick = () => open(`<h2>Гръб на картите</h2>${backs()}<button class="btn main" data-do="close">Готово</button>`);
   const chat = () => open(`<h2>Кажи на масата</h2><div class="phr">${SAY.map((t, i) => `<button class="btn" data-do="say" data-x="${i}">${t}</button>`).join('')}</div><button class="btn ghost" data-do="close">Затвори</button>`);
