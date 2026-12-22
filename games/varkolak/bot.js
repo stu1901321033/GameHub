@@ -73,12 +73,12 @@
       case 'bard': case 'silence': { const a = o.slice().sort((x, y) => S[x] - S[y]); return { t: sl.map((_, i) => a[i] ?? null) }; }
       case 'zhoker': return one(top);
       case 'mesar': return one(pick);
-      case 'varkolak': case 'vampir': {
+      case 'vampir': {
         const pk = Object.values(p.pk || {}).filter(t => t !== null && o.includes(t)), a = pk.length ? pk[0] : kill(o);
         return { t: sl.length > 1 ? [a, kill(o.filter(i => i !== a))] : [a] };
       }
-      case 'alfa': { const pk = Object.values(p.pk || {}).filter(t => t !== null), a = pk.length ? pk[0] : kill(o); return { t: [a, kill(sl[1].filter(i => i !== a))] }; }
-      case 'alfa1': case 'nosferatu': case 'blade': return one(kill);
+      case 'alfa': return one(a => { const f = a.filter(i => !(p.h?.deal || []).includes(i)); return kill(f.length ? f : a); });
+      case 'nosferatu': case 'blade': return one(kill);
       case 'potion': {
         const h = o.filter(i => i === s || S[i] < 4), k = sl[1].filter(i => S[i] > 4.5 && !(known1[i] === -1));
         return { t: [h.length && (h.includes(s) || v.n > 1 || Math.random() < .5) ? (h.includes(s) ? s : low(h)) : null, k.length ? top(k) : null] };
@@ -90,6 +90,13 @@
       case 'duel': { const a = o.filter(i => i !== s).sort((x, y) => S[y] - S[x]); return { t: [a[0], a[1]] }; }
     }
     return { t: sl.map(() => null) };
+  }
+
+  /** Жертва за глутницата: най-подкрепеното предложение, а ако няма, собствено. */
+  function hunt(v, p, s) {
+    const c = {}; Object.values(p.h.p).forEach(t => c[t] = (c[t] || 0) + 1);
+    const top = Object.keys(c).sort((a, b) => c[b] - c[a] || a - b)[0];
+    return top !== undefined ? +top : best(threat(v, p, s, suspect(v, p, s)), list(p.h.sl));
   }
 
   /** Глас: място или null. */
@@ -140,6 +147,7 @@
   /** Ходът на бота за сегашната фаза, готов за Varkolak.act. */
   function move(v, p, s) {
     const tk = v.tk;
+    if (p.h && p.h.on) return { k: 'prop', tk, t: hunt(v, p, s) };
     if (v.ph === 'night' || v.ph === 'react') return { k: 'pick', tk, ...choose(v, p, s) };
     if (v.ph === 'vote') return { k: 'vote', tk, t: vote(v, p, s) };
     if (v.ph === 'day' || v.ph === 'defend') {

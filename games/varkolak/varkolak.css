@@ -78,6 +78,10 @@ input::placeholder{color:#5c6079}
 .log .say{justify-self:start;background:var(--say);border-radius:4px 12px 12px 12px;padding:5px 11px;overflow-wrap:anywhere}.log .say>b{margin-right:3px}.log .say>b::after{content:":"}
 .log .ev{background:#7a1424;color:#fff;border-radius:4px;padding:7px 11px}
 .log summary,.end summary{cursor:pointer;font-weight:700;text-decoration:underline;text-underline-offset:3px;padding:4px 0}
+.play[data-sky=night] .mate .nm{background:var(--red);color:#fff}.play[data-sky=night] .mate small{color:#ffb3b0}
+.props{display:grid;gap:6px;max-height:172px;overflow:auto;text-align:left}.props li{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;background:var(--mid);border-left:3px solid var(--red);padding:4px 4px 4px 12px}.props small{display:block;color:var(--soft);font-size:14px;overflow-wrap:anywhere}.props .btn{width:auto;min-width:116px;min-height:44px;font-size:16px;padding:6px 12px}
+.pack p{display:flex;flex-wrap:wrap;justify-content:center;gap:7px}.pack b{background:var(--red);color:#fff;padding:5px 12px;border-radius:4px}.pack .rip{background:#5c5561;text-decoration:line-through}
+.addon{display:grid;grid-template-columns:56px 1fr;gap:12px;align-items:center;text-align:left;margin-top:14px}.rc .addon .por{width:56px;margin:0}
 .ask{font-weight:800;font-size:18px;line-height:1.2;color:var(--gold)}
 .talk{display:grid;grid-template-columns:auto 1fr auto;gap:8px}.talk .btn{width:auto;padding-inline:14px}.sq{display:grid;place-items:center;padding:0 12px!important}
 .evc{background:#7a1424;border-radius:4px;padding:12px 14px}.evc b{font:900 30px/1 var(--fx)}

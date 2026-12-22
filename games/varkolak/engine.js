@@ -36,7 +36,7 @@
     lord: R('Лорд де Грей', 'good', 'След смъртта му селото гласува два пъти в един ден.'),
     hanjiya: R('Ханджия', 'good', 'Умре ли, селото има три дни да изчисти върколаците, иначе те печелят.'),
     martvets: R('Мъртвец', 'good', 'След смъртта си не говори, но продължава да гласува.'),
-    varkolak: R('Върколак', 'wolf', 'Всяка нощ глутницата избира жертва. Печели, щом стане поне колкото останалите.'),
+    varkolak: R('Върколак', 'wolf', 'Знае кои са другите от глутницата. Нощем те си предлагат жертва и нападат, ако се съгласят поне две трети. Печели, щом стане поне колкото останалите.'),
     cheren: R('Черен ясновидец', 'wolf', 'На страната на глутницата. Всяка нощ вижда ролята на един играч.'),
     ubiets: R('Наемен убиец', 'wolf', 'На страната на глутницата. Ако го изгонят, убива един играч.'),
     alfa: R('Алфа вълк', 'alfa', 'Напада с глутницата и още веднъж сам, дори върколак. Върколаците не могат да го убият. Печели, ако остане с най-много един друг играч.'),
@@ -80,6 +80,8 @@
     blood: { n: 'Кървава луна', min: 12, d: 'Алфа вълк, вампири и иконом. За опитни.', f: n => ['varkolak', ...(n > 14 ? ['varkolak'] : []), 'alfa', 'vampir', 'vampir', 'ikonom', 'vodach', 'yasnovidka', 'lovets', 'spasitel', 'pazitel', 'magyosnitsa', ...(n > 13 ? ['lovveshtitsi'] : [])] }
   };
   const deck = (k, n) => { const d = DECKS[k].f(n).slice(0, n); while (d.length < n) d.push('selyanin'); return d; };
+  // Допълнителна карта: дава се върху ролята, с избор от селото, и се предава нататък.
+  const MAYOR = ['Кмет', 'Не е роля, а карта върху нея. Селото я дава с гласуване в първия ден. При равенство решава гласът на кмета, а умре ли, той я предава на друг.'];
   /** Защо колодата не става; '' = става. */
   function deckError(d, n) {
     if (d.length !== n) return d.length < n ? `Добави още ${n - d.length}.` : `Махни ${d.length - n}.`;
@@ -105,8 +107,26 @@
 
   function create(d, opts = {}) {
     const G = { v: 1, ph: '', n: 0, tk: 0, li: 0, off: 0, sick: 0, pl: shuffle(d.slice()).map(r => ({ r, a: 1 })), deck: d.slice().sort((a, b) => Object.keys(ROLES).indexOf(a) - Object.keys(ROLES).indexOf(b)),
-      ev: opts.ev !== false, mayor: -1, log: [], notes: d.map(() => []), last: {}, used: {}, q: [], todo: [], fx: {}, charm: [], love: null, inn: 0, dbl: 0, streak: {}, sil: [], seenEv: [] };
+      ev: opts.ev !== false, may: opts.mayor !== false, mayor: -1, prop: {}, deal: [], pass: 0, log: [], notes: d.map(() => []), last: {}, used: {}, q: [], todo: [], fx: {}, charm: [], love: null, inn: 0, dbl: 0, streak: {}, sil: [], seenEv: [] };
     phase(G, 'roles'); return G;
+  }
+
+  // ---------- глутницата ----------
+  const preyOf = G => alive(G).filter(i => !inPack(G.pl[i].r) && !G.deal.includes(i));
+  /** Кои ловуват заедно тази нощ: върколаците и Алфа вълкът, докато има върколак. */
+  const packOf = G => G.ph === 'night' && G.step === 1 && G.sick !== G.n && has(G, 'varkolak') ? alive(G).filter(i => ['varkolak', 'alfa'].includes(G.pl[i].r)) : [];
+  const agreed = G => G.pass || G.deal.length >= (G.fx.dalga === G.n ? 2 : 1) || !preyOf(G).length;
+  /** Кои още трябва да се споразумеят. */
+  const hunters = G => agreed(G) ? [] : packOf(G);
+  /** Колко съгласни трябват: две трети, закръглено нагоре (2 от 3, 3 от 4). */
+  const need = n => Math.ceil(n * 2 / 3);
+  /** Предложение или съгласие: t = място, -1 = без жертва, null = оттегляне. */
+  function propose(G, s, t) {
+    const H = hunters(G); if (!H.includes(s) || (t !== null && t !== -1 && !preyOf(G).includes(t)) || (G.prop[s] ?? null) === t) return false;
+    if (t === null) { delete G.prop[s]; return true; }
+    G.prop[s] = t;
+    if (H.filter(i => G.prop[i] === t).length >= need(H.length)) { if (t === -1) G.pass = 1; else G.deal.push(t); G.prop = {}; }
+    return true;
   }
 
   // ---------- какво се иска от играч ----------
@@ -128,7 +148,7 @@
       return null;
     }
     if (!on(G, s)) return idle;
-    const prey = L.filter(i => !inPack(G.pl[i].r)), sick = G.sick === G.n;
+    const prey = L.filter(i => !inPack(G.pl[i].r));
     switch (r) {
       case 'yasnovidka': case 'lovveshtitsi': case 'nablyudatel': case 'pazitel': case 'kradets': case 'zabolekar': case 'syanka': case 'zhoker': case 'mesar': return { k: r, sl: [oth] };
       case 'cheren': return { k: r, sl: [prey] };
@@ -138,8 +158,8 @@
       case 'kolar': return { k: r, sl: [L, L] };
       case 'dete': return { k: r, sl: [], y: true };
       case 'bard': { const f = oth.filter(i => !G.charm.includes(i)); return { k: r, sl: G.pl.length > 10 && f.length > 1 ? [f, f] : [f] }; }
-      case 'varkolak': return sick ? { k: 'sick', sl: [oth] } : { k: r, sl: G.fx.dalga === G.n ? [prey, prey] : [prey] };
-      case 'alfa': return has(G, 'varkolak') && !sick ? { k: r, sl: [prey, oth] } : { k: 'alfa1', sl: [oth] };
+      case 'varkolak': return G.sick === G.n ? { k: 'sick', sl: [oth] } : null; // избира с глутницата, виж propose
+      case 'alfa': return { k: r, sl: [oth] };
       case 'vampir': return vampNight(G) ? { k: r, sl: [oth.filter(i => team(G.pl[i].r) !== 'vamp')] } : idle;
       case 'nosferatu': return G.n > 1 ? { k: r, sl: [oth] } : idle;
     }
@@ -152,7 +172,7 @@
   function waiting(G) {
     const not = i => !G.done[i];
     if (G.ph === 'roles' || G.ph === 'day') return alive(G).filter(not);
-    if (G.ph === 'night') return alive(G).filter(i => not(i) && ask(G, i));
+    if (G.ph === 'night') { const H = hunters(G); return alive(G).filter(i => H.includes(i) || (not(i) && ask(G, i))); }
     if (G.ph === 'react') return [G.cur.s].filter(not);
     if (G.ph === 'defend') return [G.acc].filter(not);
     if (G.ph === 'vote') return G.vote.who.filter(i => !(i in G.vote.v));
@@ -171,11 +191,13 @@
       const V = G.vote; if (G.ph !== 'vote' || !V.who.includes(s) || s in V.v) return false;
       if (a.t !== null && !V.cand.includes(a.t)) return false;
       V.v[s] = a.t;
+    } else if (a.k === 'prop') {
+      if (!propose(G, s, a.t)) return false;
     } else if (a.k === 'pick') {
       const q = ask(G, s); if (!q || G.done[s]) return false;
       const t = Array.isArray(a.t) ? a.t.slice(0, 3) : [];
       const T = q.sl.map((o, i) => o.includes(t[i]) ? t[i] : null);
-      if (q.k !== 'potion' && q.k !== 'alfa') T.forEach((x, i) => { if (x !== null && T.indexOf(x) !== i) T[i] = null; });
+      if (q.k !== 'potion') T.forEach((x, i) => { if (x !== null && T.indexOf(x) !== i) T[i] = null; });
       if (['duel', 'tsiganka', 'kolar'].includes(q.k) && T.includes(null)) { if (q.k === 'duel') return false; T.fill(null); }
       if (q.k === 'duel') { G.used[s] = 'd'; G.duel = T; log(G, { k: 'duel', s, a: T[0], b: T[1] }); go(G); return true; }
       G.done[s] = { k: q.k, t: T, y: !!(q.y && a.y) };
@@ -214,7 +236,7 @@
 
   // ---------- нощ ----------
   function dusk(G) {
-    G.n++; G.step = 1; G.sil = []; G.stolen = []; G.law = null; G.duel = null; G.acc = null; G.exd = []; G.doom = {}; G.hide = []; G.blk = [];
+    G.n++; G.step = 1; G.sil = []; G.stolen = []; G.law = null; G.duel = null; G.acc = null; G.exd = []; G.doom = {}; G.hide = []; G.blk = []; G.prop = {}; G.deal = []; G.pass = 0;
     if (G.n === 1) first(G);
     log(G, { k: 'night' }); phase(G, 'night');
   }
@@ -228,13 +250,16 @@
   function night(G) {
     const D = G.done, L = alive(G), who = r => L.filter(i => role(G, i) === r && D[i] && !IDLE.includes(D[i].k) && !G.blk.includes(i));
     const each = (r, f) => who(r).forEach(i => { if (D[i].t[0] !== null && D[i].t[0] !== undefined) f(i, D[i].t[0], D[i].t); });
-    const real = i => ask0[i] && !IDLE.includes(ask0[i].k), ask0 = {}; L.forEach(i => ask0[i] = ask(G, i));
+    const pack = packOf(G);
+    const real = i => pack.includes(i) || ask0[i] && !IDLE.includes(ask0[i].k), ask0 = {}; L.forEach(i => ask0[i] = ask(G, i));
     G.last = Object.fromEntries(Object.entries(G.last).filter(([i]) => !['lechitel', 'advokat', 'veshtitsa'].includes(role(G, +i))));
     each('veshtitsa', (i, t) => { G.blk.push(t); G.last[i] = t; if (real(t)) note(G, t, 'b'); });
     let red = null; each('kolar', (i, t, T) => { red = T; });
     const to = t => red && t === red[0] ? red[1] : t;
+    const wolves = pack.filter(i => !G.blk.includes(i));
     // Кой при кого е ходил, за Наблюдателя.
     const seen = {}; L.forEach(i => { if (D[i] && !IDLE.includes(D[i].k) && D[i].k !== 'kolar' && !G.blk.includes(i)) D[i].t.forEach(t => { if (t !== null) (seen[to(t)] ||= new Set()).add(i); }); });
+    G.deal.forEach(t => wolves.forEach(i => (seen[to(t)] ||= new Set()).add(i)));
 
     each('tsiganka', (i, t, T) => { G.love = [to(T[0]), to(T[1])]; if (G.love[0] === G.love[1]) G.love = null; });
     for (const r of ['yasnovidka', 'cheren']) each(r, (i, t) => note(G, i, 's', t, G.pl[to(t)].r));
@@ -270,11 +295,8 @@
       if (r === 'spasitel' && pow && !G.used[t]) { G.used[t] = 'o'; note(G, t, 'o'); return; }
       G.doom[t] = src;
     };
-    if (G.sick !== G.n) {
-      const ts = [...who('varkolak').flatMap(i => D[i].t), ...who('alfa').filter(i => D[i].k === 'alfa').map(i => D[i].t[0])].filter(t => t !== null);
-      tally(ts, G.fx.dalga === G.n ? 2 : 1).forEach(t => hit(to(t), 'wolf'));
-    }
-    who('alfa').forEach(i => { const t = D[i].t[D[i].k === 'alfa' ? 1 : 0]; if (t !== null) hit(to(t), 'alfa', i); });
+    if (wolves.length) G.deal.forEach(t => hit(to(t), 'wolf'));
+    each('alfa', (i, t) => hit(to(t), 'alfa', i));
     tally(who('vampir').map(i => D[i].t[0]).filter(t => t !== null), 1).forEach(t => hit(to(t), 'vamp'));
     each('nosferatu', (i, t) => hit(to(t), 'nosf', i));
     each('nablyudatel', (i, t) => note(G, i, 'w', t, [...(seen[to(t)] || [])].filter(x => x !== i)));
@@ -347,7 +369,7 @@
     event(G) {
       if (!G.ev || G.n < 2 || rnd(100) >= 40) return false;
       const r = x => alive(G).find(i => role(G, i) === x && on(G, i)), dead = G.pl.length - alive(G).length, L = alive(G);
-      const can = { smart: L.length > 5, izbori: 1, zhelanie: dead > 1 && L.length > 4, tishina: G.mayor >= 0 && L.length > 4, yarost: r('vodach') !== undefined, chuma: r('prokazhen') !== undefined && !G.inf,
+      const can = { smart: L.length > 5, izbori: G.may !== false, zhelanie: dead > 1 && L.length > 4, tishina: G.mayor >= 0 && L.length > 4, yarost: r('vodach') !== undefined, chuma: r('prokazhen') !== undefined && !G.inf,
         lov: r('lovets') !== undefined, luna: has(G, 'vampir') && (has(G, 'varkolak') || has(G, 'alfa')), dalga: has(G, 'varkolak') && L.length > 7 && G.sick !== G.n + 1, magla: 1 };
       let o = Object.keys(EVENTS).filter(k => can[k] && !G.seenEv.includes(k)); if (!o.length) return false;
       const e = pick(o); G.seenEv.push(e); G.evNow = e; log(G, { k: 'event', e });
@@ -363,7 +385,7 @@
       return G.ph !== 'over' && phase(G, 'event');
     },
     wish: G => openVote(G, 'wish', alive(G)),
-    elect: G => G.mayor < 0 && openVote(G, 'mayor', alive(G)),
+    elect: G => G.may !== false && G.mayor < 0 && openVote(G, 'mayor', alive(G)),
     day(G) { G.todo = G.dbl ? ['vote', 'vote2'] : ['vote']; G.dbl = 0; return phase(G, 'day'); },
     vote: G => G.duel ? openVote(G, 'duel', G.duel.filter(i => G.pl[i].a)) : openVote(G, 'exile', alive(G)),
     vote2: G => { G.duel = null; return openVote(G, 'last', alive(G)); }
@@ -433,6 +455,7 @@
     if (G.ph === 'event') o.ev = G.evNow;
     if (G.ph === 'dawn' || G.ph === 'exile') o.fresh = G.fresh;
     if (G.ph === 'react') o.cur = { k: G.cur.k, ...(['rage', 'trap'].includes(G.cur.k) ? {} : { s: G.cur.s }) };
+    if (G.may === false) o.may = 0;
     if (G.inn) o.inn = G.inn;
     if (G.win) o.win = G.win;
     return o;
@@ -446,8 +469,10 @@
     if (q) o.q = { k: q.k, sl: q.sl.map(mask), ...(q.y ? { y: 1 } : {}) };
     if (G.done[s]) o.d = G.done[s].t || 1;
     if (G.ph === 'vote' && s in G.vote.v) o.d = [G.vote.v[s]];
-    // Глутницата и вампирите виждат избора на своите.
-    if (G.ph === 'night' && G.step === 1 && o.m && p.a) { const pk = {}; G.pl.forEach((x, i) => { if (o.m >> i & 1 && G.done[i] && ['varkolak', 'alfa', 'vampir'].includes(G.done[i].k)) pk[i] = G.done[i].t[0]; }); o.pk = pk; }
+    // Цялата глутница вижда предложенията; гласуват само ловуващите (on).
+    if (inPack(r) && p.a && packOf(G).length) o.h = { on: hunters(G).includes(s) ? 1 : 0, sl: mask(preyOf(G)), p: G.prop, need: need(packOf(G).length), deal: G.deal, ...(G.pass ? { pass: 1 } : {}) };
+    // Вампирите виждат избора на своите.
+    if (G.ph === 'night' && G.step === 1 && o.m && p.a) { const pk = {}; G.pl.forEach((x, i) => { if (o.m >> i & 1 && G.done[i] && G.done[i].k === 'vampir') pk[i] = G.done[i].t[0]; }); o.pk = pk; }
     if (r === 'bard') o.ch = mask(G.charm);
     if (['day', 'defend', 'vote', 'count'].includes(G.ph)) { if (G.sil.includes(s)) o.sil = 1; if (G.stolen.includes(s)) o.st = 1; }
     // Мъртвите виждат всичко, освен Мъртвеца, защото той още гласува.
@@ -455,6 +480,6 @@
     return o;
   }
 
-  root.Varkolak = { ROLES, EVENTS, DECKS, KILLERS, MIN, MAX, team, evil, shuffle, deck, deckError, create, ask, waiting, act, force, view, priv, alive };
+  root.Varkolak = { ROLES, EVENTS, MAYOR, DECKS, KILLERS, MIN, MAX, team, evil, shuffle, deck, deckError, create, ask, hunters, need, waiting, act, force, view, priv, alive };
   if (typeof module !== 'undefined') module.exports = root.Varkolak;
 })(typeof window !== 'undefined' ? window : globalThis);

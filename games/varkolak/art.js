@@ -54,6 +54,8 @@
     const [coat, hat, hc, prop, x = '', sk, eye] = WHO[r];
     return `<svg class="por" viewBox="0 0 100 120" aria-hidden="true"><path d="M0 0h100v120H0z" fill="${BG[Varkolak.team(r)]}"/><circle cx="50" cy="54" r="38" fill="#fff" opacity=".13"/>${body(coat)}${hat === 'w' ? wolf(hc, eye || GOLD) + x : face(sk || undefined, eye || undefined) + (hat === 'hood' || hat === 'scarf' ? x + H(hat, hc) : (hat ? H(hat, hc) : '') + x)}${PROP[prop] || ''}</svg>`;
   }
+  /** Допълнителната карта „Кмет“: верига с медальон. */
+  const mayor = `<svg class="por" viewBox="0 0 100 120" aria-hidden="true"><path d="M0 0h100v120H0z" fill="#17121b"/><path d="M6 6h88v108H6z" fill="none" stroke="${GOLD}" stroke-width="2"/>${[[24, 22], [27, 37], [33, 51], [41, 63], [76, 22], [73, 37], [67, 51], [59, 63]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" fill="none" stroke="${GOLD}" stroke-width="3.500"/>`).join('')}${C(50, 82, 20, GOLD)}${C(50, 82, 16, RED)}${P('M50 69l3.800 8.600 9.200.8-7 6.200 2.100 9.100-8.100-4.800-8.100 4.800 2.100-9.100-7-6.200 9.200-.8z', LIN)}</svg>`;
   // Къща: четири покрива; лампата свети, докато играчът е жив.
   const WALL = ['#8f8794', '#7f7785', '#9a92a0', '#746c7a'], ROOF = ['#2c1f2e', '#3a1622', '#26202f', '#331b1b'];
   function house(i, st) {
@@ -63,5 +65,5 @@
     return `<svg viewBox="0 0 80 70" aria-hidden="true">${up ? P('M56 6h9v20h-9z', '#6b4a3a') : ''}${P('M10 70V34h60v36z', WALL[(i + (i >> 2)) & 3])}${P(r, ROOF[(i * 3 + (i >> 2)) & 3])}${P('M8 64h64v6H8z', '#4a4252')}${P('M32 70V50q8-7 16 0v20z', '#2a1a1c')}${C(45, 61, 1.4, GOLD)}<g class="lamp">${P('M16 42h12v13H16zM52 42h12v13H52z', lamp)}</g>${L('M22 42v13M16 48.500h12M58 42v13M52 48.500h12', '#2a1a1c', 1.6)}</svg>`;
   }
   const sky = `<svg class="hills" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true"><path class="h1" d="M0 60l50-26 44 22 60-40 58 34 70-30 54 28 64-24v96H0z"/><path class="h2" d="M0 84l40-14 60 18 70-26 66 24 74-20 90 22v32H0z"/></svg>`;
-  window.VarkolakArt = { portrait, house, sky, WHO };
+  window.VarkolakArt = { portrait, mayor, house, sky, WHO };
 })();
