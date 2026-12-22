@@ -96,10 +96,10 @@
   }
 
   // ---------- Claude ----------
-  let roomP;
+  let roomP, turn = 0;   // turn: коя маса последно ползва присъствието, за да не я изчисти стара
   const getRoom = () => roomP ||= window.claude.use('room').then(r => { if (!r) throw new Error('noroom'); return r; }).catch(e => { roomP = null; throw e; });
   async function hostRoom(code, { onMsg, onLeave }) {
-    const room = await getRoom(), seen = new Map();
+    const room = await getRoom(), seen = new Map(), mine = ++turn;
     const stop = room.onPeers(({ peers }) => {
       const now = new Set();
       for (const p of peers) {
@@ -112,11 +112,11 @@
     });
     return {
       publish(s) { room.presence({ rm: code, host: 1, st: s(null), me: null }).catch(() => {}); },
-      close() { stop(); room.presence({ rm: null, host: null, st: null }).catch(() => {}); }
+      close() { stop(); if (mine === turn) room.presence({ rm: null, host: null, st: null }).catch(() => {}); }
     };
   }
   async function joinRoom(code, { onState, onLost }) {
-    const room = await getRoom(); let last, found, no;
+    const room = await getRoom(), mine = ++turn; let last, found, no;
     const first = new Promise((ok, bad) => { found = ok; no = bad; });
     const t = setTimeout(() => no(new Error('peer-unavailable')), 12000);
     const stop = room.onPeers(({ peers }) => {
@@ -128,7 +128,7 @@
     try { await first; } catch (e) { stop(); throw e; } finally { clearTimeout(t); }
     return {
       publish(m) { room.presence({ rm: code, host: null, st: null, me: m }).catch(() => {}); },
-      close() { stop(); room.presence({ rm: null, me: null }).catch(() => {}); }
+      close() { stop(); if (mine === turn) room.presence({ rm: null, me: null }).catch(() => {}); }
     };
   }
   /** Отворени маси на същата страница (само в Claude). */
