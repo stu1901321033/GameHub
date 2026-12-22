@@ -24,8 +24,13 @@ test('20 и 40 само при водене и не в първата ръка',
   G = pos('Kh Qh Ks Qs 9d Jd', 'Ah Th Jh 9h Ad Td', '9c Jc Qc Kc Tc As', { n: 0 }); E.play(G, 0, C('Qh')); assert.equal(G.pts[0], 0);
   G = pos('9d', 'Kh Qh', '9c Jc'); E.play(G, 0, C('9d')); E.play(G, 1, C('Qh')); assert.equal(G.pts[1], 0);
 });
-test('66 с обява спира раздаването веднага', () => {
-  const G = pos('Ks Qs 9d', 'Ah Th Jh', '9c Jc Qc Kc', { pts: [30, 40] }); E.play(G, 0, C('Qs')); assert.equal(G.ph, 'result'); assert.deepEqual(G.sc, [1, 0]);
+test('„Стигат ми“: играта не спира сама; вярно печели, грешно дава 2 или 3 на другия', () => {
+  const at = (pts, o) => pos('Ks Qs 9d', 'Ah Th Jh', '9c Jc Qc Kc', { pts, ...o }), say = (G, s) => { assert.ok(E.claim(G, s)); assert.equal(G.ph, 'claim'); assert.ok(!E.play(G, G.turn, G.hands[G.turn][0])); assert.ok(E.check(G)); return [G.sc, G.res.kind]; };
+  let G = at([30, 40]); E.play(G, 0, C('Qs')); assert.equal(G.ph, 'play'); assert.deepEqual(say(G, 0), [[1, 0], 'win']);
+  assert.deepEqual(say(at([65, 20]), 0), [[0, 2], 'wrong']); assert.deepEqual(say(at([65, 0], { tk: [2, 0] }), 0), [[0, 3], 'wrong']);
+  assert.deepEqual(say(at([20, 66]), 1), [[0, 2], 'win']);                                   // и когато не е на ход
+  assert.deepEqual(say(at([20, 66], { closed: 0 }), 1), [[0, 2], 'broke']); assert.deepEqual(say(at([65, 40], { closed: 0 }), 0), [[0, 2], 'wrong']);
+  G = pos('Ah 9d', 'Kh 9c', 'Jc As', { pts: [51, 20] }); E.play(G, 0, C('Ah')); E.play(G, 1, C('Kh')); assert.deepEqual(say(G, 0), [[2, 0], 'win']); // взетата ръка се брои
 });
 test('смяна на деветката и затваряне: само при водене, след първата ръка, с поне 4 карти', () => {
   const t = '9c Jc Qc As'; let G = pos('9s 9d', 'Ah Th', t); assert.ok(E.swap(G, 0)); same(G.hands[0], '9d As'); assert.equal(G.talon[3], C('9s')); assert.ok(E.close(G, 0)); assert.ok(!E.close(G, 0));
@@ -36,13 +41,14 @@ test('теглене: победителят тегли пръв, последн
   same(G.hands[0], '9d Jc'); same(G.hands[1], '9c As'); assert.equal(G.pts[0], 15); assert.ok(E.strict(G));
 });
 test('последната ръка носи 10 само при незатворен талон', () => {
-  let G = pos('Ah', 'Kh', '', { pts: [30, 65] }); E.play(G, 0, C('Ah')); E.play(G, 1, C('Kh')); E.collect(G); assert.equal(G.res.pts[0], 55); assert.equal(G.res.kind, 'draw');
+  let G = pos('Ah', 'Kh', '', { pts: [40, 55] }); E.play(G, 0, C('Ah')); E.play(G, 1, C('Kh')); E.collect(G); assert.deepEqual([...G.res.pts, G.res.w, G.res.kind], [65, 55, 0, 'count']);
+  G = pos('Ah', 'Kh', '', { pts: [30, 55] }); E.play(G, 0, C('Ah')); E.play(G, 1, C('Kh')); E.collect(G); assert.deepEqual([G.res.kind, G.res.p], ['draw', 0]);
   G = pos('Ah', 'Kh', '', { pts: [45, 20] }); E.play(G, 0, C('Ah')); E.play(G, 1, C('Kh')); E.collect(G); assert.deepEqual([G.res.pts[0], G.res.p], [70, 2]);
-  G = pos('Ah', 'Kh', '9c Jc Qc As', { closed: 0, pts: [45, 20] }); E.play(G, 0, C('Ah')); E.play(G, 1, C('Kh')); E.collect(G); assert.deepEqual([G.res.pts[0], G.res.w, G.res.p, G.res.kind], [60, 1, 3, 'broke']);
+  G = pos('Ah', 'Kh', '9c Jc Qc As', { closed: 0, pts: [45, 20] }); E.play(G, 0, C('Ah')); E.play(G, 1, C('Kh')); E.collect(G); assert.deepEqual([G.res.pts[0], G.res.w, G.res.p, G.res.kind], [60, 1, 2, 'broke']);
 });
-test('точки: 1, 2, 3 и 3 срещу затворилия', () => {
+test('точки: 1, 2, 3 и 2 или 3 срещу затворилия', () => {
   const o = (...a) => { const r = E.outcome(...a); return [r.w, r.p]; };
-  assert.deepEqual(o(0, [66, 33], [3, 2], null), [0, 1]); assert.deepEqual(o(0, [66, 32], [3, 2], null), [0, 2]); assert.deepEqual(o(0, [66, 0], [3, 0], 0), [0, 3]); assert.deepEqual(o(1, [40, 66], [3, 2], 0), [1, 3]);
+  assert.deepEqual(o(0, [66, 33], [3, 2], null), [0, 1]); assert.deepEqual(o(0, [66, 32], [3, 2], null), [0, 2]); assert.deepEqual(o(0, [66, 0], [3, 0], 0), [0, 3]); assert.deepEqual(o(1, [40, 66], [3, 2], 0), [1, 2]); assert.deepEqual(o(1, [40, 20], [3, 0], 0), [1, 3]);
 });
 test('цели игри между ботове; силният бие лесния', () => {
   let win = 0, deals = 0, closed = 0, broke = 0, draw = 0, slow = 0; const games = +process.env.GAMES || 40;
@@ -50,7 +56,8 @@ test('цели игри между ботове; силният бие лесн�
     const G = E.create();
     for (let i = 0; G.ph !== 'over'; i++) {
       assert.ok(i < 5000);
-      if (G.ph === 'play') { const t = performance.now(), s = G.turn, a = Bot.choose(G, s, s ? 'easy' : 'hard'); slow = Math.max(slow, performance.now() - t); assert.ok(a.k === 'swap' ? E.swap(G, s) : a.k === 'close' ? E.close(G, s) : E.play(G, s, a.x)); }
+      if (G.ph === 'play' && Math.max(...G.pts) >= 66) { E.claim(G, G.pts[0] >= 66 ? 0 : 1); E.check(G); }
+      else if (G.ph === 'play') { const t = performance.now(), s = G.turn, a = Bot.choose(G, s, s ? 'easy' : 'hard'); slow = Math.max(slow, performance.now() - t); assert.ok(a.k === 'swap' ? E.swap(G, s) : a.k === 'close' ? E.close(G, s) : E.play(G, s, a.x)); }
       else if (G.ph === 'trick') E.collect(G);
       else E.next(G);
       if (G.res && (G.ph === 'result' || G.ph === 'over')) { deals++; if (G.closed !== null) closed++; if (G.res.kind === 'broke') broke++; if (G.res.kind === 'draw') draw++; }

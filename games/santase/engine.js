@@ -56,7 +56,6 @@
     if (led !== undefined && strict(G)) G.log.push([led, c, s]);
     G.hands[s] = G.hands[s].filter(x => x !== c); G.known[s] = G.known[s].filter(x => x !== c);
     G.trick.push({ s, c }); G.v++;
-    if (G.say && G.pts[s] >= 66) { finish(G, s); return true; }
     if (G.trick.length === 2) { G.ph = 'trick'; G.turn = beats(c, led, G.trump) ? s : 1 - s; } else G.turn = 1 - s;
     return true;
   }
@@ -72,18 +71,35 @@
       if (!G.talon.length && up) G.known[1 - w].push(c);
     }
     if (!G.hands[0].length && G.closed === null) G.pts[w] += 10;
-    if (G.pts[w] >= 66) finish(G, w); else if (!G.hands[0].length) finish(G, null);
+    // Никой не е казал „Стигат ми“ до последната карта: картите се броят.
+    if (!G.hands[0].length) finish(G, count(G.pts, G.closed), 'count');
     return true;
   }
-  /** Точки за раздаването. w: кой стигна 66, или null, ако картите са свършили без 66. */
-  function outcome(w, pts, tk, closed) {
-    if (closed !== null && w !== closed) return { w: 1 - closed, p: 3, kind: 'broke' };
+  /** „Стигат ми“: s твърди, че има 66. Може по всяко време, докато се играе. Проверява се с check. */
+  function claim(G, s) {
+    if (G.ph === 'trick') { collect(G); if (G.ph !== 'play') return true; }
+    if (G.ph !== 'play') return false;
+    G.ph = 'claim'; G.say = null; G.did = { s, k: 'claim' }; G.v++; return true;
+  }
+  function check(G) {
+    if (G.ph !== 'claim') return false;
+    const s = G.did.s; G.v++;
+    if (G.pts[s] >= 66) finish(G, s, 'win'); else finish(G, 1 - s, 'wrong');
+    G.res.by = s; return true;
+  }
+  /** Кой печели, когато картите свършат: затворилият трябва да има 66, иначе решават повечето точки. */
+  const count = (pts, closed) => closed !== null ? (pts[closed] >= 66 && pts[closed] >= pts[1 - closed] ? closed : 1 - closed) : pts[0] === pts[1] ? null : pts[0] > pts[1] ? 0 : 1;
+  /** Точки за раздаването. w: кой печели, или null при равенство. kind: win (вярно „Стигат ми“), wrong (грешно), count (преброени накрая).
+      Грешно „Стигат ми“ и неуспешно затваряне носят на другия 2 точки, или 3, ако той още няма взета ръка. */
+  function outcome(w, pts, tk, closed, kind = 'win') {
+    if (kind === 'wrong') return { w, p: tk[w] ? 2 : 3, kind };
+    if (closed !== null && w !== closed) return { w: 1 - closed, p: tk[1 - closed] ? 2 : 3, kind: 'broke' };
     if (w === null) return { w: null, p: 0, kind: 'draw' };
     const o = 1 - w;
-    return { w, p: !tk[o] ? 3 : pts[o] < 33 ? 2 : 1, kind: 'win' };
+    return { w, p: !tk[o] ? 3 : pts[o] < 33 ? 2 : 1, kind };
   }
-  function finish(G, w) {
-    const r = outcome(w, G.pts, G.tk, G.closed);
+  function finish(G, w, kind) {
+    const r = outcome(w, G.pts, G.tk, G.closed, kind);
     G.res = { ...r, pts: G.pts.slice(), tk: G.tk.slice() };
     if (r.w !== null) { G.sc[r.w] += r.p; G.lead = r.w; }
     G.hist.push([r.w === 0 ? r.p : 0, r.w === 1 ? r.p : 0]);
@@ -91,6 +107,6 @@
   }
   const next = G => deal(G);
 
-  root.Santase = { DECK, suit, rank, power, value, beats, strict, legal, marriage, shuffle, create, deal, canAct, canSwap, swap, close, play, collect, outcome, next };
+  root.Santase = { DECK, suit, rank, power, value, beats, strict, legal, marriage, shuffle, create, deal, canAct, canSwap, swap, close, play, collect, claim, check, count, outcome, next };
   if (typeof module !== 'undefined') module.exports = root.Santase;
 })(typeof window !== 'undefined' ? window : globalThis);

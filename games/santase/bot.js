@@ -39,7 +39,7 @@
       if (closed === null && talon.length) { hands[w].push(talon.shift()); hands[1 - w].push(talon.shift()); }
       if (!hands[0].length && closed === null) pts[w] += 10;
       if (pts[w] >= 66) return gain(w);
-      if (!hands[0].length) return gain(null);
+      if (!hands[0].length) return gain(E.count(pts, closed));
     }
     function gain(w) { const r = outcome(w, pts, tk, closed); return (r.w === null ? 0 : r.w === me ? r.p : -r.p) + (pts[me] - pts[1 - me]) / 400; }
   }
