@@ -29,7 +29,9 @@
   // ---------- резервен път: MQTT през WebSocket ----------
   // Когато директната връзка не става (някои мобилни и фирмени мрежи), съобщенията минават през безплатни
   // публични сървъри, шифровани с ключ от кода на масата. Сървърът вижда само разбъркани данни.
-  const RELAYS = window.NET_RELAY || (window.BELOT_PEER ? [] : ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt']);
+  const RELAYS = window.NET_RELAY || (window.BELOT_PEER ? [] : ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://public.cloud.shiftr.io/']);
+  // shiftr.io е на обикновения порт 443 и минава и през строги мрежи; името и паролата му са публични за всички.
+  const LOGIN = { 'wss://public.cloud.shiftr.io/': ['public', 'public'] };
   const utf = new TextEncoder(), txt = new TextDecoder();
   async function sealer(code) {
     const base = await crypto.subtle.importKey('raw', utf.encode(code), 'PBKDF2', false, ['deriveBits', 'deriveKey']);
@@ -53,7 +55,7 @@
       const p = new Uint8Array(1 + len.length + head.length + body.length); p[0] = type; p.set(len, 1); p.set(head, 1 + len.length); p.set(body, 1 + len.length + head.length); ws.send(p);
     };
     const t = setTimeout(() => ws.close(), 8000);
-    ws.onopen = () => put(0x10, [...str('MQTT'), 4, 2, 0, 60, ...str('ig' + Math.random().toString(36).slice(2, 14))]);
+    ws.onopen = () => put(0x10, [...str('MQTT'), 4, LOGIN[url] ? 0xc2 : 2, 0, 60, ...str('ig' + Math.random().toString(36).slice(2, 14)), ...(LOGIN[url] || []).flatMap(str)]);
     ws.onclose = () => { clearTimeout(t); clearInterval(ping); if (up) { up = false; onDown(); } else no(new Error('relay')); };
     ws.onmessage = ({ data }) => {
       const a = new Uint8Array(data), b = new Uint8Array(buf.length + a.length); b.set(buf); b.set(a, buf.length); buf = b;
