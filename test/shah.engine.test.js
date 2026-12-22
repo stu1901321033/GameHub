@@ -62,6 +62,12 @@ test('часовник', () => {
   assert.ok(E.spend(G, 180000)); assert.deepEqual(G.res, { w: 0, why: 'flag' }); assert.ok(G.v > v); assert.equal(E.play(G, 1, code(G, 'b8c6')), false);
   const N = run('e2e4 e7e5'); assert.equal(E.spend(N, 1e9), false);
 });
+test('добавени секунди след всеки ход', () => {
+  const G = E.create(0, 3, 2), go = u => assert.ok(E.play(G, E.turn(G), code(G, u)));
+  go('e2e4'); go('e7e5'); assert.deepEqual(G.tm, [180000, 180000], 'първите ходове са без часовник');
+  E.spend(G, 5000); go('g1f3'); assert.deepEqual(G.tm, [177000, 180000]); E.spend(G, 500); go('b8c6'); assert.deepEqual(G.tm, [177000, 181500]);
+  const O = E.create(0, 3); delete O.inc; for (const u of ['e2e4', 'e7e5', 'g1f3']) assert.ok(E.play(O, E.turn(O), code(O, u))); assert.deepEqual(O.tm, [180000, 180000], 'игра, запазена от старата версия');
+});
 test('разглеждане на стара позиция не променя играта', () => {
   const G = run('e2e4 e7e5 g1f3'), R = E.replay(G.m), f = E.toFen(R.p);
   assert.equal(E.toFen(E.after(R.list, 0)), E.START); assert.equal(E.toFen(E.after(R.list, 3)), f); assert.equal(E.toFen(R.p), f);

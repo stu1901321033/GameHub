@@ -12,13 +12,20 @@
   const uid = (() => { const n = Math.random().toString(36).slice(2, 12); try { return sessionStorage.shah ||= n; } catch { return n; } })();
   const clean = n => String(n ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 14);
   const BOTS = { easy: 'Пенка', mid: 'Митко', hard: 'Стоянка', top: 'Бай Ганчо' }, LEVELS = [['easy', 'Лесен'], ['mid', 'Среден'], ['hard', 'Силен'], ['top', 'Майстор']];
-  const TIMES = [['0', 'Без'], ['3', '3'], ['5', '5'], ['10', '10'], ['30', '30']];
+  // Време: минути + добавени секунди след всеки ход. Видът се определя както в Lichess: колко трае игра от 40 хода.
+  const TIMES = [['Булет', ['1+0', '1+1', '2+1']], ['Блиц', ['3+0', '3+2', '5+0', '5+3']], ['Ускорен', ['10+0', '10+5', '15+10']], ['Класически', ['30+0', '30+20', '60+30']]];
+  const MINS = [.5, 1, 1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 40, 45, 60, 75, 90, 120, 150, 180], INCS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 45, 60];
+  /** '10+5' -> [10, 5]; непознато -> [0, 0], тоест без часовник. */
+  const tcOf = x => { const [m, i] = String(x).split('+').map(Number); return MINS.includes(m) && INCS.includes(i) ? [m, i] : [0, 0]; };
+  const tcNum = x => String(x).replace('.', ','), tcTxt = (m, i) => m ? `${tcNum(+m)}+${+i || 0}` : 'Без часовник';
+  const tcKind = (m, i) => { const s = m * 60 + i * 40; return TIMES[s < 180 ? 0 : s < 480 ? 1 : s < 1500 ? 2 : 3][0]; };
+  const tcLong = (m, i) => m ? `По ${m === .5 ? 'половин минута' : +m === 1 ? '1 минута' : tcNum(+m) + ' минути'} на играч${i ? ` и ${+i === 1 ? '1 секунда' : +i + ' секунди'} след всеки ход` : ''}` : 'Без часовник';
   const SIDES = [['0', 'Бели'], ['r', 'Случайно'], ['1', 'Черни']];
   const PIECE = [['', ''], ['бяла пешка', 'черна пешка'], ['бял кон', 'черен кон'], ['бял офицер', 'черен офицер'], ['бял топ', 'черен топ'], ['бяла дама', 'черна дама'], ['бял цар', 'черен цар']];
   const WHY = { mate: 'Шах и мат', pat: 'Пат: няма позволен ход, а царят не е под шах', dead: 'Фигурите не стигат за мат', rep: 'Позицията се повтори три пъти', fifty: '50 хода без вземане и без ход с пешка', agree: 'Реми по съгласие', resign: 'Предаване', flag: 'Времето свърши', flagdraw: 'Времето свърши, но другият е останал само с цар' };
 
   const pick = (k, list, d) => { const v = store.get(k, d); return list.some(x => x[0] === v) ? v : d; };
-  const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); }, level: pick('level', LEVELS, 'mid'), side: pick('side', SIDES, '0'), time: pick('time', TIMES, '0'), sound: store.get('sound', true) !== false, fx: store.get('fx', true) !== false, ev: store.get('ev', false) === true };
+  const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); }, level: pick('level', LEVELS, 'mid'), side: pick('side', SIDES, '0'), time: tcOf(store.get('tc', store.get('time', '0') + '+0')).join('+'), sound: store.get('sound', true) !== false, fx: store.get('fx', true) !== false, ev: store.get('ev', false) === true };
   Fx.set(me.sound, me.fx);
   let S = { at: 'home' };            // състояние на екрана
   let host = null, link = null;      // host: аз водя играта; link: връзка към домакин
@@ -91,14 +98,14 @@
   // ================= домакин =================
   // Място 0 е с белите, 1 с черните. Видове: me, net, bot, free. kind: solo, local (двама на едно устройство), net.
   class Host {
-    constructor(kind, seats, G, code) { this.kind = kind; this.seats = seats; this.G = G; this.code = code; this.seen = {}; this.net = null; this.dead = false; this.tc = G ? G.tc || 0 : +me.time; this.want = false; this.t0 = Date.now(); }
+    constructor(kind, seats, G, code) { this.kind = kind; this.seats = seats; this.G = G; this.code = code; this.seen = {}; this.net = null; this.dead = false; [this.tc, this.inc] = G ? [G.tc || 0, G.inc || 0] : tcOf(me.time); this.want = false; this.t0 = Date.now(); }
     /** Часовникът спира, докато приятелят е без връзка и не играе бот вместо него. */
     runs() { return !!this.G && E.ticking(this.G) && !this.seats.some(x => x.k === 'net' && !x.on && !x.sub); }
     /** Записва изминалото време на играча на ход. */
     settle() { const t = Date.now(), d = t - this.t0; this.t0 = t; if (this.runs()) E.spend(this.G, d); }
     state() {
       this.settle();
-      return { talk: Talk.list(this), code: this.code, kind: this.kind, tc: this.tc, want: this.want || undefined, run: this.runs() || undefined, G: this.G, seats: this.seats.map(x => ({ n: x.n, k: x.k, f: x.k === 'me' ? Hub.face() : x.k === 'bot' ? undefined : x.f, on: x.k !== 'net' || !!x.on, sub: x.sub || undefined, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined })) };
+      return { talk: Talk.list(this), code: this.code, kind: this.kind, tc: this.tc, inc: this.inc, want: this.want || undefined, run: this.runs() || undefined, G: this.G, seats: this.seats.map(x => ({ n: x.n, k: x.k, f: x.k === 'me' ? Hub.face() : x.k === 'bot' ? undefined : x.f, on: x.k !== 'net' || !!x.on, sub: x.sub || undefined, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined })) };
     }
     save() { if (this.G) store.set('save', this.G.ph === 'play' && (this.kind === 'net' || this.G.m) ? { kind: this.kind, code: this.code, G: this.G, seats: this.seats.map(x => ({ ...x, on: false, pid: null })) } : null); }
     changed() {
@@ -166,7 +173,7 @@
       if (this.seats.some(x => x.k === 'free')) return;
       // Номерът v продължава, за да не мине закъснял ход от предишната игра.
       if (this.G && !same && this.kind !== 'local') this.seats.reverse();
-      this.busy = 0; this.want = false; this.t0 = Date.now(); this.G = E.create(this.G ? this.G.v : 0, this.tc); this.changed();
+      this.busy = 0; this.want = false; this.t0 = Date.now(); this.G = E.create(this.G ? this.G.v : 0, this.tc, this.inc); this.changed();
     }
     close() { if (!this.dead) { this.settle(); this.save(); } this.dead = true; clearTimeout(this.flag); if (this.net) this.net.close(); }
   }
@@ -245,6 +252,7 @@
     const s = store.get('save', null);
     return s && ['solo', 'local', 'net'].includes(s.kind) && Array.isArray(s.seats) && s.seats.length === 2 && s.G && typeof s.G.m === 'string' && Array.isArray(s.G.tm) && E.replay(s.G.m) ? s : null;
   }
+  const timeBtn = (m, i) => `<button class="btn tcb" data-do="times"><span>Време</span><b>${tcTxt(m, i)}</b><span>${m ? tcKind(m, i) : ''}</span></button>`;
   const vs = sv => sv.kind === 'local' ? 'двама тук' : 'срещу ' + esc(clean(sv.seats.find(x => x.k !== 'me')?.n || 'приятел'));
   /** Отворен е линк за покана: само прякорът и един бутон. */
   const invite = () => `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}<p class="inv">Канят те на маса</p><p class="code">${esc(joinCode)}</p>
@@ -259,7 +267,7 @@
       ${sv ? `<button class="btn main" data-do="resume">Продължи играта (${vs(sv)})</button>` : ''}
       <fieldset class="wide"><legend>Бот</legend>${seg('level', LEVELS, me.level)}</fieldset>
       <fieldset><legend>Играя с</legend>${seg('side', SIDES, me.side)}</fieldset>
-      <fieldset><legend>Минути</legend>${seg('time', TIMES, me.time)}</fieldset>
+      ${timeBtn(...tcOf(me.time))}
       <button class="btn ${sv ? '' : 'main'}" data-do="solo">Играй с бот</button>
       <button class="btn" data-do="open">Направи маса за приятел</button>
       <div class="row"><input type="text" id="code" aria-label="Код на маса" placeholder="Код на маса" maxlength="5" autocapitalize="characters" autocomplete="off" value="${esc(joinCode)}"><button class="btn" data-do="join">Влез</button></div>
@@ -276,7 +284,7 @@
     return `<section class="lobby"><div class="edge"></div><div><p>Код на масата</p><p class="code">${esc(v.code)}</p>
       ${Net.inClaude ? '<p class="hint">Приятелят ти отваря същата страница и пише кода. Трябва да има профил в Claude и да е поканен от бутона за споделяне.</p><claude-share></claude-share>' : `${navigator.share ? '<button class="btn main" data-do="share">Покани приятел</button>' : ''}<button class="btn" data-do="copy">Копирай линк</button>`}</div>
       <div><div class="seats">${seat(0)}${seat(1)}</div><button class="btn ghost" data-do="seat">Разменете цветовете</button>
-      ${host ? `<fieldset><legend>Минути</legend>${seg('time', TIMES, String(v.tc))}</fieldset>` : `<p>${v.tc ? `По ${+v.tc} минути на играч` : 'Без часовник'}</p>`}
+      ${host ? timeBtn(v.tc, v.inc) : ''}<p role="status">${tcLong(+v.tc || 0, +v.inc || 0)}</p>
       <p class="hint">${host ? 'Дръж играта отворена, докато играете: тя се води от твоето устройство.' : ''}</p></div>
       <div class="two"><button class="btn ghost" data-do="leave">Излез</button>${host ? `<button class="btn main" data-do="start" ${full ? '' : 'disabled'}>Започни</button>` : '<p class="hint" role="status">Домакинът ще започне играта.</p>'}</div></section>`;
   }
@@ -322,12 +330,12 @@
     if (look !== null) acts = b('now', G.ph === 'over' ? 'Към края' : 'Към играта', 'main');
     else if (G.ph === 'over') acts = (host ? b('again', 'Нова игра', 'main') : b('want', v.want ? 'Поканата е пратена' : 'Искам нова игра', 'main', v.want || lost)) + b('leave', 'Излез');
     else if (offered && !lost) acts = b('draw', 'Приеми', 'main') + b('refuse', 'Откажи');
-    else if (host && gone && !gone.sub) acts = b('sub', 'Бот вместо него', 'main') + b('menu', 'Меню');
-    else acts = (net ? b('draw', G.offer === my ? 'Предложено реми' : 'Предложи реми', '', lost || !E.canOffer(G, my)) : b('back', 'Върни ход', '', !backN(G, v.kind, my))) + b('menu', 'Меню');
+    else if (host && gone && !gone.sub) acts = b('sub', 'Бот вместо него', 'main');
+    else acts = (net ? b('draw', G.offer === my ? 'Предложено реми' : 'Предложи реми', '', lost || !E.canOffer(G, my)) : b('back', 'Върни ход', '', !backN(G, v.kind, my)));
     const moves = R.list.length ? R.list.map((x, i) => `${i & 1 ? '' : `<li><span>${(i >> 1) + 1}.</span>`}<button data-do="look" data-x="${i + 1}" class="${i === at - 1 ? 'now' : ''}" ${i === at - 1 ? 'aria-current="true"' : ''}>${x.san}</button>${i & 1 ? '</li>' : ''}`).join('') : '<li class="none">Още няма ходове</li>';
     const fair = evFair(v), ev = fair && me.ev;
     return `<section class="game ${ev ? 'has-ev' : ''}">${ev ? `<div class="ev ${low ? 'flip' : ''}" role="img"><i></i><b></b></div>` : ''}${strip(1 - low, 'up')}<div class="board" role="group" aria-label="Шахматна дъска">${cells}</div>${strip(low, 'dn')}
-      <div class="side"><p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}</p>${fair ? `<button class="evb" data-do="ev" aria-pressed="${me.ev}" aria-label="Оценка на позицията" title="Оценка на позицията"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v17M7 21h10M4 7h16M4 7l-2.500 7a3 3 0 0 0 5 0zM20 7l-2.500 7a3 3 0 0 0 5 0z"/></svg></button>` : ''}<div class="log"><button class="st" data-do="step" data-x="-1" aria-label="Предишен ход" ${at ? '' : 'disabled'}><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><ol class="moves" aria-label="Ходове">${moves}</ol><button class="st" data-do="step" data-x="1" aria-label="Следващ ход" ${look === null ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button></div><div class="acts">${acts}</div></div></section>`;
+      <div class="side"><p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}</p><div class="log"><button class="st" data-do="step" data-x="-1" aria-label="Предишен ход" ${at ? '' : 'disabled'}><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><ol class="moves" aria-label="Ходове">${moves}</ol><button class="st" data-do="step" data-x="1" aria-label="Следващ ход" ${look === null ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button></div><div class="acts"><div class="do">${acts}</div><div class="tgs">${tog('sound', 'Звук', me.sound)}${tog('fx', 'Ефекти', me.fx)}${fair ? tog('ev', 'Оценка на позицията', me.ev, 'evb') : ''}<button class="ic" data-do="menu" aria-label="Меню"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></div></div></div></section>`;
   }
 
   /** Оставащо време на място i по часовника на това устройство. */
@@ -335,12 +343,14 @@
   let beat = -1;
   function clocks() {
     if (!active || !view || !view.G || !view.G.tc) return;
-    app.querySelectorAll('.clk').forEach(e => { const ms = left(+e.dataset.s), s = Math.ceil(ms / 1000), t = `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; if (e.textContent !== t) e.textContent = t; e.classList.toggle('low', s <= 20); });
+    app.querySelectorAll('.clk').forEach(e => { const ms = left(+e.dataset.s), s = Math.ceil(ms / 1000), two = n => String(n).padStart(2, '0');
+      // Под 10 секунди се виждат и десетите.
+      const t = ms < 9950 ? `0:0${(Math.ceil(ms / 100) / 10).toFixed(1).replace('.', ',')}` : s >= 3600 ? `${s / 3600 | 0}:${two((s / 60 | 0) % 60)}:${two(s % 60)}` : `${s / 60 | 0}:${two(s % 60)}`; if (e.textContent !== t) e.textContent = t; e.classList.toggle('low', s <= 20); });
     // Последните секунди се чуват само за този, чието време тече.
     const i = E.turn(view.G), s = Math.ceil(left(i) / 1000); if (!view.run || view.G.ph !== 'play' || i !== mySeat(view)) return;
     if (s !== beat) { if (s === 20) Fx.play('warn'); else if (s <= 10 && s > 0) Fx.play('tick'); beat = s; }
   }
-  setInterval(clocks, 250);
+  setInterval(clocks, 100);
   function show(v) {
     const was = view, a = was && was.G, b = v.G;
     if (a && b && (a.m !== b.m || (a.ph === 'play' && b.ph === 'over'))) look = null;
@@ -479,6 +489,7 @@
     const G = S.at === 'game' && view && view.G, my = G ? mySeat(view) : -1;
     if (dlgFor.startsWith('promo') && (!G || dlgFor !== 'promo' + G.v)) shut();
     if (!G || G.ph !== 'over' || my < 0) { if (dlgFor.startsWith('res')) shut(); return; }
+    if (dlgFor === 'times') return;
     const tag = 'res' + G.v + (view.want ? 'w' : ''); if (dlgFor === tag || hid === G.v) return;
     // Първо се вижда последният ход, после прозорецът.
     if (endV !== G.v) { endV = G.v; endT = Date.now(); if (dlgFor) shut(); setTimeout(() => { if (active) results(); }, Fx.live() ? 1750 : 950); }
@@ -487,17 +498,46 @@
     const title = w < 0 ? 'Реми' : loc ? `Печелят ${w ? 'черните' : 'белите'}` : w === my ? 'Победа!' : 'Загуба';
     const why = G.res.why === 'resign' && !loc ? w === my ? `${esc(clean(view.seats[1 - my].n))} се предаде` : 'Ти се предаде' : WHY[G.res.why] || '';
     open(`<div class="trio" aria-hidden="true">${w < 0 ? svg(6) + svg(-6) : svg(w ? -6 : 6)}</div><h2>${title}</h2><p>${why}. ${n === 1 ? 'Изигран е 1 ход' : `Изиграни са ${Math.ceil(n / 2)} ${Math.ceil(n / 2) === 1 ? 'ход' : 'хода'}`}.</p>${host && view.want ? `<p><b>${esc(clean(view.seats[1 - my].n))} иска нова игра.</b></p>` : ''}
-      ${host ? `<button class="btn main" data-do="again">${loc ? 'Нова игра' : 'Нова игра с разменени цветове'}</button>` : `<button class="btn main" data-do="want" ${view.want ? 'disabled' : ''}>${view.want ? 'Поканата е пратена' : 'Искам нова игра'}</button>`}<button class="btn" data-do="close">Разгледай дъската</button><button class="btn ghost" data-do="leave">Излез</button>`, tag);
+      ${host ? `<button class="btn main" data-do="again">${loc ? 'Нова игра' : 'Нова игра с разменени цветове'}</button>${timeBtn(view.tc, view.inc)}` : `<button class="btn main" data-do="want" ${view.want ? 'disabled' : ''}>${view.want ? 'Поканата е пратена' : 'Искам нова игра'}</button>`}<button class="btn" data-do="close">Разгледай дъската</button><button class="btn ghost" data-do="leave">Излез</button>`, tag);
   }
-  const menu = () => open(`<h2>Меню</h2>${view.kind === 'net' ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="turn">Обърни дъската</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button><button class="btn" data-do="fx" aria-pressed="${me.fx}">Ефекти: ${me.fx ? 'включени' : 'изключени'}</button>${evFair(view) ? `<button class="btn" data-do="evm" aria-pressed="${me.ev}">Оценка: ${me.ev ? 'включена' : 'изключена'}</button>` : ''}<button class="btn" data-do="rules">Правила</button>
-    ${host ? '<button class="btn" data-do="reset">Започни отначало</button>' : ''}<button class="btn" data-do="askres">Предай се</button><button class="btn" data-do="ask">Излез от играта</button><button class="btn main" data-do="close">Обратно към играта</button>`);
+  /** Бързи копчета върху самата игра: едно докосване включва или изключва. */
+  const TOG = { sound: '<path d="M4 10v6h4l6 5V5L8 10z"/><path class="w" d="M17.500 9.500a5 5 0 0 1 0 7M20.500 6.500a9.500 9.500 0 0 1 0 13"/>', fx: '<path d="M11 4l2.200 6.300L19.500 12.500l-6.300 2.200L11 21l-2.200-6.300L2.500 12.500l6.300-2.200zM20.500 3v5M18 5.500h5M21 18.500v4M19 20.500h4"/>', ev: '<path d="M13 4v18M8 22h10M4.500 8h17M4.500 8L2 15a2.800 2.800 0 0 0 5 0zM21.500 8L19 15a2.800 2.800 0 0 0 5 0z"/>' };
+  const tog = (k, name, on, cls = '') => `<button class="tg ${cls}" data-do="${k}" aria-pressed="${!!on}" aria-label="${name}" title="${name}"><svg viewBox="0 0 26 26" aria-hidden="true">${TOG[k]}${on ? '' : '<path class="no" d="M4 4l18 18"/>'}</svg></button>`;
+  // ================= избор на време =================
+  let own = [9, 4];                  // избраното в „Свое време“: места в MINS и INCS
+  /** По средата на игра важи от следващата: времето на текущата не се пипа. */
+  function times() {
+    const [m, i] = host ? [host.tc, host.inc] : tcOf(me.time), now = m ? `${m}+${i}` : '0+0', later = host && host.G && host.G.ph === 'play';
+    if (m) own = [Math.max(0, MINS.indexOf(+m)), Math.max(0, INCS.indexOf(+i))];
+    const o = (x, t = tcNum(x)) => `<button data-do="tc" data-x="${x}" aria-pressed="${x === now}">${t}</button>`;
+    const row = (d, name, id, list, k) => `<div class="tset"><label for="${id}">${name}</label><output for="${id}"></output><button data-do="${d}" data-x="-1" aria-label="${name}: по-малко">−</button><input type="range" id="${id}" min="0" max="${list.length - 1}" value="${own[k]}"><button data-do="${d}" data-x="1" aria-label="${name}: повече">+</button></div>`;
+    open(`<h2>Време</h2><p>${later ? 'Важи от следващата игра. ' : ''}Първото число са минутите на играч, второто: секундите, които се добавят след всеки ход.</p><div class="tcs">${o('0+0', 'Без часовник')}</div>
+      ${TIMES.map(([n, l]) => `<h3>${n}</h3><div class="tcs">${l.map(x => o(x)).join('')}</div>`).join('')}
+      <h3>Свое време</h3>${row('tcm', 'Минути', 'tcm', MINS, 0)}${row('tci', 'Секунди на ход', 'tci', INCS, 1)}<button class="btn main" data-do="tcown"></button><button class="btn ghost" data-do="close">Отказ</button>`, 'times');
+    custom(0, 0);
+  }
+  function custom(a, b) {
+    own = [Math.max(0, Math.min(MINS.length - 1, own[0] + a)), Math.max(0, Math.min(INCS.length - 1, own[1] + b))];
+    const [m, i] = [MINS[own[0]], INCS[own[1]]];
+    [['tcm', own[0], tcNum(m)], ['tci', own[1], i]].forEach(([id, k, t]) => { const e = document.getElementById(id); e.value = k; e.setAttribute('aria-valuetext', t); dlg.querySelector(`output[for=${id}]`).textContent = t; });
+    dlg.querySelector('[data-do=tcown]').textContent = `Избери ${tcTxt(m, i)} (${tcKind(m, i).toLowerCase()})`;
+  }
+  dlg.addEventListener('input', e => { if (active && dlgFor === 'times') { own = [+document.getElementById('tcm').value, +document.getElementById('tci').value]; custom(0, 0); } });
+  function setTime(x) {
+    const [m, i] = tcOf(x); me.time = `${m}+${i}`; store.set('tc', me.time); shut();
+    if (!host) return draw();
+    host.tc = m; host.inc = i; if (host.G && host.G.ph === 'play') toast(`Следващата игра: ${tcTxt(m, i)}`); host.changed();
+  }
+
+  const menu = () => open(`<h2>Меню</h2>${view.kind === 'net' ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="turn">Обърни дъската</button>${host ? timeBtn(view.tc, view.inc) : ''}<button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button><button class="btn" data-do="fx" aria-pressed="${me.fx}">Ефекти: ${me.fx ? 'включени' : 'изключени'}</button>${evFair(view) ? `<button class="btn" data-do="evm" aria-pressed="${me.ev}">Оценка: ${me.ev ? 'включена' : 'изключена'}</button>` : ''}<button class="btn" data-do="rules">Правила</button>
+    ${host ? '<button class="btn" data-do="reset">Започни отначало</button>' : ''}${view.G.ph === 'play' ? '<button class="btn" data-do="askres">Предай се</button>' : ''}<button class="btn" data-do="ask">Излез от играта</button><button class="btn main" data-do="close">Обратно към играта</button>`);
   const ask = () => open(`<h2>Да излезеш ли?</h2><p>${!view.G ? 'Масата ще се затвори за теб.' : view.kind !== 'net' ? 'Играта се запазва и можеш да я продължиш по-късно.' : host ? 'Ти си домакин, затова играта ще спре и за приятеля ти. Запазва се и можеш да я продължиш със същия код.' : 'Можеш да се върнеш със същия код.'}</p><button class="btn main" data-do="close">Остани</button><button class="btn ghost" data-do="leave">Излез</button>`);
   const rules = () => open(`<h2>Правила</h2><p>Белите започват. Печели който даде мат: царят е нападнат и няма как да се спаси.</p>
     <h3>Как се местят</h3><ul class="how">${[[1, 'Пешка: едно поле напред, от началото може две. Взема по диагонал.'], [2, 'Кон: две полета и едно встрани, прескача фигури.'], [3, 'Офицер: по диагонал.'], [4, 'Топ: по права линия.'], [5, 'Дама: по права линия и по диагонал.'], [6, 'Цар: едно поле във всяка посока.']].map(([v, t]) => `<li>${svg(v)}<span>${t}</span></li>`).join('')}</ul>
     <h3>Особени ходове</h3><p>Рокада: царят минава две полета към топа, а топът го прескача. Може, ако и двамата не са местени, между тях е празно и царят не е под шах, не минава и не стига до нападнато поле. Избери царя и полето, на което отива.</p>
     <p>Ан пасан: пешка, минала с две полета до твоя пешка, може да се вземе веднага, сякаш е минала с едно.</p><p>Стигне ли пешка последния ред, става дама, топ, офицер или кон.</p>
     <h3>Реми</h3><p>При пат, при съгласие, при трикратно повторена позиция, след 50 хода без вземане и без ход с пешка, и когато фигурите не стигат за мат.</p>
-    <h3>Часовник</h3><p>Тръгва, след като всеки направи по един ход. Свърши ли времето ти, губиш, освен ако другият е останал само с цар. Докато някой е без връзка, часовникът чака.</p>
+    <h3>Часовник</h3><p>5+3 значи 5 минути на играч и по 3 секунди отгоре след всеки ход. Часовникът тръгва, след като всеки направи по един ход. Свърши ли времето ти, губиш, освен ако другият е останал само с цар. Докато някой е без връзка, часовникът чака.</p>
     <h3>Оценка</h3><p>Бутонът с везните показва кой е по-добре. 1,0 е предимство колкото една пешка, а М3 значи мат в 3 хода. В игра с приятел се вижда чак след края.</p>
     <h3>Запис на ходовете</h3><p>Ц цар, Д дама, Т топ, О офицер, К кон, x вземане, + шах, # мат, 0-0 рокада.</p><button class="btn main" data-do="close">Затвори</button>`);
   function toast(t) { document.querySelector('.toast')?.remove(); const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 2500); }
@@ -510,10 +550,11 @@
     solo, local, rules, leave, menu, ask, close,
     open: () => openTable(), join: () => join(document.getElementById('code').value), table: x => join(x),
     resume() { const s = saved(); if (!s) return draw(); Hub.rename(s.seats); if (s.kind === 'net') return openTable(s); host = new Host(s.kind, s.seats, s.G, ''); enter(); shown = { m: s.G.m }; host.changed(); },
-    time(x) { me.time = x; store.set('time', x); if (host && !host.G) { host.tc = +x; host.changed(); } else draw(); },
-    sound() { me.sound = !me.sound; store.set('sound', me.sound); Fx.set(me.sound, me.fx); Fx.unlock(); Fx.play('move'); menu(); },
+    times: () => times(), tc: x => setTime(x),
+    tcm: x => custom(+x, 0), tci: x => custom(0, +x), tcown: () => setTime(`${MINS[own[0]]}+${INCS[own[1]]}`),
+    sound() { me.sound = !me.sound; store.set('sound', me.sound); Fx.set(me.sound, me.fx); Fx.unlock(); Fx.play('move'); dlg.open ? menu() : draw(); },
     ev() { me.ev = !me.ev; store.set('ev', me.ev); draw(); }, evm() { DO.ev(); menu(); },
-    fx() { me.fx = !me.fx; store.set('fx', me.fx); Fx.set(me.sound, me.fx); menu(); },
+    fx() { me.fx = !me.fx; store.set('fx', me.fx); Fx.set(me.sound, me.fx); dlg.open ? menu() : draw(); },
     want() { if (dlgFor.startsWith('res')) hid = 0; send({ k: 'want' }); },
     look(x) { sel = -1; look = +x >= E.plies(view.G) ? null : +x; draw(); }, now() { look = null; draw(); },
     step(x) { const n = E.plies(view.G); DO.look(Math.max(0, (look ?? n) + +x)); },

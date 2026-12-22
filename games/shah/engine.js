@@ -176,14 +176,16 @@
   }
 
   // ---------- партия: G = { v, m: ходове, ph: 'play' | 'over', res: { w, why }, offer, oa, tc, tm } ----------
-  // tc = минути на играч (0 = без часовник), tm = оставащи милисекунди. Времето го мери домакинът.
+  // tc = минути на играч (0 = без часовник), inc = добавени секунди след всеки ход, tm = оставащи милисекунди. Времето го мери домакинът.
   // Място 0 играе с белите, 1 с черните. res.w = -1 значи реми.
-  const create = (v = 0, tc = 0) => ({ v: v + 1, m: '', ph: 'play', res: null, offer: -1, oa: [-99, -99], tc, tm: [tc * 60000, tc * 60000] });
+  const create = (v = 0, tc = 0, inc = 0) => ({ v: v + 1, m: '', ph: 'play', res: null, offer: -1, oa: [-99, -99], tc, inc, tm: [tc * 60000, tc * 60000] });
   const plies = G => split(G.m).length, turn = G => plies(G) & 1;
   const over = (G, w, why) => { G.ph = 'over'; G.res = { w, why }; G.offer = -1; };
   function play(G, s, code) {
     if (G.ph !== 'play' || typeof code !== 'string' || turn(G) !== s) return false;
     const R = replay(G.m); if (!legal(R.p).some(m => enc(m) === code)) return false;
+    // Добавя се само за ход, за който часовникът е вървял.
+    if (ticking(G)) G.tm[s] += (G.inc || 0) * 1000;
     G.m += code; G.v++; if (G.offer === 1 - s) G.offer = -1;
     const { p, rep } = replay(G.m);
     if (!legal(p).length) inCheck(p) ? over(G, s, 'mate') : over(G, -1, 'pat');

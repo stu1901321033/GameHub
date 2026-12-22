@@ -23,7 +23,9 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
   const sync = (ps, n) => Promise.all(ps.map(p => p.waitForFunction(k => document.querySelectorAll('.moves button').length === k, n, { timeout: 30000 })));
   const mv = async (p, m) => { await sq(p, m.slice(0, 2)).click(); await sq(p, m.slice(2, 4)).click(); };
   const drag = async (p, m) => { const c = async n => { const b = await sq(p, n).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; }; await p.mouse.move(...await c(m.slice(0, 2))); await p.mouse.down(); await p.mouse.move(...await c(m.slice(2, 4)), { steps: 6 }); await p.mouse.up(); };
-  const fits = async p => assert.ok(await p.evaluate(() => { const b = document.querySelector('.board')?.getBoundingClientRect(), a = document.querySelector('.acts')?.getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && (!b || (b.left >= 0 && b.right <= innerWidth && b.top >= 0 && a.bottom <= innerHeight + 1)); }), 'излиза извън екрана');
+  // Всички полета са еднакви квадрати, и след завъртане на телефона.
+  const even = p => p.evaluate(() => { const z = [...document.querySelectorAll('.sq')].map(e => e.getBoundingClientRect()); return z.every(r => Math.abs(r.width - z[0].width) < .6 && Math.abs(r.height - z[0].width) < .6); });
+  const fits = async p => assert.ok(await even(p), 'полетата не са еднакви') || assert.ok(await p.evaluate(() => { const b = document.querySelector('.board')?.getBoundingClientRect(), a = document.querySelector('.acts')?.getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && (!b || (b.left >= 0 && b.right <= innerWidth && b.top >= 0 && a.bottom <= innerHeight + 1)); }), 'излиза извън екрана');
   const phone = { width: 390, height: 780 };
 
   // ---------- бот ----------
@@ -53,12 +55,19 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
   console.log('бот ок'); await c.close();
 
   // ---------- часовник ----------
-  const tc = await ctx(phone), k = await page(tc); await k.click('[data-do=time][data-x="3"]'); await k.click('[data-do=local]');
+  const tc = await ctx(phone), k = await page(tc); 
+  await k.evaluate(() => localStorage.setItem('shah.time', '"10"')); await k.reload(); assert.equal(await k.innerText('.tcb b'), '10+0', 'старата настройка се пази');
+  // Свое време с плъзгачите, после готово.
+  await k.click('.tcb'); await shot(k, 'times'); await k.setViewportSize({ width: 360, height: 640 }); assert.ok(await k.evaluate(() => dlg.scrollWidth <= dlg.clientWidth)); await shot(k, 'times360'); await k.setViewportSize(phone);
+  await k.locator('#tcm').fill('0'); await k.locator('#tci').fill('4'); await k.click('[data-do=tci][data-x="1"]'); await k.getByText('Избери 0,5+5 (блиц)').click(); assert.equal(await k.innerText('.tcb b'), '0,5+5');
+  await k.reload(); assert.equal(await k.innerText('.tcb b'), '0,5+5'); await k.click('.tcb'); await k.click('[data-do=tc][data-x="3+2"]'); await k.click('[data-do=local]');
   assert.deepEqual(await k.locator('.clk').allInnerTexts(), ['3:00', '3:00']); await mv(k, 'e2e4'); await mv(k, 'e7e5'); await k.waitForTimeout(1500);
   const [bl, wh] = await k.locator('.clk').allInnerTexts(); assert.equal(bl, '3:00'); assert.match(wh, /^2:5[789]$/); await shot(k, 'clock');
+  // Смяна по време на игра важи от следващата.
+  await k.click('[data-do=menu]'); await k.click('dialog .tcb'); await k.click('[data-do=tc][data-x="60+30"]'); assert.match((await k.locator('.clk').allInnerTexts())[1], /^2:5/);
   await k.click('[data-do=menu]'); await k.click('[data-do=ask]'); await k.click('dialog [data-do=leave]');
   await k.evaluate(() => { const s = JSON.parse(localStorage.getItem('shah.save')); s.G.tm[0] = 1500; localStorage.setItem('shah.save', JSON.stringify(s)); }); await k.reload(); await k.click('[data-do=resume]');
-  await k.locator('dialog[open]').getByText('Печелят черните').waitFor({ timeout: 6000 }); await k.getByText('Времето свърши').waitFor(); console.log('часовник ок'); await tc.close();
+  await k.locator('dialog[open]').getByText('Печелят черните').waitFor({ timeout: 6000 }); await k.getByText('Времето свърши').waitFor(); await k.click('dialog .tcb'); await k.click('[data-do=tc][data-x="60+30"]'); await k.click('dialog [data-do=again]'); assert.deepEqual(await k.locator('.clk').allInnerTexts(), ['1:00:00', '1:00:00']); await fits(k); console.log('часовник ок'); await tc.close();
 
   // ---------- двама на едно устройство: ан пасан, рокада, произвеждане ----------
   const lc = await ctx({ width: 1100, height: 760 }), l = await page(lc); await l.click('[data-do=local]'); let n = 0;
@@ -90,8 +99,8 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
   await say('e2e4', ['move']); await say('d7d5', ['move']); await say('e4d5', ['take'], 'fx-take'); await say('d8d5', ['take']); await say('g1f3', ['move']); await say('d5e4', ['move', 'check'], 'fx-check');
   await sq(e, 'a2').click(); assert.deepEqual(await heard(), ['no']); await say('f1e2', ['move']); await say('e4c2', ['take']); await say('e1g1', ['castle']); await say('c2d1', ['take']);
   await e.click('[data-do=back]'); assert.deepEqual(await heard(), ['back']); await e.waitForFunction(() => !document.querySelector('.shah-fx,.gone'), null, { timeout: 5000 });
-  await e.click('[data-do=menu]'); await e.click('[data-do=fx]'); await e.click('dialog [data-do=close]'); --q; await say('c2d1', ['take']); assert.equal(await e.locator('.shah-fx').count(), 0, 'ефектите са изключени');
-  await e.click('[data-do=menu]'); await e.click('[data-do=fx]'); await e.click('[data-do=askres]'); await e.click('[data-do=resign]'); await e.waitForTimeout(900); assert.deepEqual(await heard(), ['win']);
+  await e.click('[data-do=menu]'); await e.click('dialog [data-do=fx]'); await e.click('dialog [data-do=close]'); --q; await say('c2d1', ['take']); assert.equal(await e.locator('.shah-fx').count(), 0, 'ефектите са изключени');
+  await e.click('[data-do=menu]'); await e.click('dialog [data-do=fx]'); await e.click('[data-do=askres]'); await e.click('[data-do=resign]'); await e.waitForTimeout(900); assert.deepEqual(await heard(), ['win']);
   assert.equal(await e.locator('.sq svg.fell').count(), 1); if (SHOTS) await e.screenshot({ path: `${SHOTS}/fx-win.png` });
   await e.click('dialog [data-do=again]'); q = 0; await heard();
   // Произвеждане и мат.
@@ -121,7 +130,7 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
     await b.fill('#name', 'Мария'); await b.click('[data-do=accept]'); await b.waitForSelector('.seat.me'); await a.getByText('Мария').waitFor();
     await b.click('[data-do=seat]'); await a.waitForFunction(() => document.querySelectorAll('.seat')[1].classList.contains('me')); await a.click('[data-do=seat]');
     await a.waitForFunction(() => document.querySelectorAll('.seat')[0].classList.contains('me')); await shot(a, tag + '-lobby');
-    await a.click('[data-do=time][data-x="10"]'); await b.getByText('По 10 минути на играч').waitFor(); await a.click('[data-do=start]'); await b.waitForSelector('.board');
+    await a.click('.tcb'); await a.click('[data-do=tc][data-x="10+5"]'); await b.getByText('По 10 минути на играч и 5 секунди след всеки ход').waitFor(); assert.equal(await b.locator('.tcb').count(), 0); await shot(a, tag + '-time'); await a.click('[data-do=start]'); await b.waitForSelector('.board');
     const both = [a, b]; await a.evaluate(() => localStorage.setItem('shah.ev', 'true')); assert.equal(await a.locator('.ev,.evb').count(), 0);
     await mv(a, 'e2e4'); await sync(both, 1); await mv(a, 'd2d4'); await drag(b, 'e7e5'); assert.equal(await b.locator('.moves button').count(), 2, 'гостът вижда хода си веднага'); await sync(both, 2);
     await mv(a, 'f1c4'); await sync(both, 3); await mv(b, 'b8c6'); await sync(both, 4);
@@ -157,5 +166,20 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
       P.set(me, { ...P.get(me), presence: m }); say(); fire(); } };
     window.claude = { use: async n => n === 'room' ? room : null }; setTimeout(say);
   });
+  // ---------- бързи копчета върху играта: включват и изключват с едно докосване, без меню ----------
+  {
+    const qc = await ctx({ width: 360, height: 640 }), q = await page(qc); await q.click('[data-do=solo]'); await q.waitForSelector('.game'); await q.waitForTimeout(1500);
+    const on = k => q.getAttribute(`.game .tg[data-do=${k}]`, 'aria-pressed'), tap = k => q.click(`.game .tg[data-do=${k}]`);
+    for (const k of ['sound', 'fx', 'ev']) {
+      const was = await on(k); await tap(k); assert.notEqual(await on(k), was, k); assert.equal(await q.evaluate(k => localStorage['shah.' + k], k), String(was !== 'true'));
+      assert.equal(await q.locator('dialog[open]').count(), 0); await tap(k); assert.equal(await on(k), was);
+    }
+    for (const [w, h] of [[360, 640], [667, 375], [1280, 800]]) {
+      await q.setViewportSize({ width: w, height: h }); await q.waitForTimeout(100);
+      assert.deepEqual(await q.evaluate(() => [...document.querySelectorAll('.game .tg')].filter(b => { const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width < 44 || r.height < 44 || r.left < 0 || r.right > innerWidth || r.bottom > innerHeight || !b.contains(e); }).map(b => b.dataset.do)), [], `копчетата при ${w}`);
+      await shot(q, 'tog' + w);
+    }
+    await qc.close(); console.log('бързи копчета ок');
+  }
   assert.deepEqual(errs, []); console.log('без грешки в страницата'); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
