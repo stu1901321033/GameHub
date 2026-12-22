@@ -1,6 +1,6 @@
 /* Белот: екрани и водене на играта. */
 (function () {
-  const B = Belot, Bot = BelotBot, K = Cards;
+  const Fx = BelotFx, B = Belot, Bot = BelotBot, K = Cards;
   let active = false;
   const app = document.getElementById('app'), dlg = document.getElementById('dlg');
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -18,11 +18,12 @@
   const CON = ['Спатия', 'Каро', 'Купа', 'Пика', 'Без коз', 'Всичко коз'], MUL = { 1: '', 2: ' · Контра', 4: ' · Реконтра' };
   const bidName = b => b === 'p' ? 'Пас' : b === 'k' ? 'Контра' : b === 'r' ? 'Реконтра' : CON[b];
   const annName = a => a === 'c' ? 'Каре' : a === 3 ? 'Терца' : a === 4 ? 'Кварта' : 'Квинта';
-  const SAY = ['Браво, партньоре!', 'Добра игра!', 'Айде, играй!', 'Ех, тази карта…', 'Голям късмет!', 'Наздраве!', 'Момент, идвам', 'Още една игра?'];
+  const SAY = ['Браво, партньоре!', 'Добра игра!', 'Хайде де, играй!', 'Ех, тази карта…', 'Голям късмет!', 'Наздраве!', 'Момент, идвам', 'Искаш ли още една?'];
   const TURN = 60000, AWAY = 15000, NEXT = 25000, WARN = 20;      // време за ход онлайн; последните секунди се броят на екрана
   const pts = n => n === 1 ? '1 точка' : n + ' точки';
 
-  const me = { name: clean(store.get('name', '')), level: store.get('level', 'hard'), sound: store.get('sound', true), back: Backs.get() };
+  const me = { name: clean(store.get('name', '')), level: store.get('level', 'hard'), sound: store.get('sound', true), voice: store.get('voice', true), back: Backs.get() };
+  Object.assign(Fx.on, { sound: me.sound, voice: me.voice });
   let S = { at: 'home' };            // състояние на екрана
   let host = null, link = null;      // host: аз водя играта; link: връзка към домакин
   let view = null, prev = null;      // последното показано състояние
@@ -55,7 +56,8 @@
     }
     push() {
       if (this.dead) return;
-      show(this.state(this.seats.findIndex(x => x.k === 'me')));
+      // Копие: иначе предишното и новото състояние са едни и същи списъци и няма какво да се сравни.
+      show(JSON.parse(JSON.stringify(this.state(this.seats.findIndex(x => x.k === 'me')))));
       if (this.net) this.net.publish(pid => JSON.parse(JSON.stringify(this.state(pid === null ? undefined : this.seats.findIndex(x => x.pid === pid)))));
     }
     plan() {
@@ -76,7 +78,7 @@
         if (G.ph === 'bid') B.bid(G, G.turn, Bot.chooseBid(G, G.turn, me.level));
         else B.play(G, G.turn, Bot.chooseCard(G, G.turn, me.level));
       };
-      if (auto) later(G.ph === 'bid' ? 900 : 750, move);
+      if (auto) later(G.ph === 'bid' ? G.bids.length ? 1150 : 1950 : !G.log.length ? 2500 : G.trick.length ? 800 : 1000, move);
       else if (this.multi) {
         // Бавен играч: след TURN ходът се играе вместо него.
         if (this.slowV !== G.v) { this.slowV = G.v; this.slowT = Date.now(); }
@@ -271,7 +273,6 @@
   function table(v) {
     const G = v.G, my = mySeat(v), p = i => (i - my + 4) & 3, hand = G.hands[my], us = my & 1;
     const name = i => clean(v.seats[i].n), mine = G.turn === my && !lost;
-    const old = prev && prev.G && prev.G.no === G.no ? prev.G : null;
     const trick = G.trick, w = G.ph === 'trick' ? B.winner(trick, G.con.t) : -1;
     const can = G.ph === 'play' && mine ? B.legal(hand, trick, G.con.t, my) : [];
     const say = i => {
@@ -284,7 +285,7 @@
     const seat = i => {
       const s = v.seats[i], q = p(i), chat = SAY[s.say] && G.belSay !== i ? 'chat' : '', n = Array.isArray(G.hands[i]) ? G.hands[i].length : G.hands[i], t = say(i);
       const act = (G.ph === 'bid' || G.ph === 'play') && G.turn === i;
-      if (q === 0) return t && !(G.ph === 'bid' && mine) ? `<div class="pl p0"><span class="say ${chat || 'pop'}">${t}</span></div>` : '';
+      if (q === 0) return t && !(G.ph === 'bid' && mine) ? `<div class="pl p0"><span class="say ${chat}">${t}</span></div>` : '';
       return `<div class="pl p${q} ${act ? 'on' : ''} ${s.on ? '' : 'off'}"><span class="nm">${esc(name(i))}</span>
         <span class="mini" aria-hidden="true">${'<i></i>'.repeat(n)}</span><span class="dl">${s.on ? G.dealer === i ? 'раздава' : '' : 'няма връзка'}</span>${t ? `<span class="say ${chat}">${t}</span>` : ''}</div>`;
     };
@@ -297,49 +298,107 @@
     else if (G.ph === 'bid' || G.ph === 'play') msg = `На ход е ${name(G.turn)}`;
     const bids = G.ph === 'bid' && mine ? B.bidsFor(G, my) : null;
     const bb = (b, cls, html) => `<button class="${cls}" data-do="bid" data-x="${b}" ${bids.includes(b) ? '' : 'disabled'} aria-label="${bidName(b)}">${html}</button>`;
-    const fresh = !old || old.hands[my].length < hand.length;
     return `<section class="game"><header class="bar"><button class="sc" data-do="score" aria-label="Резултат: ние ${G.sc[us]}, вие ${G.sc[1 - us]}"><span>Ние</span><b>${G.sc[us]}</b><span>Вие</span><b>${G.sc[1 - us]}</b></button>
       <div class="con">${G.con ? `<span>${conHtml(G.con)}</span><small>${G.con.s === my ? 'обявена от теб' : 'обяви ' + esc(name(G.con.s))}</small>` : '<span>Обявяване</span>'}${G.hang ? `<small>висят ${G.hang}</small>` : ''}</div>
       ${G.last ? '<button class="ic" data-do="last" aria-label="Последна взятка"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200"><rect x="3" y="7" width="11" height="16" rx="2"/><path d="M9 4l10 2.500-3 14"/></svg></button>' : ''}
       ${v.multi ? '<button class="ic" data-do="chat" aria-label="Кажи нещо"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linejoin="round"><path d="M4 5h18v13H12l-5 4v-4H4z"/></svg></button>' : ''}
       <button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>
       <div class="table">${[0, 1, 2, 3].map(seat).join('')}
-      ${trick.map((x, i) => `<div class="tr t${p(x.s)} ${i === w ? 'win' : ''} ${old && old.trick.some(y => y.c === x.c) ? '' : 'new'}" role="img" aria-label="${esc(name(x.s))}: ${K.label(x.c)}"><div class="card">${K.svg(x.c)}</div></div>`).join('')}
+      ${trick.map((x, i) => `<div class="tr t${p(x.s)} ${i === w ? 'win' : ''}" data-c="${x.c}" style="rotate:${x.c * 37 % 9 - 4}deg" role="img" aria-label="${esc(name(x.s))}: ${K.label(x.c)}"><div class="card">${K.svg(x.c)}</div></div>`).join('')}
       ${bids ? `<div class="bids">${[0, 1, 2, 3].map(b => bb(b, '', K.suitSvg(b))).join('')}${bb(4, 'w', 'Без коз')}${bb(5, 'w', 'Всичко коз')}${bids.includes('k') ? bb('k', 'dbl', 'Контра') : ''}${bids.includes('r') ? bb('r', 'dbl', 'Реконтра') : ''}${bb('p', 'pass', 'Пас')}</div>` : ''}</div>
-      <footer class="hand"><p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}<span id="tick"></span></p><div class="cards ${fresh ? 'in' : ''}">${sorted(hand, G.con?.t).map((c, i) => `<div class="slot" style="--i:${i}"><button class="card ${G.ph === 'play' && mine ? can.includes(c) ? 'can' : 'no' : ''}" data-do="play" data-x="${c}" ${can.includes(c) ? '' : 'disabled'} aria-label="${K.label(c)}">${K.svg(c)}</button></div>`).join('')}</div></footer></section>`;
+      <footer class="hand"><p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}<span id="tick"></span></p><div class="cards">${sorted(hand, G.con?.t).map((c, i) => `<div class="slot" style="--i:${i}"><button class="card ${G.ph === 'play' && mine ? can.includes(c) ? 'can' : 'no' : ''}" data-do="play" data-x="${c}" ${can.includes(c) ? '' : 'disabled'} aria-label="${K.label(c)}">${K.svg(c)}</button></div>`).join('')}</div></footer></section>`;
   }
 
-  let turnV = -1, turnAt = 0;
+  let turnV = -1, turnAt = 0, hold = false, tickAt = 0;
   function show(v) {
     prev = view; view = v;
     const G = v.G, P = prev && prev.G;
     if (G && G.v !== turnV) { turnV = G.v; turnAt = Date.now() - (+v.t || 0); }
-    if (G && P && G.v !== P.v && active) {
-      const my = mySeat(v), on = g => g.turn === my && (g.ph === 'bid' || g.ph === 'play');
-      if (G.trick.length > P.trick.length) sound('card');
-      if (on(G) && !(on(P) && P.no === G.no && P.ph === G.ph)) sound('turn');
-    }
-    draw(); tick();
+    const live = active && S.at === 'game' && P && G, was = live ? snap() : null;
+    // Последната взятка се прибира, преди да излезе резултатът.
+    if (live && P.ph === 'trick' && (G.ph === 'result' || G.ph === 'over')) { hold = true; setTimeout(() => { hold = false; if (!active || !view || !view.G || view.G.no !== G.no) return; results(); finale(view); }, 950); }
+    draw(); tick(); if (live && mySeat(v) >= 0) react(v, P, was);
   }
   /** Последните секунди за ход, само онлайн и само когато на ход е човек. */
   function tick() {
     const e = document.getElementById('tick'), G = view && view.G; if (!e || !G) return;
     const s = view.seats[G.turn], left = Math.ceil(((+view.lim || TURN) - (Date.now() - turnAt)) / 1000);
     e.textContent = view.multi && !lost && s.k !== 'bot' && s.on && (G.ph === 'bid' || G.ph === 'play') && left <= WARN ? ` · ${Math.max(0, left)} сек` : '';
+    if (e.textContent && G.turn === mySeat(view) && left <= 10 && left > 0 && left !== tickAt) { tickAt = left; Fx.play('tick'); }
   }
   setInterval(() => { if (active) tick(); }, 500);
 
-  let audio;
-  function sound(k) {
-    if (!me.sound || !audio || audio.state !== 'running') return;
-    const t = audio.currentTime, note = (f, at, len, type, vol) => {
-      const o = audio.createOscillator(), g = audio.createGain();
-      o.type = type; o.frequency.setValueAtTime(f, t + at); if (k === 'card') o.frequency.exponentialRampToValueAtTime(70, t + at + len);
-      g.gain.setValueAtTime(vol, t + at); g.gain.exponentialRampToValueAtTime(.001, t + at + len);
-      o.connect(g).connect(audio.destination); o.start(t + at); o.stop(t + at + len);
-    };
-    if (k === 'card') note(260, 0, .07, 'triangle', .25);
-    else { note(587, .08, .16, 'sine', .12); note(784, .2, .22, 'sine', .12); }
+  // ================= звук и движение =================
+  /** Къде са картите и играчите, преди екранът да се смени. */
+  function snap() {
+    const r = e => e && e.getBoundingClientRect(), seats = [0, 1, 2, 3].map(q => r(app.querySelector(q ? `.p${q} .mini` : '.cards'))), names = [0, 1, 2, 3].map(q => r(app.querySelector(q ? `.p${q} .nm` : '.msg')));
+    return { seats: seats.map((x, q) => x && x.width ? x : names[q]), hand: Object.fromEntries([...app.querySelectorAll('.cards .card')].map(e => [e.dataset.x, r(e)])),
+      trick: [...app.querySelectorAll('.tr')].map(e => ({ c: e.dataset.c, r: r(e), node: e.firstElementChild.cloneNode(true) })), table: r(app.querySelector('.table')) };
+  }
+  const GIRLS = ['Пенка', 'Стоянка', 'Радка'];
+  const tuneOf = (v, i) => v.seats[i].k === 'bot' && GIRLS.includes(v.seats[i].n) ? 1.2 : [1, .93, 1.07, .88][i];
+  /** Раздаване: на пакети от раздаващия към всеки, както на истинска маса. */
+  function dealing(G, my, was, old) {
+    const from = was.seats[(G.dealer - my + 4) & 3], first = !old, packs = first ? [[0, 3], [3, 5]] : [[5, 8]]; if (!from) return;
+    const small = { left: from.left + from.width / 2 - 18, top: from.top + from.height / 2 - 27, width: 36, height: 54 }; let n = 0;
+    const mineEls = [...app.querySelectorAll('.cards .slot')], fresh = mineEls.filter(e => !old || !old.includes(+e.firstElementChild.dataset.x));
+    if (old) mineEls.forEach(e => { if (!fresh.includes(e)) Fx.fly(e, was.hand[e.firstElementChild.dataset.x], { ms: 420 }); });
+    for (const [a, b] of packs) for (let k = 1; k <= 4; k++, n++) {
+      const q = (G.dealer + k - my + 4) & 3, els = q ? [...app.querySelectorAll(`.p${q} .mini i`)].slice(a, b) : fresh.slice(first ? a : 0, first ? b : 3), t = n * 130 + (first ? 60 : 420);
+      els.forEach((e, i) => { Fx.fly(e, small, { delay: t + i * 26, ms: 330, turn: q ? 120 : -30 }); if (!q) Fx.cover(e, t + i * 26 + 250); });
+      for (let i = 0; i < b - a; i++) Fx.play('deal', (t + i * 40) / 1000);
+    }
+    if (first) Fx.late(app.querySelector('.bids'), 1000);
+  }
+  /** Сравнява предишното и новото състояние и показва какво се е случило. */
+  function react(v, P, was) {
+    const G = v.G, my = mySeat(v), p = i => (i - my + 4) & 3, us = my & 1, box = was.table, who = i => i === my ? 'Ти' : esc(clean(v.seats[i].n)), at = q => app.querySelector(`.p${q} .say`), table = app.querySelector('.table');
+    v.seats.forEach((s, i) => { if (SAY[s.say] && prev.seats[i].say !== s.say) { Fx.play('pop'); Fx.say('s' + s.say, tuneOf(v, i)); Fx.pop(at(p(i))); } });
+    if (!P || G.v === P.v || !Array.isArray(P.hands[my])) return;
+    const myTurn = g => g.turn === my && (g.ph === 'bid' || g.ph === 'play');
+    if (G.no !== P.no) { dealing(G, my, was); if (myTurn(G)) setTimeout(() => Fx.play('turn'), 1300); return; }
+    // Обявяване
+    if (G.bids.length > P.bids.length) {
+      const { s, b } = G.bids[G.bids.length - 1], big = b === 'k' || b === 'r', end = P.ph === 'bid' && G.ph === 'play';
+      Fx.say(b, tuneOf(v, s)); Fx.pop(at(p(s)));
+      if (big) {
+        Fx.play(b === 'k' ? 'kontra' : 'rekontra'); Fx.flash('#b3152f', .3); Fx.shake(table, b === 'k' ? 1 : 1.5);
+        Fx.banner(`<b>${bidName(b)}!</b><small>${who(s)}</small>`, b === 'k' ? 'kon' : 'rek', box, 1500); Fx.embers(b === 'k' ? 14 : 28, box, ['#b3152f', '#e0142f', '#dba84a']);
+      } else Fx.play('bid');
+      if (end) {
+        dealing(G, my, was, P.hands[my]); setTimeout(() => {
+          if (!active || !view || !view.G || view.G.no !== G.no) return; Fx.play('seal');
+          Fx.banner(`<i class="em-${G.con.t < 4 ? 's' : G.con.t === 4 ? 'n' : 'a'}">${G.con.t < 4 ? K.suitSvg(G.con.t) : G.con.t === 4 ? K.suitSvg(3) + '<u></u>' : [0, 1, 2, 3].map(K.suitSvg).join('')}</i><b>${CON[G.con.t]}</b><small>${who(G.con.s)}${G.con.m > 1 ? MUL[G.con.m] : ''}</small>`, 'con-b', box, 1700);
+        }, 620);
+      }
+    }
+    // Изиграна карта
+    const add = G.trick.filter(x => !P.trick.some(y => y.c === x.c));
+    if (add.length) {
+      Fx.play('card');
+      for (const { s, c } of add) { const q = p(s); Fx.fly(app.querySelector(`.tr[data-c="${c}"]`), q ? was.seats[q] : was.hand[c], { ms: 270, turn: q ? [0, 70, 160, -70][q] : 0 }); }
+      const { s, c } = add[add.length - 1];
+      if (G.belSay === s) {
+        Fx.play('belot'); Fx.say('belot', tuneOf(v, s), .12); const k = (c >> 3) * 8;
+        Fx.banner(`<div class="kq"><div class="card">${K.svg(k + 5)}</div><div class="card">${K.svg(k + 6)}</div></div><b>Белот!</b><small>${who(s)}</small>`, 'bel', box, 1500); Fx.embers(26, box, ['#dba84a', '#f0b95a', '#fff3d2']);
+      } else if (G.ann[s].length && !P.ann[s].length) {
+        Fx.play('ann'); G.ann[s].forEach((a, i) => Fx.say(a === 'c' ? 'c' : 't' + Math.min(5, a), tuneOf(v, s), .15 + i * .5)); Fx.pop(at(p(s)));
+      }
+    }
+    // Прибрана взятка
+    if (P.ph === 'trick' && G.ph !== 'trick') {
+      const w = P.turn; Fx.play('sweep'); if ((w & 1) === us) Fx.play('mine'); Fx.sweep(was.trick, was.seats[p(w)]);
+    }
+    if (myTurn(G) && !(myTurn(P) && P.ph === G.ph)) { setTimeout(() => Fx.play('turn'), G.ph === 'play' && P.ph === 'bid' ? 1500 : 0); if (v.multi && me.sound) try { navigator.vibrate?.(35); } catch {} }
+  }
+  /** Звукът и ефектите на резултата. */
+  function finale(v) {
+    const G = v.G, us = mySeat(v) & 1, r = G.res, ours = (G.con.s & 1) === us, good = r.add[us] > r.add[1 - us];
+    if (G.ph === 'over') { const w = G.sc[us] > G.sc[1 - us]; Fx.play(w ? 'win' : 'lose'); Fx.say(w ? 'win' : 'lose', 1, .5); if (w) Fx.embers(46); return; }
+    if (r.valat >= 0) { Fx.play('kapo'); Fx.say('kapo', 1, .15); if (r.valat === us) Fx.embers(34); return; }
+    if (r.kind === 'inside') { Fx.play('thunder'); Fx.flash('#e9e0ff', .5); Fx.say('inside', 1, .35); if (!ours) setTimeout(() => Fx.play('made'), 900); return; }
+    if (r.kind === 'hang') { Fx.play('lost'); Fx.say('hang', 1, .2); return; }
+    Fx.play(good ? 'made' : 'lost'); if (ours) Fx.say('made', 1, .3);
   }
   let last = '', dlgFor = '';
   function draw() {
@@ -367,7 +426,7 @@
     const G = S.at === 'game' && view && view.G, end = G && (G.ph === 'result' || G.ph === 'over'), my = end ? mySeat(view) : -1;
     if (!end || my < 0) { if (dlgFor.startsWith('res')) { dlgFor = ''; dlg.close(); } return; }
     const us = my & 1, r = G.res, won = view.ready.includes(my), waits = view.seats.filter((s, i) => s.k !== 'bot' && s.on && !view.ready.includes(i)).map(s => clean(s.n)), tag = `res${G.no}${G.ph}${won}${won ? waits.join() : ''}`;
-    if (dlgFor === tag) return;
+    if (dlgFor === tag || hold) return;
     const taker = clean(view.seats[G.con.s].n), ours = (G.con.s & 1) === us, cell = (t, a) => `<tr><td>${t}</td><td>${a[us]}</td><td>${a[1 - us]}</td></tr>`;
     const what = r.kind === 'made' ? (ours ? 'Изкарахте я!' : 'Изкараха я') : r.kind === 'hang' ? 'Висяща игра' : ours ? 'Вътре сте!' : 'Вкарахте ги!';
     const val = [0, 1].map(i => r.valat === i ? 90 : 0);
@@ -388,7 +447,7 @@
     open(`<h2>Резултат до ${G.target}</h2>${G.hist.length ? `<table><thead><tr><th>Договор</th><th>Ние</th><th>Вие</th></tr></thead><tbody>${G.hist.map(h => `<tr><td>${conHtml({ t: h[2], m: h[4] })}${h[5] ? ` (висят ${h[5]})` : ''}</td><td>${h[us]}</td><td>${h[1 - us]}</td></tr>`).join('')}<tr class="sum"><td>Общо</td><td>${G.sc[us]}</td><td>${G.sc[1 - us]}</td></tr></tbody></table>` : '<p>Още няма завършено раздаване.</p>'}<button class="btn" data-do="close">Затвори</button>`);
   }
   const lastTrick = () => { const L = view.G.last; if (L) open(`<h2>Последна взятка</h2><div class="last">${L.cards.map(x => `<div><div class="card" role="img" aria-label="${K.label(x.c)}">${K.svg(x.c)}</div>${x.s === L.w ? '<b>' : ''}${esc(clean(view.seats[x.s].n))}${x.s === L.w ? '</b>' : ''}</div>`).join('')}</div><button class="btn" data-do="close">Затвори</button>`); };
-  const menu = () => open(`<h2>Меню</h2>${view.multi ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="rules">Правила</button><button class="btn" data-do="score">Резултат по раздавания</button><button class="btn" data-do="pick">Гръб на картите</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button><button class="btn" data-do="ask">Излез от играта</button><button class="btn main" data-do="close">Обратно към играта</button>`);
+  const menu = () => open(`<h2>Меню</h2>${view.multi ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="rules">Правила</button><button class="btn" data-do="score">Резултат по раздавания</button><button class="btn" data-do="pick">Гръб на картите</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button>${me.sound ? `<button class="btn" data-do="voice" aria-pressed="${me.voice}">Гласове: ${me.voice ? 'включени' : 'изключени'}</button>` : ''}<button class="btn" data-do="ask">Излез от играта</button><button class="btn main" data-do="close">Обратно към играта</button>`);
   const rules = () => open(`<h2>Правила</h2>
     <p>Играят два отбора по двама, партньорите седят един срещу друг. Раздават се 5 карти, следва обявяване и още 3 карти. Печели отборът, който пръв стигне 151.</p>
     <h3>Обявяване</h3><p>Във възходящ ред: спатия, каро, купа, пика, без коз, всичко коз. Противникът може да каже контра (×2), а обявилите да отговорят с реконтра (×4). Тогава победителят взема всичко.</p>
@@ -408,7 +467,8 @@
     back(x) { me.back = x; Backs.set(x); if (dlg.open) pick(); else draw(); },
     no: x => send({ k: 'no', x: +x }), regroup: () => { dlgFor = ''; dlg.close(); host.regroup(); },
     say(x) { DO.close(); send({ k: 'say', x: +x }); },
-    sound() { me.sound = !me.sound; store.set('sound', me.sound); menu(); },
+    sound() { Fx.on.sound = me.sound = !me.sound; store.set('sound', me.sound); Fx.unlock(); Fx.play('turn'); menu(); },
+    voice() { Fx.on.voice = me.voice = !me.voice; store.set('voice', me.voice); menu(); setTimeout(() => Fx.say('belot'), 50); },
     score: scoreSheet, last: lastTrick,
     open: () => openTable(), join: () => join(document.getElementById('code').value), table: x => join(x),
     resume() { const s = store.get('save', null); if (!s) return draw(); if (s.multi) return openTable(s); host = new Host(false, s.seats, s.G, ''); S = { at: 'game' }; host.changed(); },
@@ -423,7 +483,7 @@
     async copy() { try { await navigator.clipboard.writeText(url()); toast('Линкът е копиран. Прати го на приятелите си.'); } catch { toast(url()); } }
   };
   document.addEventListener('click', e => {
-    if (active && me.sound) try { audio ||= new AudioContext(); if (audio.state !== 'running') audio.resume(); } catch {}
+    if (active) Fx.unlock();
     const b = active && e.target.closest('[data-do]'); if (b && !b.disabled) DO[b.dataset.do](b.dataset.x); });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'code') DO.join(); });
   dlg.addEventListener('cancel', e => { if (dlgFor.startsWith('res')) e.preventDefault(); else { dlgFor = ''; setTimeout(draw); } });
@@ -436,7 +496,7 @@
     unmount() {
       if (S.at === 'game' && view) { if (!dlg.open || !dlgFor.startsWith('res')) DO.ask(); return false; }
       if (S.at === 'wait') leave();
-      active = invited = false; dlg.close(); S = { at: 'home' }; return true;
+      active = invited = false; Fx.clear(); dlg.close(); S = { at: 'home' }; return true;
     }
   });
 })();
