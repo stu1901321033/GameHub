@@ -156,7 +156,7 @@ th,td{padding:7px 4px;border-bottom:1px solid #1d1a2222;text-align:right}th:firs
 tr.sum td{font-weight:800;font-size:22px;border-bottom:0}
 .stat{display:grid;gap:4px;text-align:center;font-weight:600}.stat b{font:900 58px/1 var(--fx)}
 .ann{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}.ann span{font-weight:800;white-space:nowrap}
-.phr{display:grid;grid-template-columns:1fr 1fr;gap:10px}.phr .btn{margin:0;padding:8px;font-size:16px;background:#dccfb8}
+
 .last{display:flex;gap:8px;justify-content:center}.last div{width:70px;text-align:center;font-size:14px}
 .toast{position:fixed;z-index:20;left:50%;bottom:220px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:4px;padding:10px 16px;font-weight:600;width:max-content;max-width:90vw;text-align:center}
 @media(min-width:700px){.pl.p1{right:max(28px,calc(50% - 440px))}.pl.p3{left:max(28px,calc(50% - 440px))}.pl.p2,.pl.p0{width:130px;margin-left:-65px}.tr.t1{transform:translate(45%,-50%)}.tr.t3{transform:translate(-145%,-50%)}}
