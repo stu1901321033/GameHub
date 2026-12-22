@@ -42,6 +42,7 @@ input[type=text]{width:100%;min-height:50px;border:0;border-radius:12px;backgrou
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center}
 fieldset{border:0;padding:0;margin:0;display:grid;grid-template-columns:72px 1fr;gap:8px;align-items:center}
 legend{float:left;font-weight:600;padding:0}
+fieldset.wide{grid-template-columns:1fr;gap:5px}
 .seg{display:flex;background:#3a3442;border-radius:12px;padding:4px}
 .seg button{flex:1 1 auto;min-height:44px;padding:6px 8px;border-radius:9px;background:none;font-weight:700}
 .seg button[aria-pressed=true]{background:var(--linen);color:var(--ink)}
@@ -58,7 +59,7 @@ legend{float:left;font-weight:600;padding:0}
 .seat.free{background:#3a3442;color:var(--linen)}.seat.free svg{opacity:.35}
 
 /* игра */
-.game{--s:min(100vw,calc(100dvh - 262px));min-height:100%;display:grid;justify-content:center;grid-template:"up" 46px "bd" auto "dn" 46px "sd" minmax(150px,1fr)/var(--s)}
+.game{--s:min(100vw,calc(100dvh - 262px - env(safe-area-inset-top)));padding-top:env(safe-area-inset-top);min-height:100%;display:grid;justify-content:center;grid-template:"up" 46px "bd" auto "dn" 46px "sd" minmax(150px,1fr)/var(--s)}
 .board{grid-area:bd;width:var(--s);height:var(--s);display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 0 0 3px var(--ink)}
 .sq{position:relative;padding:0;display:grid;place-items:center;background:var(--q);color:var(--k);border-radius:0;touch-action:none}
 .sq.lt{--q:var(--lt);--k:#8f5b06}.sq.dk{--q:var(--dk);--k:#fff3cf}
@@ -75,26 +76,32 @@ legend{float:left;font-weight:600;padding:0}
 .rk{left:2px;top:2px}.fl{right:3px;bottom:2px}
 .who{display:flex;align-items:center;gap:8px;padding:0 10px}
 .who.up{grid-area:up}.who.dn{grid-area:dn}
-.who b{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:8px;padding:3px 9px}
+.who b{flex:0 1 auto;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:8px;padding:3px 9px}
 .who.on b{background:var(--ink);color:var(--linen)}
 .who small{font-size:14px;font-weight:700;color:#9b0f26;white-space:nowrap}
 .dot{flex:none;width:18px;height:18px;border-radius:5px;border:2px solid var(--ink);background:#fffdf6}.dot.b{background:var(--ink)}
-.cap-l{margin-left:auto;display:flex;align-items:center;flex:0 1 auto;overflow:hidden;padding-left:8px}
-.cap-l svg{width:21px;height:23px;margin-left:-6px;flex:none}.cap-l em{font-style:normal;font-weight:800;margin-left:5px}
+.cap-l{margin-left:auto;display:flex;align-items:center;justify-content:flex-end;flex:none;padding-left:4px}
+.cap-l svg{width:19px;height:22px;flex:none}.cap-l small,.cap-l em{flex:none}.who .cap-l small{color:inherit;font-size:13px;font-weight:800;margin:0 2px 0 -1px;align-self:end}.cap-l em{font-style:normal;font-weight:800;margin-left:5px}
+.clk{flex:none;font:900 28px/1 var(--fx);font-variant-numeric:tabular-nums;min-width:58px;text-align:center;border-radius:8px;padding:5px 8px;background:#fff3cf}
+.who.on .clk{background:var(--ink);color:#ffc84a}.clk.low,.who.on .clk.low{background:var(--red);color:#fff}
 .side{grid-area:sd;background:var(--ink);color:var(--linen);padding:8px 12px max(12px,env(safe-area-inset-bottom));display:grid;grid-template-rows:auto minmax(38px,1fr) auto;gap:6px;width:100vw;margin-left:calc((var(--s) - 100vw)/2)}
 .side :focus-visible{outline-color:#ffc84a}
 .msg{text-align:center;font-weight:700;font-size:18px;min-height:26px}
 .msg.you{color:#ffc84a;font-weight:800}
-.moves{display:flex;gap:14px;overflow-x:auto;align-items:center;white-space:nowrap;font-variant-numeric:tabular-nums;scrollbar-width:none;padding:2px 4px}
-.moves li{display:flex;gap:7px;flex:none}.moves li:first-child{margin-left:auto}.moves li:last-child{margin-right:auto}
-.moves span,.moves .none{color:#b9b1a3}.moves b{font-weight:600}.moves .now{color:#ffc84a;font-weight:800}
+.log{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:stretch}
+.st{background:none;border-radius:10px;min-height:44px;display:grid;place-items:center}.st svg{width:24px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.st:disabled{opacity:.3}
+.moves{display:flex;gap:10px;overflow-x:auto;align-items:center;white-space:nowrap;font-variant-numeric:tabular-nums;scrollbar-width:none;padding:2px 4px}
+.moves li{display:flex;gap:2px;flex:none;align-items:center}.moves li:first-child{margin-left:auto}.moves li:last-child{margin-right:auto}
+.moves span,.moves .none{color:#b9b1a3}.moves button{background:none;font-weight:600;min-height:44px;padding:2px 6px;border-radius:8px;text-align:left}.moves .now{color:#ffc84a;font-weight:800}
 .acts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px;width:min(100%,480px);justify-self:center}
 .acts .btn{font-size:17px;padding:6px 10px}
 @media(min-aspect-ratio:1/1){
   .game{--s:min(calc(100dvh - 24px),calc(100vw - 300px));align-content:center;gap:0 18px;grid-template:"bd up" auto "bd sd" minmax(0,1fr) "bd dn" auto/var(--s) minmax(236px,340px)}
-  .who{min-height:48px;padding:0 4px}.cap-l svg{width:18px;margin-left:-8px}
+  .who{min-height:48px;padding:0 4px}.cap-l svg{width:17px}
   .side{width:auto;margin:0;border-radius:14px;padding:12px;height:calc(var(--s) - 96px)}
-  .moves{display:block;overflow:auto;white-space:normal}.moves li,.moves li:first-child,.moves li:last-child{display:grid;grid-template-columns:34px 1fr 1fr;margin:0;padding:3px 0}.moves .none{display:block!important}
+  .moves{display:block;overflow:auto;white-space:normal}.moves li,.moves li:first-child,.moves li:last-child{display:grid;grid-template-columns:34px 1fr 1fr;margin:0}.moves button{min-height:32px}
+  .log{grid-template:minmax(0,1fr) 44px/1fr 1fr;min-height:0}.moves{grid-area:1/1/2/3}.st{grid-row:2}
+  .moves .none{display:block!important}
 }
 @media(max-height:560px) and (min-aspect-ratio:1/1){.game{--s:min(calc(100dvh - 8px),calc(100vw - 260px))}.who{min-height:38px}.who b{font-size:16px}.side{height:calc(var(--s) - 76px);padding:8px}.acts .btn{min-height:44px;font-size:15px}
   .home{grid-template-rows:auto auto}}

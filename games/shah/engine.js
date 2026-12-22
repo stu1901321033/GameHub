@@ -165,6 +165,8 @@
     const k = key(R.p); R.keys[k] = (R.keys[k] || 0) + 1; R.rep = R.keys[k];
     R.zs.push(R.p.z1); R.list.push({ m, san: s, x }); R.str += code; return true;
   }
+  /** Позицията след първите k полухода. */
+  function after(list, k) { const p = fromFen(START); for (let i = 0; i < k; i++) make(p, list[i].m); return p; }
   let memo = fresh();
   /** Разиграва записа. Върнатото е само за четене. null при невъзможен ход. */
   function replay(str) {
@@ -173,9 +175,10 @@
     return memo;
   }
 
-  // ---------- партия: G = { v, m: ходове, ph: 'play' | 'over', res: { w, why }, offer, oa } ----------
+  // ---------- партия: G = { v, m: ходове, ph: 'play' | 'over', res: { w, why }, offer, oa, tc, tm } ----------
+  // tc = минути на играч (0 = без часовник), tm = оставащи милисекунди. Времето го мери домакинът.
   // Място 0 играе с белите, 1 с черните. res.w = -1 значи реми.
-  const create = (v = 0) => ({ v: v + 1, m: '', ph: 'play', res: null, offer: -1, oa: [-99, -99] });
+  const create = (v = 0, tc = 0) => ({ v: v + 1, m: '', ph: 'play', res: null, offer: -1, oa: [-99, -99], tc, tm: [tc * 60000, tc * 60000] });
   const plies = G => split(G.m).length, turn = G => plies(G) & 1;
   const over = (G, w, why) => { G.ph = 'over'; G.res = { w, why }; G.offer = -1; };
   function play(G, s, code) {
@@ -188,6 +191,15 @@
     return true;
   }
   function resign(G, s) { if (G.ph !== 'play') return false; over(G, 1 - s, 'resign'); G.v++; return true; }
+  /** Часовникът тръгва, след като и двамата са направили по един ход. */
+  const ticking = G => G.ph === 'play' && !!G.tc && plies(G) > 1;
+  /** Отнема ms от играча на ход. Връща true, ако времето му е свършило: губи, освен ако другият е останал само с цар. */
+  function spend(G, ms) {
+    if (!ticking(G)) return false;
+    const s = turn(G); G.tm[s] = Math.max(0, G.tm[s] - Math.max(0, ms)); if (G.tm[s]) return false;
+    const b = replay(G.m).p.b, sg = s ? 1 : -1;
+    b.some(v => v * sg > 0 && v * sg < 6) ? over(G, 1 - s, 'flag') : over(G, -1, 'flagdraw'); G.v++; return true;
+  }
   const canOffer = (G, s) => G.ph === 'play' && G.offer < 0 && plies(G) > 1 && plies(G) - G.oa[s] >= 6;
   /** Предлага реми или приема предложеното. */
   function draw(G, s) {
@@ -202,6 +214,6 @@
     Object.assign(G, { m: a.slice(0, -n).join(''), ph: 'play', res: null, offer: -1, v: G.v + 1 }); return true;
   }
 
-  root.Shah = { START, fromFen, toFen, gen, make, undo, legal, attacked, inCheck, dead, key, san, uci, enc, split, replay, sqName, sqOf, create, plies, turn, play, resign, draw, refuse, canOffer, back };
+  root.Shah = { START, fromFen, toFen, gen, make, undo, legal, attacked, inCheck, dead, key, san, uci, enc, split, replay, after, sqName, sqOf, create, plies, turn, play, resign, draw, refuse, canOffer, back, ticking, spend };
   if (typeof module !== 'undefined') module.exports = root.Shah;
 })(typeof window !== 'undefined' ? window : globalThis);

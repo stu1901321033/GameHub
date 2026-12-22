@@ -20,8 +20,7 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
   const page = async (c, hash = '#shah') => { const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); await p.goto('http://localhost:8124/' + hash); if (hash) await p.waitForSelector('#name'); return p; };
   const shot = (p, n) => SHOTS && p.waitForTimeout(450).then(() => p.screenshot({ path: `${SHOTS}/${n}.png` }));
   const sq = (p, n) => p.locator(`.sq[data-x="${at(n)}"]`);
-  const plies = p => p.locator('.moves b').count();
-  const sync = (ps, n) => Promise.all(ps.map(p => p.waitForFunction(k => document.querySelectorAll('.moves b').length === k, n, { timeout: 30000 })));
+  const sync = (ps, n) => Promise.all(ps.map(p => p.waitForFunction(k => document.querySelectorAll('.moves button').length === k, n, { timeout: 30000 })));
   const mv = async (p, m) => { await sq(p, m.slice(0, 2)).click(); await sq(p, m.slice(2, 4)).click(); };
   const drag = async (p, m) => { const c = async n => { const b = await sq(p, n).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; }; await p.mouse.move(...await c(m.slice(0, 2))); await p.mouse.down(); await p.mouse.move(...await c(m.slice(2, 4)), { steps: 6 }); await p.mouse.up(); };
   const fits = async p => assert.ok(await p.evaluate(() => { const b = document.querySelector('.board')?.getBoundingClientRect(), a = document.querySelector('.acts')?.getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && (!b || (b.left >= 0 && b.right <= innerWidth && b.top >= 0 && a.bottom <= innerHeight + 1)); }), 'излиза извън екрана');
@@ -30,12 +29,14 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
   // ---------- бот ----------
   const c = await ctx(phone), p = await page(c, ''); await shot(p, 'hub'); await p.click('a[href="#shah"].game-tile'); await p.waitForSelector('#name'); await shot(p, 'home');
   await p.setViewportSize({ width: 360, height: 640 }); await fits(p); await p.setViewportSize(phone);
-  await p.fill('#name', 'Иван'); await p.click('[data-do=level][data-x=hard]'); await p.click('[data-do=solo]'); await p.waitForSelector('.board');
+  await p.fill('#name', 'Иван'); await p.click('[data-do=level][data-x=top]'); await p.click('[data-do=solo]'); await p.waitForSelector('.board');
   await sq(p, 'e2').click(); assert.equal(await p.locator('.sq.to').count(), 2); await shot(p, 'select'); await sq(p, 'e4').click(); await sync([p], 2);
   await drag(p, 'g1f3'); await sync([p], 4); await shot(p, 'bot');
   for (const [w, h] of [[360, 640], [390, 664], [844, 390], [768, 1024], [1280, 800]]) { await p.setViewportSize({ width: w, height: h }); await fits(p); await shot(p, 'w' + w + 'x' + h); }
   await p.setViewportSize(phone);
-  await p.click('[data-do=back]'); await sync([p], 2);
+  // Разглеждане на предишни ходове: дъската се връща, но не може да се мести.
+  await p.click('[data-do=step][data-x="-1"]'); await p.click('[data-do=look][data-x="1"]'); assert.equal(await sq(p, 'g1').locator('svg').count(), 1); assert.equal(await p.locator('.sq.own').count(), 0); await shot(p, 'look');
+  await p.click('[data-do=now]'); assert.equal(await sq(p, 'g1').locator('svg').count(), 0); await p.click('[data-do=back]'); await sync([p], 2);
   // Играта се запазва при излизане към другите игри и при презареждане.
   await p.goBack(); await p.waitForSelector('.tiles'); await p.click('a[href="#shah"].game-tile'); await p.click('[data-do=resume]'); await sync([p], 2);
   await p.reload(); await p.click('[data-do=resume]'); await sync([p], 2);
@@ -47,7 +48,17 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
     await p.waitForTimeout(40);
   }
   await shot(p, 'result'); await p.click('dialog [data-do=again]'); await p.waitForFunction(() => document.querySelector('.who.dn .dot.b')); await sync([p], 1);
+  // Повредена запазена игра не спира страницата.
+  await p.evaluate(() => localStorage.setItem('shah.save', '{"kind":"solo","G":{"m":"zzz"}}')); await p.reload(); await p.waitForSelector('#name'); assert.equal(await p.locator('[data-do=resume]').count(), 0);
   console.log('бот ок'); await c.close();
+
+  // ---------- часовник ----------
+  const tc = await ctx(phone), k = await page(tc); await k.click('[data-do=time][data-x="3"]'); await k.click('[data-do=local]');
+  assert.deepEqual(await k.locator('.clk').allInnerTexts(), ['3:00', '3:00']); await mv(k, 'e2e4'); await mv(k, 'e7e5'); await k.waitForTimeout(1500);
+  const [bl, wh] = await k.locator('.clk').allInnerTexts(); assert.equal(bl, '3:00'); assert.match(wh, /^2:5[789]$/); await shot(k, 'clock');
+  await k.click('[data-do=menu]'); await k.click('[data-do=ask]'); await k.click('dialog [data-do=leave]');
+  await k.evaluate(() => { const s = JSON.parse(localStorage.getItem('shah.save')); s.G.tm[0] = 1500; localStorage.setItem('shah.save', JSON.stringify(s)); }); await k.reload(); await k.click('[data-do=resume]');
+  await k.locator('dialog[open]').getByText('Печелят черните').waitFor({ timeout: 6000 }); await k.getByText('Времето свърши').waitFor(); console.log('часовник ок'); await tc.close();
 
   // ---------- двама на едно устройство: ан пасан, рокада, произвеждане ----------
   const lc = await ctx({ width: 1100, height: 760 }), l = await page(lc); await l.click('[data-do=local]'); let n = 0;
@@ -65,9 +76,9 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
     await b.fill('#name', 'Мария'); await b.click('[data-do=join]'); await b.waitForSelector('.seat.me'); await a.getByText('Мария').waitFor();
     await b.click('[data-do=seat]'); await a.waitForFunction(() => document.querySelectorAll('.seat')[1].classList.contains('me')); await a.click('[data-do=seat]');
     await a.waitForFunction(() => document.querySelectorAll('.seat')[0].classList.contains('me')); await shot(a, tag + '-lobby');
-    await a.click('[data-do=start]'); await b.waitForSelector('.board');
+    await a.click('[data-do=time][data-x="10"]'); await b.getByText('По 10 минути на играч').waitFor(); await a.click('[data-do=start]'); await b.waitForSelector('.board');
     const both = [a, b];
-    await mv(a, 'e2e4'); await sync(both, 1); await mv(a, 'd2d4'); await drag(b, 'e7e5'); await sync(both, 2);
+    await mv(a, 'e2e4'); await sync(both, 1); await mv(a, 'd2d4'); await drag(b, 'e7e5'); assert.equal(await b.locator('.moves button').count(), 2, 'гостът вижда хода си веднага'); await sync(both, 2);
     await mv(a, 'f1c4'); await sync(both, 3); await mv(b, 'b8c6'); await sync(both, 4);
     // Реми: предложение и отказ.
     await b.click('[data-do=draw]'); await a.getByText('Мария предлага реми').waitFor(); await shot(a, tag + '-offer'); await a.click('[data-do=refuse]'); await b.waitForFunction(() => document.querySelector('[data-do=draw]')?.textContent === 'Предложи реми');
@@ -75,15 +86,15 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
     await b.reload(); await b.waitForSelector('#name'); await b.fill('#code', code); await b.click('[data-do=join]'); await b.waitForSelector('.board'); await sync(both, 4);
     // Домакинът презарежда: продължава от същото място, гостът се свързва сам.
     await a.reload(); await a.waitForSelector('#name'); await a.click('[data-do=resume]'); await a.waitForSelector('.board', { timeout: 60000 });
-    await a.waitForFunction(() => !document.querySelector('.who small'), null, { timeout: 60000 }); await sync(both, 4);
+    await a.waitForFunction(() => !document.querySelector('.who>small'), null, { timeout: 60000 }); await sync(both, 4);
     await mv(a, 'd1h5'); await sync(both, 5); await mv(b, 'g8f6'); await sync(both, 6); await mv(a, 'h5f7');
     await a.locator('dialog[open]').getByText('Победа!').waitFor(); await b.locator('dialog[open]').getByText('Загуба').waitFor(); await shot(b, tag + '-result');
     // Втора игра: цветовете се разменят, а изпаднал приятел може да се замести с бот.
-    await a.click('dialog [data-do=again]'); await b.waitForFunction(() => document.querySelector('.who.dn .dot.w') && !document.querySelector('dialog[open]')); await sync(both, 0);
+    await b.click('dialog [data-do=want]'); await a.getByText('Мария иска нова игра.').waitFor(); await shot(a, tag + '-again'); await a.click('dialog [data-do=again]'); await b.waitForFunction(() => document.querySelector('.who.dn .dot.w') && !document.querySelector('dialog[open]')); await sync(both, 0);
     await mv(b, 'd2d4'); await sync(both, 1); await mv(a, 'd7d5'); await sync(both, 2);
     await b.close(); await a.locator('[data-do=sub]').click({ timeout: 40000 }); await sync([a], 3);
-    const b2 = await page(cb, '#shah-' + code); await b2.waitForFunction(x => document.querySelector('#code')?.value === x, code); await b2.click('[data-do=join]'); await b2.waitForSelector('.board'); await a.waitForFunction(() => !document.querySelector('.who small'));
-    await a.evaluate(() => { location.hash = ''; }); await a.getByText('Да излезеш ли?').waitFor(); await a.click('dialog [data-do=close]');
+    const b2 = await page(cb, '#shah-' + code); await b2.waitForFunction(x => document.querySelector('#code')?.value === x, code); await b2.click('[data-do=join]'); await b2.waitForSelector('.board'); await a.waitForFunction(() => !document.querySelector('.who>small'));
+    await a.evaluate(() => { location.hash = ''; }); await a.getByText('Да излезеш ли?').waitFor(); assert.equal(await b2.locator('.clk').count(), 2); await a.click('dialog [data-do=close]');
     await b2.click('[data-do=menu]'); await b2.click('[data-do=askres]'); await b2.click('[data-do=resign]'); await a.getByText('Мария се предаде').waitFor();
     console.log(tag, 'ок', code); await a.close(); await b2.close();
   }

@@ -56,7 +56,7 @@
   }
 
   const SIZE = 1 << 18, tk = new Int32Array(SIZE), tm = new Int32Array(SIZE), ts = new Int16Array(SIZE), td = new Int8Array(SIZE), tf = new Int8Array(SIZE);
-  let hist = new Int32Array(13 * 64), kill = [], path = [], nodes = 0, stop = 0, out = false;
+  let hist = new Int32Array(13 * 64), kill = [], path = [], nodes = 0, stop = 0;
   const HALT = {}, now = () => Date.now();
 
   function order(p, ms, hm, ply) {
@@ -69,7 +69,7 @@
     return ms.map((m, i) => i).sort((x, y) => sc[y] - sc[x]).map(i => ms[i]);
   }
   const okAfter = p => !attacked(p, p.k[p.t > 0 ? 1 : 0], p.t);
-  const tick = () => { if (!(++nodes & 1023) && now() > stop) { out = true; throw HALT; } };
+  const tick = () => { if (!(++nodes & 1023) && now() > stop) throw HALT; };
 
   /** Доиграва вземанията, за да не се оценява позиция по средата на размяна. */
   function quiet(p, a, b, d) {
@@ -139,15 +139,20 @@
   }
 
   // noise: колко греши в преценката, в стотни от пешка. ms: най-дълго мислене.
-  const LEVEL = { easy: { depth: 1, noise: 170, ms: 400 }, mid: { depth: 3, noise: 30, ms: 900 }, hard: { depth: 30, noise: 0, ms: 1300 } };
+  const LEVEL = { easy: { depth: 1, noise: 170, ms: 400 }, mid: { depth: 3, noise: 30, ms: 900 }, hard: { depth: 4, noise: 0, ms: 1000 }, top: { depth: 30, noise: 0, ms: 1300 } };
   /** Избира ход за този, който е на ред. str = записът на играта; връща ход в същия запис. */
   function choose(str, level, ms) {
-    const R = E.replay(str), o = LEVEL[level] || LEVEL.hard, p = E.fromFen(E.toFen(R.p)); let ls = legal(p);
+    const R = E.replay(str), p = E.fromFen(E.toFen(R.p));
+    if (level !== 'easy') { const b = book(R.list), m = b && legal(p).find(x => E.uci(x) === b); if (m) return E.enc(m); }
+    const m = best(p, level, ms, R.zs.slice(0, -1)); return m === null ? null : E.enc(m);
+  }
+  /** Най-добрият ход в позиция p. zs = ключовете на предишните позиции, за да се виждат повторенията. */
+  function best(p, level, ms, zs = []) {
+    const o = LEVEL[level] || LEVEL.mid; let ls = legal(p);
     if (!ls.length) return null;
-    if (ls.length === 1) return E.enc(ls[0]);
-    if (level !== 'easy') { const b = book(R.list), m = b && ls.find(x => E.uci(x) === b); if (m) return E.enc(m); }
-    path = R.zs.slice(0, -1).concat(p.z1); kill = []; hist.fill(0); nodes = 0; out = false; stop = now() + (ms || o.ms);
-    let best = ls[0];
+    if (ls.length === 1) return ls[0];
+    path = zs.concat(p.z1); kill = []; hist.fill(0); nodes = 0; stop = now() + (ms || o.ms);
+    let pick = ls[0];
     try {
       if (o.noise) {
         // Всеки ход се оценява точно и към оценката се добавя малка грешка: ботът пропуска, но не играе безсмислено.
@@ -156,27 +161,25 @@
           const u = make(p, m); let s; path.push(p.z1);
           try { s = -search(p, o.depth - 1, -MATE * 2, MATE * 2, 1, true); } finally { path.pop(); undo(p, u); }
           if (Math.abs(s) < MATE - 200) s += (Math.random() + Math.random() - 1) * 2 * o.noise;
-          if (s > top) { top = s; best = m; }
+          if (s > top) { top = s; pick = m; }
         }
       } else for (let d = 1; d <= o.depth; d++) {
-        let a = -MATE * 2, bm = 0; ls = order(p, ls, best, 0);
+        let a = -MATE * 2, bm = 0; ls = order(p, ls, pick, 0);
         for (const m of ls) {
           const u = make(p, m); let s; path.push(p.z1);
           try {
             if (bm) { s = -search(p, d - 1, -a - 1, -a, 1, true); if (s > a) s = -search(p, d - 1, -MATE * 2, -a, 1, true); }
             else s = -search(p, d - 1, -MATE * 2, MATE * 2, 1, true);
           } finally { path.pop(); undo(p, u); }
-          if (s > a) { a = s; bm = m; best = m; }
+          if (s > a) { a = s; bm = m; pick = m; }
         }
-        choose.depth = d; choose.score = a;
         if (Math.abs(a) > MATE - 200 || now() > stop - (ms || o.ms) * .45) break;
       }
     } catch (e) { if (e !== HALT) throw e; }
-    choose.nodes = nodes;
-    return E.enc(best);
+    return pick;
   }
 
-  root.ShahBot = { choose, evaluate };
+  root.ShahBot = { choose, best };
   if (typeof module !== 'undefined') module.exports = root.ShahBot;
   else if (typeof importScripts === 'function') root.onmessage = ({ data: d }) => root.postMessage({ id: d.id, m: choose(d.str, d.level) });
 })(typeof window !== 'undefined' ? window : globalThis);
