@@ -391,7 +391,7 @@
     }
     // Прибрана ръка
     if (P.ph === 'trick' && G.ph !== 'trick') {
-      const w = P.turn; Fx.play('sweep', (w & 1) === us); Fx.sweep(was.trick, was.seats[p(w)]);
+      const w = P.turn; Fx.play('sweep'); Fx.sweep(was.trick, was.seats[p(w)]);
     }
     if (myTurn(G) && !(myTurn(P) && P.ph === G.ph)) { setTimeout(() => Fx.play('turn'), G.ph === 'play' && P.ph === 'bid' ? 1500 : 0); if (v.multi && me.sound) try { navigator.vibrate?.(35); } catch {} }
   }
