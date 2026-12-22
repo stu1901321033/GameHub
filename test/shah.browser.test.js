@@ -72,8 +72,8 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
     const ca = await ctx(phone, init), cb = init ? ca : await ctx({ width: 1100, height: 720 }), a = await page(ca), b = await page(cb);
     await a.fill('#name', 'Иван'); await a.click('[data-do=open]'); await a.waitForSelector('.code'); assert.ok(await a.locator('[data-do=start]').isDisabled());
     const code = await a.innerText('.code');
-    await b.goto('http://localhost:8124/#shah-' + code); await b.waitForFunction(x => document.querySelector('#code')?.value === x, code);
-    await b.fill('#name', 'Мария'); await b.click('[data-do=join]'); await b.waitForSelector('.seat.me'); await a.getByText('Мария').waitFor();
+    await b.goto('http://localhost:8124/#shah-' + code); await b.waitForSelector('[data-do=accept]'); assert.equal(await b.innerText('.code'), code);
+    await b.fill('#name', 'Мария'); await b.click('[data-do=accept]'); await b.waitForSelector('.seat.me'); await a.getByText('Мария').waitFor();
     await b.click('[data-do=seat]'); await a.waitForFunction(() => document.querySelectorAll('.seat')[1].classList.contains('me')); await a.click('[data-do=seat]');
     await a.waitForFunction(() => document.querySelectorAll('.seat')[0].classList.contains('me')); await shot(a, tag + '-lobby');
     await a.click('[data-do=time][data-x="10"]'); await b.getByText('По 10 минути на играч').waitFor(); await a.click('[data-do=start]'); await b.waitForSelector('.board');
@@ -83,7 +83,7 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
     // Реми: предложение и отказ.
     await b.click('[data-do=draw]'); await a.getByText('Мария предлага реми').waitFor(); await shot(a, tag + '-offer'); await a.click('[data-do=refuse]'); await b.waitForFunction(() => document.querySelector('[data-do=draw]')?.textContent === 'Предложи реми');
     // Гостът презарежда: връща се на мястото си.
-    await b.reload(); await b.waitForSelector('#name'); await b.fill('#code', code); await b.click('[data-do=join]'); await b.waitForSelector('.board'); await sync(both, 4);
+    await b.reload(); await b.click('[data-do=accept]'); await b.waitForSelector('.board'); await sync(both, 4);
     // Домакинът презарежда: продължава от същото място, гостът се свързва сам.
     await a.reload(); await a.waitForSelector('#name'); await a.click('[data-do=resume]'); await a.waitForSelector('.board', { timeout: 60000 });
     await a.waitForFunction(() => !document.querySelector('.who>small'), null, { timeout: 60000 }); await sync(both, 4);
@@ -93,7 +93,7 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
     await b.click('dialog [data-do=want]'); await a.getByText('Мария иска нова игра.').waitFor(); await shot(a, tag + '-again'); await a.click('dialog [data-do=again]'); await b.waitForFunction(() => document.querySelector('.who.dn .dot.w') && !document.querySelector('dialog[open]')); await sync(both, 0);
     await mv(b, 'd2d4'); await sync(both, 1); await mv(a, 'd7d5'); await sync(both, 2);
     await b.close(); await a.locator('[data-do=sub]').click({ timeout: 40000 }); await sync([a], 3);
-    const b2 = await page(cb, '#shah-' + code); await b2.waitForFunction(x => document.querySelector('#code')?.value === x, code); await b2.click('[data-do=join]'); await b2.waitForSelector('.board'); await a.waitForFunction(() => !document.querySelector('.who>small'));
+    const b2 = await page(cb, '#shah-' + code); await b2.waitForSelector('[data-do=accept]'); assert.equal(await b2.innerText('.code'), code); await b2.click('[data-do=accept]'); await b2.waitForSelector('.board'); await a.waitForFunction(() => !document.querySelector('.who>small'));
     await a.evaluate(() => { location.hash = ''; }); await a.getByText('Да излезеш ли?').waitFor(); assert.equal(await b2.locator('.clk').count(), 2); await a.click('dialog [data-do=close]');
     await b2.click('[data-do=menu]'); await b2.click('[data-do=askres]'); await b2.click('[data-do=resign]'); await a.getByText('Мария се предаде').waitFor();
     console.log(tag, 'ок', code); await a.close(); await b2.close();

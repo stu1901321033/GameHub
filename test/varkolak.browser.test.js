@@ -69,7 +69,7 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
     const role = await b.innerText('dialog h2'); if (spy) await spy(a, b);
     await b.click('dialog [data-do=ready]'); await a.click('dialog [data-do=ready]'); await a.waitForSelector('.play[data-sky=night]');
     // Гостът презарежда и си връща ролята; после домакинът презарежда и продължава.
-    await b.reload(); await b.fill('#code', code); await b.click('[data-do=join]'); await b.waitForSelector('.play'); await b.click('[data-do=card]'); assert.equal(await b.innerText('dialog h2'), role); await b.click('dialog [data-do=close]');
+    await b.reload(); await b.click('[data-do=accept]'); await b.waitForSelector('.play'); await b.click('[data-do=card]'); assert.equal(await b.innerText('dialog h2'), role); await b.click('dialog [data-do=close]');
     await auto([a, b], async () => await sky(a, 'day') || await ended(a)); await shot(b, tag + '-desk');
     if (!await ended(a)) { await a.reload(); await a.click('[data-do=resume]'); await a.waitForSelector('.play', { timeout: 60000 }); }
     await auto([a, b], async () => await ended(a) && await ended(b));

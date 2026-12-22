@@ -11,8 +11,6 @@
   // Самоличност за този раздел: след презареждане играчът си връща мястото.
   const uid = (() => { const n = Math.random().toString(36).slice(2, 12); try { return sessionStorage.santase ||= n; } catch { return n; } })();
   const clean = n => String(n ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 14);
-  /** Данните от домакина са недоверени: без знаци, които значат нещо в HTML. */
-  const tidy = x => typeof x === 'string' ? x.replace(/[<>&"'`]/g, '') : Array.isArray(x) ? x.map(tidy) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, tidy(v)])) : x;
   const BOTS = ['Бай Ганчо', 'Пенка', 'Митко', 'Стоянка', 'Васко', 'Радка'], TURN = 60000, NEXT = 25000, WARN = 20;
   const pts = n => n === 1 ? '1 точка' : n + ' точки';
   const me = { name: clean(store.get('name', '')), level: store.get('level', 'hard') === 'easy' ? 'easy' : 'hard', sound: store.get('sound', true) };
@@ -120,13 +118,13 @@
     myName(); joinCode = code; early = null; S = { at: 'wait', t: `Свързване с маса ${code}…` }; const my = S; draw();
     try {
       const l = await Net.join('santase-' + code, {
-        onState: s => { s = tidy(s); if (S.at === 'game') { lost = false; show(s); } else early = s; },
+        onState: s => { if (S.at === 'game') { lost = false; show(s); } else early = s; },
         onLost: () => { lost = true; draw(); },
         onClosed: () => { if (link || S === my) { leave(); joinCode = ''; S = { at: 'home', err: 'Домакинът затвори масата.' }; draw(); } },
         onWait: () => { if (S === my) { S.t = `Търся маса ${code}. Домакинът трябва да е отворил играта…`; draw(); } }
       });
       if (S !== my) return l.close();
-      link = l; lost = false; S = { at: 'game' }; view = null; link.publish({ u: uid, n: me.name });
+      link = l; lost = false; S = { at: 'game' }; view = null; Hub.setHash('santase-' + code); link.publish({ u: uid, n: me.name });
       if (early) { show(early); early = null; } else draw();
       wake();
     } catch (e) { fail(e, my); }

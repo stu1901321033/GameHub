@@ -20,8 +20,6 @@
   const annName = a => a === 'c' ? 'Каре' : a === 3 ? 'Терца' : a === 4 ? 'Кварта' : 'Квинта';
   const SAY = ['Браво, партньоре!', 'Добра игра!', 'Айде, играй!', 'Ех, тази карта…', 'Голям късмет!', 'Наздраве!', 'Момент, идвам', 'Още една игра?'];
   const TURN = 60000, AWAY = 15000, NEXT = 25000, WARN = 20;      // време за ход онлайн; последните секунди се броят на екрана
-  /** Данните от домакина са недоверени: без знаци, които значат нещо в HTML. */
-  const tidy = x => typeof x === 'string' ? x.replace(/[<>&"'`]/g, '') : Array.isArray(x) ? x.map(tidy) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, tidy(v)])) : x;
   const pts = n => n === 1 ? '1 точка' : n + ' точки';
 
   const me = { name: clean(store.get('name', '')), level: store.get('level', 'hard'), sound: store.get('sound', true), back: Backs.get() };
@@ -193,12 +191,12 @@
     myName(); joinCode = code; S = { at: 'wait', t: `Свързване с маса ${code}…` }; const my = S; draw();
     try {
       const l = await Net.join('belot-' + code, {
-        onState: s => { s = tidy(s); if (S.at === 'game') { lost = false; show(s); } else early = s; },
+        onState: s => { if (S.at === 'game') { lost = false; show(s); } else early = s; },
         onLost: () => { lost = true; draw(); }, onClosed: () => { if (link || S === my) gone(); },
         onWait: () => { if (S === my) { S.t = `Търся маса ${code}. Домакинът трябва да е отворил играта…`; draw(); } }
       });
       if (S !== my) return l.close();
-      link = l; lost = false; S = { at: 'game' }; view = null;
+      link = l; lost = false; S = { at: 'game' }; view = null; Hub.setHash('belot-' + code);
       link.publish({ u: uid, n: me.name });
       if (early) { show(early); early = null; } else draw();
       wake();
@@ -233,7 +231,7 @@
       <div><h1>Белот</h1><div class="fan" aria-hidden="true">${fan}</div></div></div>
       <div class="panel">${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
       <label>Твоето име<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Играч" value="${esc(me.name)}"></label>
-      ${sv ? `<button class="btn main" data-do="resume">Продължи играта (${sv.G.sc[0]} : ${sv.G.sc[1]})</button>` : ''}
+      ${sv && sv.G ? `<button class="btn main" data-do="resume">Продължи играта (${+sv.G.sc[0]} : ${+sv.G.sc[1]})</button>` : ''}
       <button class="btn ${sv ? '' : 'main'}" data-do="solo">Играй с ботове</button>
       <button class="btn" data-do="open">Направи маса за приятели</button>
       <div class="row"><input type="text" id="code" aria-label="Код на маса" placeholder="Код на маса" maxlength="5" autocapitalize="characters" autocomplete="off" value="${esc(joinCode)}"><button class="btn" data-do="join">Влез</button></div>

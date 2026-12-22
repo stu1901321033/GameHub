@@ -2,7 +2,7 @@
 // Пускане: node test/hub.browser.test.js (иска npm install и Chrome).
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
 const { PeerServer } = require('peer'), { Aedes } = require('aedes'), { WebSocketServer, createWebSocketStream } = require('ws'); const root = path.join(__dirname, '..'), SHOTS = process.env.SHOTS;
-const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
+const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json' };
 const FF = path.join(root, 'node_modules/@fontsource-variable');
 (async () => {
   const web = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url.split('?')[0]); if (!fs.existsSync(f)) return r.writeHead(404).end(); r.setHeader('content-type', MIME[f.split('.').pop()] || 'text/plain'); r.end(fs.readFileSync(f)); }).listen(8127);
@@ -41,17 +41,35 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
     const w0 = wire;
     const a = await page(await ctx(phone, init), '#' + id), b = await page(await ctx(phone, init), '');
     await a.waitForSelector('#name'); await a.fill('#name', 'Иван'); await a.click('[data-do=open]'); await a.waitForSelector('.code'); const code = (await a.innerText('.code')).trim();
-    await b.goto('http://localhost:8127/#' + id + '-' + code); await b.waitForSelector('#name'); await b.fill('#name', 'Мария'); await b.click('[data-do=accept],[data-do=join]');
+    await b.goto('http://localhost:8127/#' + id + '-' + code); await b.waitForSelector('[data-do=accept]'); assert.equal((await b.innerText('.code')).trim(), code); await b.fill('#name', 'Мария'); await b.click('[data-do=accept]');
     await a.getByText('Мария').first().waitFor(); await b.waitForTimeout(300);
     if (init) {
       // Мрежа без директна връзка: играта започва, ходовете минават, гостът презарежда и се връща.
       assert.ok(wire > w0 + 2, 'не мина през сървъра'); await a.click('[data-do=start]'); await b.waitForFunction(() => !/ще започне/.test(document.querySelector('#app').innerText), null, { timeout: 15000 });
-      await b.reload(); await b.waitForSelector('#name'); await b.click('[data-do=accept],[data-do=join]'); await b.waitForFunction(() => !document.querySelector('#name') && !document.querySelector('.home'), null, { timeout: 30000 }); await b.waitForTimeout(500);
+      await b.reload(); await b.waitForSelector('[data-do=accept]'); await b.click('[data-do=accept]'); await b.waitForFunction(() => !document.querySelector('#name') && !document.querySelector('.home'), null, { timeout: 30000 }); await b.waitForTimeout(500);
       if (await a.locator('dialog[open] [data-do=close]').count()) await a.locator('dialog[open] [data-do=close]').first().click();
     }
     if (init) { await a.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); }); await a.evaluate(() => { if (location.hash.length > 1) location.hash = ''; }); await a.waitForTimeout(200); } else await a.locator('[data-do=leave],[data-do=ask]').first().click(); await a.waitForTimeout(100); const q = a.locator('dialog[open] [data-do=leave]'); if (await q.count()) await q.click();
     await b.getByText('Домакинът затвори масата').waitFor({ timeout: 8000 }); await b.waitForSelector('#name');
     console.log(how, id, 'ок'); await a.context().close(); await b.context().close();
   }
+  // Злонамерен домакин: подменя имена, код и резултати с HTML. При госта не бива да се изпълни нищо.
+  const EVIL = () => { const H = Net.host, X = '"><img src=x onerror="window.pwn=1">', bad = (o, k) => Array.isArray(o) ? o.map(x => bad(x, k)) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([q, v]) => [q, bad(v, q)])) : ['n', 'code', 'sc', 'hang', 'pts', 'left', 'tc', 'min', 'raw', 'target'].includes(k) && (k !== 'n' || typeof o === 'string') && k !== 'left' ? X : o;
+    Net.host = async (c, cb) => { const n = await H(c, cb); return { ...n, publish: f => n.publish(p => bad(f(p))) }; }; };
+  for (const id of IDS) {
+    const a = await page(await ctx(phone), '#' + id), b = await page(await ctx(phone), ''), quiet = errs.length;
+    await a.waitForSelector('#name'); await a.evaluate(EVIL); await a.click('[data-do=open]'); await a.waitForSelector('.code'); const code = (await a.innerText('.code')).trim();
+    await b.goto('http://localhost:8127/#' + id + '-' + code); await b.waitForSelector('[data-do=accept]'); await b.click('[data-do=accept]'); await b.waitForTimeout(900); const L = await b.locator('.lobby').count();
+    await a.click('[data-do=start]').catch(() => {}); await b.waitForTimeout(900);
+    assert.equal(await b.evaluate(() => window.pwn), undefined, id); assert.equal(await b.locator('#app img, dialog img').count(), 0, id); assert.ok(L, id + ': гостът не видя масата'); errs.length = quiet;
+    await a.context().close(); await b.context().close();
+  }
+  console.log('злонамерен домакин ок');
+  // Без интернет: след едно отваряне игрите тръгват от запазеното.
+  { const c = await ctx(phone, () => { window.HUB_SW = 1; }), p = await page(c, ''); await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await p.waitForTimeout(6500);
+    await c.setOffline(true); await p.goto('http://localhost:8127/#santase'); await p.reload(); await p.waitForSelector('#name');
+    for (const id of IDS) { await p.click('text=Всички игри'); await p.waitForSelector('.tiles'); await p.click(`a[href="#${id}"].game-tile`); await p.waitForSelector('#name', { timeout: 8000 }); }
+    await p.click('text=Всички игри'); await p.click('a[href="#belot"].game-tile'); await p.click('[data-do=solo]'); await p.waitForSelector('.game'); await p.reload(); await p.goto('http://localhost:8127/#'); await p.waitForSelector('.tiles'); assert.equal(await p.locator('a[href="#belot"] .go').innerText(), 'Продължи');
+    console.log('без интернет ок'); await c.close(); }
   assert.deepEqual(errs, []); console.log('без грешки в страницата'); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

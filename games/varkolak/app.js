@@ -19,7 +19,7 @@
   const CONF = { n: 10, deck: 'classic', min: 3, ev: true, own: null };
   const conf0 = () => { const c = { ...CONF, ...store.get('conf', {}) }; if (!V.DECKS[c.deck] && !(c.deck === 'own' && c.own)) c.deck = 'classic'; c.n = Math.min(V.MAX, Math.max(V.MIN, c.n | 0)); return c; };
   let S = { at: 'home' }, host = null, link = null, view = null, book = { g: null, l: [] };
-  let tables = [], joinCode = '', sel = { tk: -1, t: [] }, endAt = 0, endTk = -1, lost = false, early = null;
+  let tables = [], joinCode = '', invited = false, sel = { tk: -1, t: [] }, endAt = 0, endTk = -1, lost = false, early = null;
   const bits = m => { const a = []; for (let i = 0; i < V.MAX; i++) if (m >> i & 1) a.push(i); return a; };
   // Списък с роли като по един знак за роля, за да се събере в 4 KB.
   const KEYS = Object.keys(R), pack = a => a.map(r => String.fromCharCode(48 + KEYS.indexOf(r))).join(''), unpack = t => [...t].map(c => KEYS[c.charCodeAt(0) - 48]);
@@ -178,7 +178,7 @@
       const l = await Net.join('varkolak-' + code, { onState, onLost: () => { lost = true; draw(); },
         onClosed: () => { leave(); S = { at: 'home', err: 'Домакинът затвори масата.' }; draw(); } });
       if (S !== my) return l.close();
-      link = l; lost = false; S = { at: 'game' }; view = null; flush();
+      link = l; lost = false; S = { at: 'game' }; view = null; Hub.setHash('varkolak-' + code); flush();
       if (early) { show(early); early = null; } else draw();
       wake();
     } catch (e) { fail(e, my); }
@@ -189,7 +189,7 @@
   }
   function leave() {
     if (host) { host.close(); store.set('save', null); } if (link) link.close();
-    host = link = view = early = null; lost = false; S = { at: 'home' }; book = { g: null, l: [] }; shut(); Hub.setHash('varkolak'); draw();
+    host = link = view = early = null; lost = invited = false; S = { at: 'home' }; book = { g: null, l: [] }; shut(); Hub.setHash('varkolak'); draw();
   }
   let lock; const wake = async () => { try { lock = await navigator.wakeLock.request('screen'); } catch {} };
   document.addEventListener('visibilitychange', () => { if (active && !document.hidden && (link || host?.multi)) wake(); });
@@ -198,16 +198,20 @@
   const seg = (k, opts, v) => `<span class="seg">${opts.map(([x, t]) => `<button type="button" data-do="${k}" data-x="${x}" aria-pressed="${x === v}">${t}</button>`).join('')}</span>`;
   const row = [0, 1, 2, 3, 4].map(i => A.house(i, i === 2 ? 'foe' : '')).join('');
   const scene = x => `<div class="poster"><i class="moon"></i>${A.sky}<div class="wolf" aria-hidden="true"><svg viewBox="0 0 200 142"><path d="M62 142l5-34-12-46 25 17q9-6 20-6t20 6l25-17-12 46 5 34z" fill="#0b0e29"/><path d="M61 69l5 21 10-12zM139 69l-5 21-10-12z" fill="#4a2c58"/><path d="M78 96l14 5-12 4zM122 96l-14 5 12 4z" fill="#ffc22e"/><path d="M91 119q9-5 18 0l-9 9z" fill="#4b5396"/><path d="M84 131l4 6 4-6 4 6 4-6 4 6 4-6 4 6 4-6" fill="none" stroke="#fff8ec" stroke-width="2.500" stroke-linejoin="round"/></svg></div><div class="street" aria-hidden="true">${row}</div>${x}</div>`;
+  /** Отворен е линк за покана: само името и един бутон. */
+  const invite = () => `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}<p class="inv">Канят те на маса</p><p class="code">${esc(joinCode)}</p>
+      <label>Твоето име<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Играч" value="${esc(me.name)}"></label>
+      <button class="btn main" data-do="accept">Седни на масата</button><button class="btn ghost" data-do="decline">Към началото</button>`;
   function home() {
     const sv = store.get('save', null);
     return `<section class="home">${scene(`<div class="top"><a class="link" href="#">Всички игри</a><button class="link" data-do="roles">Роли</button><button class="link" data-do="rules">Правила</button></div><h1>Върколак</h1>`)}
-      <div class="panel">${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
+      <div class="panel">${invited ? invite() : `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
       <label>Твоето име<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Играч" value="${esc(me.name)}"></label>
       ${sv ? `<button class="btn main" data-do="resume">Продължи играта (${sv.G.n ? 'нощ ' + sv.G.n : 'начало'})</button>` : ''}
       <button class="btn ${sv ? '' : 'main'}" data-do="solo">Играй с ботове</button>
       <button class="btn" data-do="open">Направи маса за приятели</button>
       <div class="row"><input type="text" id="code" aria-label="Код на маса" placeholder="Код на маса" maxlength="5" autocapitalize="characters" autocomplete="off" value="${esc(joinCode)}"><button class="btn" data-do="join">Влез</button></div>
-      ${tables.map(t => `<button class="btn" data-do="table" data-x="${esc(t.code)}">Седни при ${esc(clean(t.name))}</button>`).join('')}</div></section>`;
+      ${tables.map(t => `<button class="btn" data-do="table" data-x="${esc(t.code)}">Седни при ${esc(clean(t.name))}</button>`).join('')}`}</div></section>`;
   }
   const wait = () => `<section class="home">${scene(`<h1>Върколак</h1><p class="wt" role="status">${esc(S.t)}</p>`)}<div class="panel"><button class="btn" data-do="leave">Отказ</button></div></section>`;
   const mySeat = v => v.seats.findIndex(s => host ? s.k === 'me' : s.u === uid);
@@ -215,7 +219,7 @@
     const my = mySeat(v), c = v.conf, D = V.DECKS[c.deck], er = host ? host.error() : '', b = c.n - v.seats.length;
     const own = c.own ? Object.entries(c.own).filter(x => x[1]) : [];
     return `<section class="lobby"><header class="bar"><h1>${v.multi ? 'Маса' : 'Нова игра'}</h1><button class="link" data-do="roles">Роли</button><button class="link" data-do="rules">Правила</button></header><div class="in">
-      ${v.multi ? `<div class="cd"><p class="code" aria-label="Код на масата">${esc(v.code)}</p>${Net.inClaude ? `<p class="hint">Приятелите ти отварят същата страница и пишат кода. Трябва да са поканени в нея. До ${ROOM_MAX} гости.</p>` : '<button class="btn" data-do="copy">Копирай линк за покана</button>'}</div>
+      ${v.multi ? `<div class="cd"><p class="code" aria-label="Код на масата">${esc(v.code)}</p>${Net.inClaude ? `<p class="hint">Приятелите ти отварят същата страница и пишат кода. Трябва да са поканени в нея. До ${ROOM_MAX} гости.</p>` : `${navigator.share ? '<button class="btn main" data-do="share">Покани приятели</button>' : ''}<button class="btn" data-do="copy">Копирай линк</button>`}</div>
       <ul class="who">${v.seats.map((s, i) => `<li class="${i === my ? 'me' : ''}">${esc(clean(s.n))}${i === my ? ' (ти)' : ''}</li>`).join('')}${b > 0 ? `<li class="bots">+ ${b} ${b === 1 ? 'бот' : 'бота'}</li>` : ''}</ul>` : ''}
       ${host ? `<div class="opt"><b id="cl">Играчи</b><span class="step"><button data-do="n" data-x="-1" aria-label="По-малко играчи" ${c.n <= Math.max(V.MIN, v.seats.length) ? 'disabled' : ''}>−</button><output aria-labelledby="cl">${c.n}</output><button data-do="n" data-x="1" aria-label="Повече играчи" ${c.n >= V.MAX ? 'disabled' : ''}>+</button></span></div>
       <div class="decks" role="group" aria-label="Роли в играта">${Object.entries(V.DECKS).map(([k, d]) => `<button data-do="deck" data-x="${k}" aria-pressed="${k === c.deck}"><b>${d.n}</b><span>${d.d}${d.min > V.MIN ? ` От ${d.min} играчи.` : ''}</span></button>`).join('')}
@@ -442,7 +446,10 @@
 
   const say = x => { shut(); send({ k: 'say', x }); };
   const setConf = f => { if (!host || host.G) return; f(host.conf); store.set('conf', host.conf); host.changed(); };
+  const url = () => location.href.split('#')[0] + '#varkolak-' + view.code;
   const DO = {
+    accept: () => join(joinCode), decline() { invited = false; joinCode = ''; S = { at: 'home' }; Hub.setHash('varkolak'); draw(); },
+    share() { navigator.share({ title: 'Върколак', text: `Ела на маса ${view.code} във върколака`, url: url() }).catch(() => {}); },
     solo, rules, leave, menu, card, roles: x => roles(x), open: () => openTable(), join: () => join(document.getElementById('code').value), table: join,
     resume() { const s = store.get('save', null); if (!s) return draw(); if (s.multi) return openTable(s); host = new Host(false, s.seats, s.G, '', s.conf); host.gid = s.gid; view = null; S = { at: 'game' }; host.changed(); },
     n: x => setConf(c => { c.n = Math.min(V.MAX, Math.max(V.MIN, host.seats.length, c.n + +x)); }), min: x => setConf(c => { c.min = +x; }), ev: x => setConf(c => { c.ev = x === '1'; }),
@@ -469,7 +476,7 @@
     sus: x => say({ k: 'sus', t: +x }), trust: x => say({ k: 'trust', t: +x }), bad: x => say({ k: 'seen', t: +x, b: 1 }), good: x => say({ k: 'seen', t: +x, b: 0 }), claim: x => say({ k: 'claim', r: x }),
     close() { shut(); draw(); },
     ask: () => open(`<h2>Да излезеш ли?</h2><p>${host ? view.multi ? 'Ти си домакин, затова играта ще свърши за всички.' : 'Играта няма да се запази.' : 'Бот ще играе вместо теб. Можеш да се върнеш със същото име и код.'}</p><button class="btn main" data-do="close">Остани</button><button class="btn ghost" data-do="leave">Излез</button>`),
-    async copy() { const url = location.href.split('#')[0] + '#varkolak-' + view.code; try { await navigator.clipboard.writeText(url); toast('Линкът е копиран. Прати го на приятелите си.'); } catch { toast(url); } }
+    async copy() { try { await navigator.clipboard.writeText(url()); toast('Линкът е копиран. Прати го на приятелите си.'); } catch { toast(url()); } }
   };
   document.addEventListener('click', e => { const b = active && e.target.closest('[data-do]'); if (b && !b.disabled) DO[b.dataset.do](b.dataset.x); });
   document.addEventListener('keydown', e => { if (!active || e.key !== 'Enter') return; if (e.target.id === 'code') DO.join(); if (e.target.id === 'say') DO.text(); });
@@ -477,7 +484,7 @@
 
   Net.watchTables('varkolak', t => { tables = t; if (S.at === 'home') draw(); });
   Hub.register('varkolak', {
-    mount(arg) { active = true; down = false; last = ''; if (arg && S.at === 'home') joinCode = arg; draw(); },
+    mount(arg) { active = true; down = false; last = ''; if (arg && S.at === 'home') { joinCode = arg; invited = true; } draw(); },
     unmount() {
       if (S.at === 'game' && view && (view.G ? view.G.ph !== 'over' : view.multi)) { DO.ask(); return false; }
       if (S.at !== 'home') leave();

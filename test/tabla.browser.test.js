@@ -43,13 +43,13 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
     const ca = await ctx(phone, init), cb = init ? ca : await ctx({ width: 1100, height: 720 }), a = await page(ca), b = await page(cb);
     await a.fill('#name', 'Иван'); await a.click(`[data-do=mode][data-x=${mode}]`); await a.click('[data-do=open]'); await a.waitForSelector('.code');
     const code = await a.innerText('.code');
-    await b.goto('http://localhost:8124/#tabla-' + code); await b.waitForFunction(c => document.querySelector('#code')?.value === c, code);
-    await b.fill('#name', '<b>Мария'); await b.click('[data-do=join]'); await b.waitForSelector('.lobby'); await a.getByText('<b>Мария').waitFor(); await shot(a, tag + '-lobby');
+    await b.goto('http://localhost:8124/#tabla-' + code); await b.waitForSelector('[data-do=accept]'); assert.equal(await b.innerText('.code'), code);
+    await b.fill('#name', '<b>Мария'); await b.click('[data-do=accept]'); await b.waitForSelector('.lobby'); await a.getByText('<b>Мария').waitFor(); await shot(a, tag + '-lobby');
     await a.click('[data-do=start]'); await b.waitForSelector('.game');
     let n = 0; await auto([a, b], async () => ++n > 60); await shot(b, tag + '-desk');
     // Гостът презарежда и се връща; после домакинът презарежда и продължава.
     const left = p => p.locator('.who span').allInnerTexts().then(x => x.sort().join());
-    await b.reload(); await b.waitForSelector('#name'); await b.fill('#code', code); await b.click('[data-do=join]'); await live(b); await live(a);
+    await b.reload(); await b.click('[data-do=accept]'); await live(b); await live(a);
     await a.reload(); await a.waitForSelector('#name'); await a.click('[data-do=resume]'); await live(a); await live(b);
     await auto([a, b], async () => await res(a) && await res(b));
     const sc = p => p.locator('dialog .stat b').innerText(); assert.equal(await sc(a), (await sc(b)).split(' : ').reverse().join(' : ')); await shot(a, tag + '-result');

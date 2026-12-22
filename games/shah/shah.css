@@ -51,6 +51,7 @@ fieldset.wide{grid-template-columns:1fr;gap:5px}
 .lobby{min-height:100%;display:grid;grid-template-rows:auto auto 1fr auto;background:var(--ink);color:var(--linen)}
 .lobby>div:not(.edge){padding:18px max(18px,calc(50vw - 250px));display:grid;gap:14px;align-content:start}
 .lobby>.two{grid-template-columns:1fr 1fr!important;padding-bottom:max(18px,env(safe-area-inset-bottom))!important}
+.inv{font-weight:700;font-size:19px}
 .code{font:900 74px/1 var(--fx);letter-spacing:.1em;color:var(--gold)}
 .hint{color:#d9d2c4;font-size:15px}
 .seats{display:grid;grid-template-columns:1fr 1fr;gap:10px}

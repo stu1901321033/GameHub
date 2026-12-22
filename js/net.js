@@ -233,6 +233,10 @@
       .map(p => ({ code: String(p.presence.rm).slice(game.length + 1), name: String(p.presence.st?.seats?.find(s => s.h)?.n || 'Играч') }))))).catch(() => {});
   }
   // ---------- общо за двата преноса ----------
+  /** Данните от домакина са чужди: знаците, които значат нещо в HTML, стават безвредни още тук, за всички игри. */
+  const SAFE = { '<': '‹', '>': '›', '"': '”', "'": '’', '`': '’' };
+  const tidy = x => typeof x === 'string' ? x.replace(/[<>"'`]/g, c => SAFE[c]) : Array.isArray(x) ? x.map(tidy)
+    : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [tidy(k), tidy(v)])) : x;
   let calls = 0;
   async function host(code, cb) {
     calls++;
@@ -245,7 +249,7 @@
     const my = ++calls; let over = false;
     const own = { onLost: () => { if (!over) cb.onLost(); }, onState(s) {
       if (over) return;
-      if (s && s.bye) { over = true; (cb.onClosed || cb.onLost)(); } else cb.onState(s);
+      if (s && s.bye) { over = true; (cb.onClosed || cb.onLost)(); } else cb.onState(tidy(s));
     } };
     // Домакинът може тъкмо да праща линка от друго приложение: опитва около половин минута.
     for (let i = 0; ; i++) {

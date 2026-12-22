@@ -38,6 +38,7 @@ input::placeholder{color:#5c6079}
 .bar{display:flex;align-items:center;gap:8px;background:var(--ink);padding:6px max(10px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left));min-height:56px}
 .bar h1{font:900 32px/1 var(--fx);flex:1}
 .in{overflow:auto;padding:18px max(16px,calc(50vw - 260px));display:grid;gap:16px;align-content:start}
+.inv{font-weight:700;font-size:19px}
 .code{font:900 70px/1 var(--fx);letter-spacing:.1em;color:var(--gold)}.cd{display:grid;gap:10px}
 .who{display:flex;flex-wrap:wrap;gap:8px}.who li{background:var(--linen);color:var(--ink);border-radius:10px;padding:7px 12px;font-weight:700}.who .me{background:var(--gold)}.who .bots{background:none;color:var(--soft);padding-inline:4px}
 .opt{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
