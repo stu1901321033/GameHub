@@ -79,6 +79,18 @@
     return out;
   }
 
+  /** Анонсите, които са донесли точки, с картите им: [{ s, c }]. */
+  function declShown(decl) {
+    const out = [];
+    for (const k of ['s', 'c']) {
+      const p = declPoints(decl.map(ds => ds.filter(d => d.k === k)));
+      if (p[0] || p[1]) decl.forEach((ds, s) => p[team(s)] && ds.forEach(d => {
+        if (d.k === k) out.push({ s, c: k === 'c' ? [0, 1, 2, 3].map(x => x * 8 + d.r) : Array.from({ length: d.len }, (_, i) => d.s * 8 + d.top - d.len + 1 + i) });
+      }));
+    }
+    return out;
+  }
+
   const roundOne = (x, t) => Math.floor((x + 10 - (t === 4 ? 5 : t === 5 ? 4 : 6)) / 10);
   /** Резултат от раздаване. raw = точки от карти (с последните 10), tk = брой взятки. */
   function score(con, raw, tk, decl, bel, hang) {
@@ -175,7 +187,7 @@
     if (G.log.length < 32) { G.ph = 'play'; return true; }
     G.raw[t] += 10;
     const dp = declPoints(G.decl), r = score(G.con, G.raw, G.tk, dp, G.bel, G.hang);
-    G.res = { ...r, raw: G.raw.slice(), decl: dp, bel: G.bel.slice(), was: G.hang };
+    G.res = { ...r, raw: G.raw.slice(), decl: dp, shown: declShown(G.decl), bel: G.bel.slice(), was: G.hang };
     G.hang = r.left; G.sc = G.sc.map((x, i) => x + r.add[i]);
     G.hist.push([r.add[0], r.add[1], G.con.t, G.con.s, G.con.m, r.kind === 'hang' ? r.left : 0]);
     const top = Math.max(...G.sc);
@@ -184,6 +196,6 @@
   }
   function next(G) { G.dealer = (G.dealer + 1) & 3; return deal(G); }
 
-  root.Belot = { suit, rank, team, power, value, isTrump, winner, legal, declarations, declPoints, score, shuffle, create, deal, bidsFor, bid, isBelot, play, collect, next };
+  root.Belot = { suit, rank, team, power, value, isTrump, winner, legal, declarations, declPoints, declShown, score, shuffle, create, deal, bidsFor, bid, isBelot, play, collect, next };
   if (typeof module !== 'undefined') module.exports = root.Belot;
 })(typeof window !== 'undefined' ? window : globalThis);

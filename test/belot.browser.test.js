@@ -20,7 +20,7 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
   const page = async (c, at = '#belot') => { const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); await p.goto('http://localhost:8123/' + at); if (at) await p.waitForSelector('#name'); return p; };
   const shot = (p, n) => SHOTS && p.waitForTimeout(450).then(() => p.screenshot({ path: `${SHOTS}/${n}.png` }));
   // Играе с първото позволено действие, докато стане условието.
-  const auto = async (ps, until, ms = 150000) => {
+  const auto = async (ps, until, ms = 200000) => {
     const end = Date.now() + ms;
     while (Date.now() < end) {
       if (await until()) return;
@@ -45,6 +45,14 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
     await b.waitForSelector('.seat.me'); await a.getByText('Мария').waitFor();
     await b.click('.seat.free'); await shot(a, tag + '-lobby');
     await a.click('[data-do=start]'); await b.waitForSelector('.game'); await shot(b, tag + '-desk');
+    // Реплика от госта стига до домакина.
+    await b.click('[data-do=chat]'); await shot(b, tag + '-chat'); await b.click('[data-do=say][data-x="5"]');
+    await a.locator('.say.chat', { hasText: 'Наздраве!' }).waitFor({ timeout: 4000 }); await shot(a, tag + '-say');
+    if (!init) {
+      // Никой не играе: броячът се появява, после ходът се изиграва сам.
+      await a.waitForFunction(() => /\d+ сек/.test(document.querySelector('#tick')?.textContent), null, { timeout: 100000 }); await shot(a, tag + '-tick');
+      const v = await a.innerText('.msg'); await a.waitForFunction(o => !document.querySelector('#tick')?.textContent, v, { timeout: 30000 });
+    }
     await auto([a, b], async () => await dlgOpen(a) && await dlgOpen(b));
     await shot(a, tag + '-result');
     const sum = p => p.locator('dialog .sum').innerText();
@@ -71,7 +79,12 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
   await auto([p], async () => (await p.locator('.tr').count()) === 3 && (await p.locator('.can').count()) > 0); await shot(p, 'play');
   for (const w of [360, 844]) { await p.setViewportSize(w === 844 ? { width: 844, height: 390 } : { width: 360, height: 640 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await shot(p, 'w' + w); }
   await p.setViewportSize(phone);
-  await auto([p], () => dlgOpen(p)); await shot(p, 'result'); console.log('ботове ок');
+  await auto([p], () => dlgOpen(p)); await shot(p, 'result'); await p.click('dialog [data-do=next]'); await p.waitForSelector('.game'); await p.click('[data-do=menu]'); await p.click('[data-do=sound]'); await p.getByText('Звук: изключен').waitFor(); await shot(p, 'menu');
+  // Резултат с показани анонси.
+  await p.click('dialog [data-do=close]'); await p.evaluate(() => { const s = JSON.parse(localStorage['belot.save']), G = s.G; G.ph = 'result'; G.con = { t: 5, s: 0, m: 1 };
+    G.res = { ...Belot.score(G.con, [150, 108], [5, 3], [100, 0], [20, 0], 0), raw: [150, 108], decl: [120, 0], bel: [20, 0], was: 0, shown: [{ s: 0, c: [16, 17, 18] }, { s: 2, c: [7, 15, 23, 31] }] }; window.keep = JSON.stringify(s); });
+  const saved = await p.evaluate(() => window.keep); await p.addInitScript(s => { if (!sessionStorage.once) { sessionStorage.once = 1; localStorage['belot.save'] = s; } }, saved);
+  await p.reload(); await p.waitForSelector('#name'); await p.click('[data-do=resume]'); await p.waitForSelector('.ann'); await shot(p, 'ann'); console.log('ботове ок');
   await c.close();
   await pair('webrtc');
   // Имитация на «room» на Claude между два раздела.

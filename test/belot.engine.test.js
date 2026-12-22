@@ -33,6 +33,12 @@ test('анонси', () => {
   assert.deepEqual(B.declPoints([d(H('7h 8h 9h')), d(H('7d 8d 9d')), [], []]), [0, 0]);
   assert.deepEqual(B.declPoints([d(H('7h 8h 9h')), d(H('Ah Ad Ac As')), [], []]), [20, 100]);
 });
+test('показват се само печелившите анонси, с точните карти', () => {
+  const d = s => B.declarations(H(s)), out = B.declShown([d('7h 8h 9h'), d('8d 9d Td Jd'), d('Ah Ad Ac As'), []]);
+  assert.deepEqual(out.map(x => x.s), [1, 2]);
+  same(out[0].c, '8d 9d Td Jd'); same(out[1].c, 'Ah Ad Ac As');
+  assert.deepEqual(B.declShown([d('7h 8h 9h'), d('7d 8d 9d'), [], []]), []);
+});
 test('точкуване', () => {
   const sc = (t, m, raw, tk = [4, 4], decl = [0, 0], hang = 0) => B.score({ t, s: 0, m }, raw, tk, decl, [0, 0], hang);
   assert.deepEqual(sc(2, 1, [86, 76]).add, [8, 8]);
