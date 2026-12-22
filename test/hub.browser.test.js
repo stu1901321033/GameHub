@@ -1,12 +1,14 @@
 // Всички игри заедно: превключване между тях и затваряне на маса.
 // Пускане: node test/hub.browser.test.js (иска npm install и Chrome).
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
-const { PeerServer } = require('peer'); const root = path.join(__dirname, '..'), SHOTS = process.env.SHOTS;
+const { PeerServer } = require('peer'), { Aedes } = require('aedes'), { WebSocketServer, createWebSocketStream } = require('ws'); const root = path.join(__dirname, '..'), SHOTS = process.env.SHOTS;
 const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
 const FF = path.join(root, 'node_modules/@fontsource-variable');
 (async () => {
   const web = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url.split('?')[0]); if (!fs.existsSync(f)) return r.writeHead(404).end(); r.setHeader('content-type', MIME[f.split('.').pop()] || 'text/plain'); r.end(fs.readFileSync(f)); }).listen(8127);
   PeerServer({ port: 9127, host: '127.0.0.1', path: '/' });
+  const mq = await Aedes.createBroker(); let wire = 0; new WebSocketServer({ port: 9128, host: '127.0.0.1' }).on('connection', s => mq.handle(createWebSocketStream(s)));
+  mq.on('publish', p => { if (p.topic.startsWith('igroteka/')) { wire++; assert.ok(!/Иван|Мария|seats/.test(p.payload.toString()), 'нешифровано съобщение'); } });
   const br = await chromium.launch({ executablePath: process.env.CHROME, args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
   const errs = [];
   const ctx = async (vp, init) => {
@@ -34,14 +36,22 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
   }
   console.log('превключване ок'); await c.close();
   // Домакинът затваря масата, преди да е почнала играта: гостът разбира.
-  for (const id of IDS) {
-    const a = await page(await ctx(phone), '#' + id), b = await page(await ctx(phone), '');
+  const NOP2P = () => { window.BELOT_PEER = { host: '127.0.0.1', port: 9127, path: '/', config: { iceServers: [], iceTransportPolicy: 'relay' } }; window.NET_RELAY = ['ws://127.0.0.1:9128']; };
+  for (const [how, init] of [['директно', undefined], ['през сървър', NOP2P]]) for (const id of IDS) {
+    const w0 = wire;
+    const a = await page(await ctx(phone, init), '#' + id), b = await page(await ctx(phone, init), '');
     await a.waitForSelector('#name'); await a.fill('#name', 'Иван'); await a.click('[data-do=open]'); await a.waitForSelector('.code'); const code = (await a.innerText('.code')).trim();
     await b.goto('http://localhost:8127/#' + id + '-' + code); await b.waitForSelector('#name'); await b.fill('#name', 'Мария'); await b.click('[data-do=accept],[data-do=join]');
     await a.getByText('Мария').first().waitFor(); await b.waitForTimeout(300);
-    await a.locator('[data-do=leave],[data-do=ask]').first().click(); await a.waitForTimeout(100); const q = a.locator('dialog[open] [data-do=leave]'); if (await q.count()) await q.click();
+    if (init) {
+      // Мрежа без директна връзка: играта започва, ходовете минават, гостът презарежда и се връща.
+      assert.ok(wire > w0 + 2, 'не мина през сървъра'); await a.click('[data-do=start]'); await b.waitForFunction(() => !/ще започне/.test(document.querySelector('#app').innerText), null, { timeout: 15000 });
+      await b.reload(); await b.waitForSelector('#name'); await b.click('[data-do=accept],[data-do=join]'); await b.waitForFunction(() => !document.querySelector('#name') && !document.querySelector('.home'), null, { timeout: 30000 }); await b.waitForTimeout(500);
+      if (await a.locator('dialog[open] [data-do=close]').count()) await a.locator('dialog[open] [data-do=close]').first().click();
+    }
+    if (init) { await a.evaluate(() => { const d = document.querySelector('dialog[open]'); if (d) d.close(); }); await a.evaluate(() => { if (location.hash.length > 1) location.hash = ''; }); await a.waitForTimeout(200); } else await a.locator('[data-do=leave],[data-do=ask]').first().click(); await a.waitForTimeout(100); const q = a.locator('dialog[open] [data-do=leave]'); if (await q.count()) await q.click();
     await b.getByText('Домакинът затвори масата').waitFor({ timeout: 8000 }); await b.waitForSelector('#name');
-    console.log('затворена маса', id, 'ок'); await a.context().close(); await b.context().close();
+    console.log(how, id, 'ок'); await a.context().close(); await b.context().close();
   }
   assert.deepEqual(errs, []); console.log('без грешки в страницата'); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
