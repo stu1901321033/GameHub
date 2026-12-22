@@ -190,7 +190,7 @@
     else if (G.ph === 'play') msg = `На ход е ${name(v, G.turn)}`;
     const sorted = hand.slice().sort((a, b) => (E.suit(a) === G.trump) - (E.suit(b) === G.trump) || ORDER.indexOf(E.suit(a)) - ORDER.indexOf(E.suit(b)) || E.power(b) - E.power(a));
     const on = i => (G.ph === 'play' && G.turn === i ? 'on ' : '') + (v.seats[i].on ? '' : 'off'), n = Array.isArray(G.hands[him]) ? G.hands[him].length : G.hands[him];
-    return `<section class="game"><header class="bar"><button class="m" data-do="score" aria-label="Резултат: ти ${G.sc[my]}, противникът ${G.sc[him]}"><b>${G.sc[my]} : ${G.sc[him]}</b></button>
+    return `<section class="game"><header class="bar">${Hub.back}<button class="m" data-do="score" aria-label="Резултат: ти ${G.sc[my]}, противникът ${G.sc[him]}"><b>${G.sc[my]} : ${G.sc[him]}</b></button>
       <div class="t">Коз ${K.suitSvg(G.trump)}</div>
       ${G.last ? '<button class="ic" data-do="last" aria-label="Последна ръка"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200"><rect x="3" y="7" width="11" height="16" rx="2"/><path d="M9 4l10 2.500-3 14"/></svg></button>' : ''}
       <button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>
@@ -267,7 +267,7 @@
   }
   const scoreSheet = () => { const G = view.G, my = mySeat(view); open(`<h2>Резултат до ${G.target}</h2><div class="stat"><span>Ти</span><b>${G.sc[my]} : ${G.sc[1 - my]}</b><span>${esc(name(view, 1 - my))}</span></div>${G.hist.length ? `<p>По раздавания: ${G.hist.map(h => `${h[my]}:${h[1 - my]}`).join(', ')}</p>` : '<p>Още няма завършено раздаване.</p>'}<button class="btn" data-do="close">Затвори</button>`); };
   const lastTrick = () => { const L = view.G.last; if (L) open(`<h2>Последна ръка</h2><div class="lastt">${L.cards.map(x => `<div><div class="card" role="img" aria-label="${K.label(x.c)}">${K.svg(x.c)}</div>${x.s === L.w ? 'Взе ' : ''}${esc(name(view, x.s))}</div>`).join('')}</div><button class="btn" data-do="close">Затвори</button>`); };
-  const menu = () => open(`<h2>Меню</h2>${view.multi ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn main" data-do="close">Обратно към играта</button><button class="btn" data-do="rules">Правила</button><button class="btn" data-do="pick">Гръб на картите</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button><button class="btn" data-do="ask">Излез от играта</button>`);
+  const menu = () => open(`<h2>Меню</h2>${view.multi ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn main" data-do="close">Обратно към играта</button><button class="btn" data-do="rules">Правила</button><button class="btn" data-do="pick">Гръб на картите</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button>${host ? '<button class="btn" data-do="reset">Започни отначало</button>' : ''}<button class="btn" data-do="ask">Излез от играта</button>`);
   const pick = () => open(`<h2>Гръб на картите</h2>${backs()}<button class="btn main" data-do="close">Готово</button>`);
   const rules = () => open(`<h2>Правила</h2><p>Играят двама с 24 карти, от деветка до асо. Всеки получава 6 карти, а една се открива: нейната боя е коз. Който пръв събере 66, печели раздаването. Играе се до 11 точки.</p>
     <h3>Сила и стойност</h3><p>Асо (A) 11, десетка 10, поп (K) 4, дама (Q) 3, вале (J) 2, деветка 0. Десетката бие попа.</p>
@@ -290,6 +290,8 @@
     close66: () => open(`<h2>Да затвориш ли?</h2><p>Повече не се тегли и се отговаря на боята. Не стигнеш ли 66 пръв, ${esc(name(view, 1 - mySeat(view)))} взема 3 точки. Имаш ${view.G.pts[mySeat(view)]}.</p><button class="btn main" data-do="yes66">Затвори талона</button><button class="btn ghost" data-do="close">Не сега</button>`),
     yes66() { const v = view.G.v; DO.close(); send({ k: 'close', v }); },
     close() { shut(); draw(); },
+    reset: () => open(`<h2>Отначало?</h2><p>Резултатът се нулира и картите се раздават наново.${view.multi ? ' Това важи за всички на масата.' : ''}</p><button class="btn main" data-do="close">Не, играй нататък</button><button class="btn ghost" data-do="reset2">Да, отначало</button>`),
+    reset2: () => DO.again(),
     ask: () => open(`<h2>Да излезеш ли?</h2><p>${host ? view.multi ? 'Ти си домакин, затова играта ще свърши и за другия.' : 'Играта няма да се запази.' : 'Бот ще играе вместо теб. Можеш да се върнеш със същия код.'}</p><button class="btn main" data-do="close">Остани</button><button class="btn ghost" data-do="leave">Излез</button>`),
     share() { navigator.share({ title: 'Сантасе', text: `Ела на маса ${view.code} в сантасето`, url: url() }).catch(() => {}); },
     async copy() { try { await navigator.clipboard.writeText(url()); toast('Линкът е копиран. Прати го на приятеля си.'); } catch { toast(url()); } }
@@ -306,6 +308,8 @@
   Hub.register('santase', {
     mount(arg) { active = true; last = ''; if (arg && S.at === 'home') { joinCode = arg; invited = true; } draw(); },
     unmount() {
+      // Игра без приятели: излиза веднага, а запазеното остава и главната показва „Продължи“.
+      if (S.at === 'game' && view && host && !view.multi) { host.close(); host = view = prev = null; S = { at: 'home' }; }
       if (S.at === 'game' && view) { if (!dlg.open || !dlgFor.startsWith('res')) DO.ask(); return false; }
       if (S.at === 'wait') leave();
       active = invited = false; shut(); S = { at: 'home' }; return true;

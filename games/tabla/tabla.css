@@ -139,3 +139,5 @@ dialog .btn.ghost{color:var(--ink);box-shadow:inset 0 0 0 2px #1d1a2240}
   .foot{align-self:end;padding-bottom:8px}.acts{grid-template-columns:1fr}.acts .btn{padding:8px}.acts .main{order:-1}}
 .board{outline:1px solid #6a4a35}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.bar0 .goback{margin-left:-6px}.bar0 p{flex:1}

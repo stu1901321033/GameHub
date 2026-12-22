@@ -194,3 +194,5 @@ body.belot:has(.game){background:var(--deep)}
 .df{display:flex;justify-content:center;--dw:clamp(62px,min(18vw,13vh),104px);padding:8px 0 4px}.df .card{width:var(--dw);flex:none;rotate:var(--r);margin-left:calc(var(--dw)*-.42);box-shadow:0 4px 14px #000a;animation:slam .3s calc(var(--i)*70ms) cubic-bezier(.3,0,.9,.5) backwards}.df .card:first-child{margin-left:0}
 @keyframes slam{from{transform:translateY(46vh) scale(2.1) rotate(-14deg);opacity:0}70%{opacity:1}}
 @media(max-width:699px) and (min-height:561px){.down{padding-top:34vw}}
+/* Стрелката назад и резултатът са отляво, затова договорът има по-малко място на телефон */
+.bar .goback{margin-left:-6px;align-self:center}@media(max-width:699px){.goback{width:34px}.con{max-width:calc(100% - 252px)}}

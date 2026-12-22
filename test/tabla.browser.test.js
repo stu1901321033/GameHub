@@ -70,7 +70,7 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
   await p.setViewportSize({ width: 1280, height: 800 }); await shot(p, 'home1280'); await p.setViewportSize(phone); await shot(p, 'home');
   for (const mode of ['tabla', 'gul', 'tapa']) {
     await p.click(`[data-do=mode][data-x=${mode}]`); await p.click('[data-do=target][data-x="1"]'); await p.fill('#name', 'Иван'); await p.click('[data-do=solo]');
-    await p.waitForSelector('.game'); if (mode === 'tabla') { await shot(p, 'open'); await p.goBack(); await p.getByText('Да излезеш ли?').waitFor(); assert.equal(new URL(p.url()).hash, '#tabla'); await p.click('dialog [data-do=close]'); }
+    await p.waitForSelector('.game'); if (mode === 'tabla') { await shot(p, 'open'); await p.click('.goback'); await p.waitForSelector('.tiles'); await p.click('a[href="#tabla"].game-tile'); await p.click('[data-do=resume]'); await p.waitForSelector('.goback'); }
     let n = 0; await auto([p], async () => ++n > 60 && await p.locator('.pt.to').count() > 0); await shot(p, mode);
     for (const [w, h] of [[360, 640], [844, 390], [1280, 800]]) { await p.setViewportSize({ width: w, height: h }); await fits(p); await shot(p, mode + w); }
     await p.setViewportSize(phone);

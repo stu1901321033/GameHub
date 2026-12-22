@@ -55,7 +55,7 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
   await auto([p], async () => (await p.locator('.tr').count()) === 1 && (await p.locator('.can').count()) > 0 && (await p.locator('.slot').count()) > 0); await shot(p, 'play');
   for (const [w, h] of [[360, 640], [844, 390], [1280, 800]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(350); await fits(p); await shot(p, 'w' + w); }
   await p.setViewportSize(phone);
-  await p.goBack(); await p.getByText('Да излезеш ли?').waitFor(); await p.click('dialog [data-do=close]');
+  await p.click('.goback'); await p.waitForSelector('.tiles'); await p.click('a[href="#santase"].game-tile'); await p.click('[data-do=resume]'); await p.waitForSelector('.goback');
   await auto([p], async () => await p.locator('[data-do=close66]').isVisible() || await res(p));
   if (!await res(p)) { await shot(p, 'canclose'); await p.click('[data-do=close66]'); await shot(p, 'ask'); await p.click('[data-do=yes66]'); await p.waitForSelector('.tal.shut'); await shot(p, 'closed'); }
   await p.reload(); await p.waitForSelector('#name'); await p.click('[data-do=resume]');

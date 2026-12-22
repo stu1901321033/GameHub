@@ -5,7 +5,9 @@ self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promi
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || (u.origin !== location.origin && !HOSTS.includes(u.host))) return;
-  e.respondWith(fetch(e.request).then(r => {
+  // Нашите файлове се сверяват със сървъра всеки път: иначе телефонът държи старите до 10 минути и версиите се смесват.
+  const ask = u.origin === location.origin ? fetch(e.request.mode === 'navigate' ? e.request.url : e.request, { cache: 'no-cache' }) : fetch(e.request);
+  e.respondWith(ask.then(r => {
     if (r.ok || r.type === 'opaque') { const copy = r.clone(); caches.open(STORE).then(c => c.put(e.request, copy)).catch(() => {}); }
     return r;
   }).catch(async err => {

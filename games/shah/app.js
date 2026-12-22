@@ -160,10 +160,11 @@
     swap() { if (!this.G) { this.seats.reverse(); this.changed(); } }
     /** Бот поема мястото на изпаднал играч, докато той се върне. */
     sub() { const s = this.seats.find(x => x.k === 'net' && !x.on); if (s) { this.settle(); s.sub = true; this.changed(); } }
-    start() {
+    /** same: започва отначало със същите цветове; иначе следващата игра е с разменени. */
+    start(same) {
       if (this.seats.some(x => x.k === 'free')) return;
       // Номерът v продължава, за да не мине закъснял ход от предишната игра.
-      if (this.G) this.seats.reverse();
+      if (this.G && !same && this.kind !== 'local') this.seats.reverse();
       this.busy = 0; this.want = false; this.t0 = Date.now(); this.G = E.create(this.G ? this.G.v : 0, this.tc); this.changed();
     }
     close() { if (!this.dead) { this.settle(); this.save(); } this.dead = true; clearTimeout(this.flag); if (this.net) this.net.close(); }
@@ -302,7 +303,7 @@
       const lab = `${E.sqName(s)}${x ? ', ' + PIECE[Math.abs(x)][x > 0 ? 0 : 1] : ''}${to.has(s) ? ', възможен ход' : ''}${s === ch ? ', под шах' : ''}`;
       return `<button class="sq ${c} ${last && ((last.m & 63) === s || (last.m >> 6 & 63) === s) ? 'last' : ''} ${s === sel ? 'sel' : ''} ${to.has(s) ? x || (s === p.e && Math.abs(p.b[sel]) === 1) ? 'hit' : 'to' : ''} ${s === ch ? 'chk' : ''} ${own ? 'own' : ''}" data-do="sq" data-x="${s}" tabindex="${s === foc ? 0 : -1}" aria-label="${lab}" ${s === sel ? 'aria-pressed="true"' : ''}>${n % 8 === 0 ? `<i class="rk">${8 - (s >> 3)}</i>` : ''}${n > 55 ? `<i class="fl">${'abcdefgh'[s & 7]}</i>` : ''}${x ? s === fell ? svg(x).replace('class="', 'class="fell ') : svg(x) : ''}</button>`;
     }).join('');
-    const strip = (i, cls) => { const s = v.seats[i], on = G.ph === 'play' && t === i; return `<div class="who ${cls} ${on ? 'on' : ''}"><span class="dot ${i ? 'b' : 'w'}" role="img" aria-label="${i ? 'Черни' : 'Бели'}"></span><b>${v.kind !== 'local' && s.f ? Hub.faceSvg(s.f) : ''}${esc(name(i))}</b>${s.k === 'net' && !s.on ? `<small>${s.sub ? 'играе бот' : 'няма връзка'}</small>` : ''}<span class="cap-l" role="img" aria-label="Взети фигури: ${cap.took[i].length}">${[...new Set(cap.took[i])].map(x => { const n = cap.took[i].filter(y => y === x).length; return `${svg(x)}${n > 1 ? `<small>${n}</small>` : ''}`; }).join('')}${cap.lead[i] ? `<em>+${cap.lead[i]}</em>` : ''}</span>${G.tc ? `<time class="clk" data-s="${i}"></time>` : ''}</div>`; };
+    const strip = (i, cls) => { const s = v.seats[i], on = G.ph === 'play' && t === i; return `<div class="who ${cls} ${on ? 'on' : ''}">${cls === 'up' ? Hub.back : ''}<span class="dot ${i ? 'b' : 'w'}" role="img" aria-label="${i ? 'Черни' : 'Бели'}"></span><b>${v.kind !== 'local' && s.f ? Hub.faceSvg(s.f) : ''}${esc(name(i))}</b>${s.k === 'net' && !s.on ? `<small>${s.sub ? 'играе бот' : 'няма връзка'}</small>` : ''}<span class="cap-l" role="img" aria-label="Взети фигури: ${cap.took[i].length}">${[...new Set(cap.took[i])].map(x => { const n = cap.took[i].filter(y => y === x).length; return `${svg(x)}${n > 1 ? `<small>${n}</small>` : ''}`; }).join('')}${cap.lead[i] ? `<em>+${cap.lead[i]}</em>` : ''}</span>${G.tc ? `<time class="clk" data-s="${i}"></time>` : ''}</div>`; };
     const gone = v.seats.find(s => s.k === 'net' && !s.on), net = v.kind === 'net', offered = net && G.offer === 1 - my;
     let msg, you = false;
     if (lost) msg = 'Връзката с домакина прекъсна. Свързвам пак…';
@@ -487,7 +488,7 @@
       ${host ? `<button class="btn main" data-do="again">${loc ? 'Нова игра' : 'Нова игра с разменени цветове'}</button>` : `<button class="btn main" data-do="want" ${view.want ? 'disabled' : ''}>${view.want ? 'Поканата е пратена' : 'Искам нова игра'}</button>`}<button class="btn" data-do="close">Разгледай дъската</button><button class="btn ghost" data-do="leave">Излез</button>`, tag);
   }
   const menu = () => open(`<h2>Меню</h2>${view.kind === 'net' ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="turn">Обърни дъската</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button><button class="btn" data-do="fx" aria-pressed="${me.fx}">Ефекти: ${me.fx ? 'включени' : 'изключени'}</button>${evFair(view) ? `<button class="btn" data-do="evm" aria-pressed="${me.ev}">Оценка: ${me.ev ? 'включена' : 'изключена'}</button>` : ''}<button class="btn" data-do="rules">Правила</button>
-    <button class="btn" data-do="askres">Предай се</button><button class="btn" data-do="ask">Излез от играта</button><button class="btn main" data-do="close">Обратно към играта</button>`);
+    ${host ? '<button class="btn" data-do="reset">Започни отначало</button>' : ''}<button class="btn" data-do="askres">Предай се</button><button class="btn" data-do="ask">Излез от играта</button><button class="btn main" data-do="close">Обратно към играта</button>`);
   const ask = () => open(`<h2>Да излезеш ли?</h2><p>${!view.G ? 'Масата ще се затвори за теб.' : view.kind !== 'net' ? 'Играта се запазва и можеш да я продължиш по-късно.' : host ? 'Ти си домакин, затова играта ще спре и за приятеля ти. Запазва се и можеш да я продължиш със същия код.' : 'Можеш да се върнеш със същия код.'}</p><button class="btn main" data-do="close">Остани</button><button class="btn ghost" data-do="leave">Излез</button>`);
   const rules = () => open(`<h2>Правила</h2><p>Белите започват. Печели който даде мат: царят е нападнат и няма как да се спаси.</p>
     <h3>Как се местят</h3><ul class="how">${[[1, 'Пешка: едно поле напред, от началото може две. Взема по диагонал.'], [2, 'Кон: две полета и едно встрани, прескача фигури.'], [3, 'Офицер: по диагонал.'], [4, 'Топ: по права линия.'], [5, 'Дама: по права линия и по диагонал.'], [6, 'Цар: едно поле във всяка посока.']].map(([v, t]) => `<li>${svg(v)}<span>${t}</span></li>`).join('')}</ul>
@@ -518,6 +519,8 @@
     seat: () => send({ k: 'seat' }), start: () => host.start(), again() { shut(); sel = -1; look = null; host.start(); }, sub: () => host.sub(),
     sq: x => tap(+x), promo(x) { shut(); move(+x); }, back() { sel = -1; send({ k: 'back' }); }, draw: () => send({ k: 'draw' }), refuse: () => send({ k: 'refuse' }),
     turn() { flipped = !flipped; close(); },
+    reset: () => open(`<h2>Отначало?</h2><p>Фигурите се нареждат наново.${view.kind === 'net' ? ' Това важи за всички на масата.' : ''}</p><button class="btn main" data-do="close">Не, играй нататък</button><button class="btn ghost" data-do="reset2">Да, отначало</button>`),
+    reset2() { shut(); sel = -1; look = null; Fx.clear(); host.start(true); },
     askres: () => open(`<h2>Да се предадеш ли?</h2><p>Играта свършва със загуба.</p><button class="btn main" data-do="close">Играй нататък</button><button class="btn ghost" data-do="resign">Предай се</button>`),
     resign() { shut(); send({ k: 'resign' }); },
     async copy() { try { await navigator.clipboard.writeText(url()); toast('Линкът е копиран. Прати го на приятеля си.'); } catch { toast(url()); } }

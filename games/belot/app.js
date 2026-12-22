@@ -309,7 +309,7 @@
     else if (G.ph === 'bid' || G.ph === 'play') msg = `На ход е ${name(G.turn)}`;
     const bids = G.ph === 'bid' && mine ? B.bidsFor(G, my) : null;
     const bb = (b, cls, html) => `<button class="${cls}" data-do="bid" data-x="${b}" ${bids.includes(b) ? '' : 'disabled'} aria-label="${bidName(b)}">${html}</button>`;
-    return `<section class="game"><header class="bar"><button class="sc" data-do="score" aria-label="Резултат: ние ${G.sc[us]}, вие ${G.sc[1 - us]}"><span>Ние</span><b>${G.sc[us]}</b><span>Вие</span><b>${G.sc[1 - us]}</b></button>
+    return `<section class="game"><header class="bar">${Hub.back}<button class="sc" data-do="score" aria-label="Резултат: ние ${G.sc[us]}, вие ${G.sc[1 - us]}"><span>Ние</span><b>${G.sc[us]}</b><span>Вие</span><b>${G.sc[1 - us]}</b></button>
       <div class="con">${G.con ? `<span>${conHtml(G.con)}</span><small>${G.con.s === my ? 'обявена от теб' : 'обяви ' + esc(name(G.con.s))}</small>` : '<span>Обявяване</span>'}${G.hang ? `<small>висят ${G.hang}</small>` : ''}</div>
       ${G.last ? '<button class="ic" data-do="last" aria-label="Последна ръка"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200"><rect x="3" y="7" width="11" height="16" rx="2"/><path d="M9 4l10 2.500-3 14"/></svg></button>' : ''}
       ${quicks(v.multi)}
@@ -468,7 +468,7 @@
     open(`<h2>Резултат до ${G.target}</h2>${G.hist.length ? `<table><thead><tr><th>Договор</th><th>Ние</th><th>Вие</th></tr></thead><tbody>${G.hist.map(h => `<tr><td>${conHtml({ t: h[2], m: h[4] })}${h[5] ? ` (висят ${h[5]})` : ''}</td><td>${h[us]}</td><td>${h[1 - us]}</td></tr>`).join('')}<tr class="sum"><td>Общо</td><td>${G.sc[us]}</td><td>${G.sc[1 - us]}</td></tr></tbody></table>` : '<p>Още няма завършено раздаване.</p>'}<button class="btn" data-do="close">Затвори</button>`);
   }
   const lastTrick = () => { const L = view.G.last; if (L) open(`<h2>Последна ръка</h2><div class="last">${L.cards.map(x => `<div><div class="card" role="img" aria-label="${K.label(x.c)}">${K.svg(x.c)}</div>${x.s === L.w ? '<b>' : ''}${esc(clean(view.seats[x.s].n))}${x.s === L.w ? '</b>' : ''}</div>`).join('')}</div><button class="btn" data-do="close">Затвори</button>`); };
-  const menu = () => open(`<h2>Меню</h2>${view.multi ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="rules">Правила</button><button class="btn" data-do="score">Резултат по раздавания</button><button class="btn" data-do="pick">Маса и гръб на картите</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button><button class="btn" data-do="voice" aria-pressed="${me.voice}">Гласове: ${me.voice ? 'включени' : 'изключени'}</button><button class="btn" data-do="ask">Излез от играта</button><button class="btn main" data-do="close">Обратно към играта</button>`);
+  const menu = () => open(`<h2>Меню</h2>${view.multi ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="rules">Правила</button><button class="btn" data-do="score">Резултат по раздавания</button><button class="btn" data-do="pick">Маса и гръб на картите</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button><button class="btn" data-do="voice" aria-pressed="${me.voice}">Гласове: ${me.voice ? 'включени' : 'изключени'}</button>${host ? '<button class="btn" data-do="reset">Започни отначало</button>' : ''}<button class="btn" data-do="ask">Излез от играта</button><button class="btn main" data-do="close">Обратно към играта</button>`);
   const rules = () => open(`<h2>Правила</h2>
     <p>Играят два отбора по двама, партньорите седят един срещу друг. Раздават се 5 карти, следва обявяване и още 3 карти. Печели отборът, който пръв стигне 151.</p>
     <h3>Обявяване</h3><p>Във възходящ ред: спатия, каро, купа, пика, без коз, всичко коз. Противникът може да каже контра (×2), а обявилите да отговорят с реконтра (×4). Тогава победителят взема всичко.</p>
@@ -499,6 +499,8 @@
     level(x) { me.level = x; store.set('level', x); draw(); },
     seat: x => send({ k: 'seat', x: +x }), start: () => host.start(151), again: () => { dlgFor = ''; dlg.close(); host.start(151); },
     bid: x => send({ k: 'bid', x: /\d/.test(x) ? +x : x, v: view.G.v }), play: x => send({ k: 'play', x: +x, v: view.G.v }),
+    reset: () => open(`<h2>Отначало?</h2><p>Резултатът се нулира и картите се раздават наново.${view.multi ? ' Това важи за всички на масата.' : ''}</p><button class="btn main" data-do="close">Не, играй нататък</button><button class="btn ghost" data-do="reset2">Да, отначало</button>`),
+    reset2() { DO.again(); Fx.clear(); },
     down: () => send({ k: 'down', v: view.G.v }),
     next: () => send({ k: 'next', no: view.G.no }),
     close() { dlgFor = ''; dlg.close(); draw(); },
@@ -519,6 +521,8 @@
     mount(arg) { active = true; last = ''; cloth(store.get('cloth', 'red')); if (arg && S.at === 'home') { joinCode = arg; invited = true; } draw(); },
     /** Връща false, ако тече игра: тогава първо пита играча. */
     unmount() {
+      // Игра без приятели: излиза веднага, а запазеното остава и главната показва „Продължи“.
+      if (S.at === 'game' && view && host && !view.multi) { host.close(); host = view = prev = null; S = { at: 'home' }; }
       if (S.at === 'game' && view) { if (!dlg.open || !dlgFor.startsWith('res')) DO.ask(); return false; }
       if (S.at === 'wait') leave();
       active = invited = false; Fx.clear(); dlg.close(); S = { at: 'home' }; return true;

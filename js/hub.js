@@ -108,6 +108,8 @@
     /** Готовата игра, вика се от нейния код. */
     register: (id, m) => { mods[id] = m; },
     setHash,
+    /** Стрелка към всички игри за горния ляв ъгъл на играта. Игра без приятели се запазва сама (виж unmount). */
+    back: '<a class="goback" href="#" aria-label="Назад към всички игри" title="Всички игри"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 13H5M12 5.500L4.500 13l7.500 7.500"/></svg></a>',
     /** Прякорът на играча, общ за всички игри: nick() го чете ('' = няма), nick(n) го сменя. */
     nick: nickname,
     /** Лицето на играча: 'm' или 'f'. faces() е изборът до прякора, faceSvg(f) е иконата. */

@@ -144,3 +144,5 @@ dialog .trio{margin:0 0 10px}
 /* черните фигури на тъмно */
 .trio .pc-b,.cap-l .pc-b,.seat.free .pc-b{stroke:#a095ba}dialog .trio .pc-b{stroke:#07050a}.promo .pc-b{stroke:#07050a}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.who .goback{margin:0 -4px 0 -6px}

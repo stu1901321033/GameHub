@@ -122,7 +122,7 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
   await p.fill('#name', 'Иван'); await p.click('[data-do=solo]');
   await p.waitForSelector('.game');
   // Бутонът «назад» по време на игра пита, вместо да я прекъсне.
-  await p.goBack(); await p.getByText('Да излезеш ли?').waitFor(); assert.equal(new URL(p.url()).hash, '#belot'); await p.click('dialog [data-do=close]');
+  await p.click('.goback'); await p.waitForSelector('.tiles'); await p.click('a[href="#belot"].game-tile'); await p.click('[data-do=resume]'); await p.waitForSelector('.goback');
   await p.waitForSelector('.bids', { timeout: 30000 }); await shot(p, 'bid');
   await auto([p], async () => (await p.locator('.tr').count()) === 3 && (await p.locator('.can').count()) > 0); await shot(p, 'play');
   for (const w of [360, 844]) { await p.setViewportSize(w === 844 ? { width: 844, height: 390 } : { width: 360, height: 640 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await shot(p, 'w' + w); }

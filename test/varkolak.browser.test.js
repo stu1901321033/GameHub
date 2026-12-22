@@ -45,7 +45,7 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
   await p.waitForSelector('.play[data-sky=night] .can'); await p.click('.hs.can >> nth=2'); await shot(p, '6-night');
   for (const [w, h] of [[360, 640], [844, 390], [1280, 800]]) { await p.setViewportSize({ width: w, height: h }); await fits(p, w); await shot(p, '6-night' + w); }
   await p.setViewportSize(phone);
-  await p.goBack(); await p.getByText('Да излезеш ли?').waitFor(); assert.equal(new URL(p.url()).hash, '#varkolak'); await p.click('dialog [data-do=close]');
+  await p.click('.goback'); await p.waitForSelector('.tiles'); await p.click('a[href="#varkolak"].game-tile'); await p.click('[data-do=resume]'); await p.waitForSelector('.goback');
   await auto([p], async () => await sky(p, 'day') || await ended(p)); await p.waitForTimeout(1500); await shot(p, '7-day');
   if (await p.locator('[data-do=say]').count()) {
     await p.fill('#say', '<img src=x onerror=alert(1)>'); await p.press('#say', 'Enter'); await p.getByText('<img src=x onerror=alert(1)>').waitFor(); assert.equal(await p.locator('.log img').count(), 0);

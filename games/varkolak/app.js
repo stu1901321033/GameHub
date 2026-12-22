@@ -323,7 +323,7 @@
         ${tags[i] ? `<em>${tags[i]}</em>` : cnt[i] ? `<em class="n">${cnt[i]}</em>` : pk[i] ? '<em class="n">наша цел</em>' : ready ? '<i class="ok" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M4 10l4 5 8-10" fill="none" stroke="#fff" stroke-width="3"/></svg></i>' : ''}</button>`;
     }).join('');
     const title = G.ph === 'roles' ? 'Твоята роля' : (G.ph === 'night' ? 'Нощ ' : 'Ден ') + G.n;
-    return `<section class="play" data-sky="${sky}"><header class="bar"><button class="role" data-do="card" aria-label="Виж ролята си"><svg viewBox="0 0 30 40" aria-hidden="true"><rect width="30" height="40" rx="5" fill="#fff8ec"/><path d="M15 6l9 14-9 14-9-14z" fill="#c8102e"/><path d="M15 13l4.500 7-4.500 7-4.500-7z" fill="#ffc22e"/></svg><span>Роля</span></button>
+    return `<section class="play" data-sky="${sky}"><header class="bar">${Hub.back}<button class="role" data-do="card" aria-label="Виж ролята си"><svg viewBox="0 0 30 40" aria-hidden="true"><rect width="30" height="40" rx="5" fill="#fff8ec"/><path d="M15 6l9 14-9 14-9-14z" fill="#c8102e"/><path d="M15 13l4.500 7-4.500 7-4.500-7z" fill="#ffc22e"/></svg><span>Роля</span></button>
       <h1>${title}</h1><span class="clock" id="clock"></span><button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>
       <div class="vil">${A.sky}<i class="moon"></i><div class="homes" style="--k:${G.pl.length > 12 ? 4 : G.pl.length > 9 ? 4 : 3}">${homes}</div></div>
       <ol class="log" id="log" tabindex="0" aria-label="Какво се случи">${L.map(line).join('')}</ol>
@@ -441,7 +441,7 @@
     <h3>Кой печели</h3><p><b>Селото</b>, когато не остане върколак, Алфа вълк, вампир или Носферату. <b>Глутницата и вампирите</b>, когато другите нощни убийци са мъртви и те са поне колкото останалите. <b>Алфа вълкът и Носферату</b>, ако остане най-много още един жив. <b>Бардът и Жокерът</b> играят само за себе си.</p>
     <h3>Събития</h3><p>От втория ден понякога се тегли карта. Всяко събитие се пада най-много веднъж.</p><ul class="evs">${Object.values(V.EVENTS).map(([n, d]) => `<li><b>${n}.</b> ${d}</li>`).join('')}</ul>
     <h3>Ако играете с приятели</h3><p>Говорете на живо или по телефона. Мъртвите виждат всички роли, затова мълчат. Устройството на домакина знае всички роли.</p><button class="btn main" data-do="close">Затвори</button>`, 'rules');
-  const menu = () => open(`<h2>Меню</h2>${view.multi ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="roles" data-x="1">Роли</button><button class="btn" data-do="rules">Правила</button><button class="btn" data-do="ask">Излез от играта</button><button class="btn main" data-do="close">Обратно към играта</button>`);
+  const menu = () => open(`<h2>Меню</h2>${view.multi ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="roles" data-x="1">Роли</button><button class="btn" data-do="rules">Правила</button>${host ? '<button class="btn" data-do="reset">Започни отначало</button>' : ''}<button class="btn" data-do="ask">Излез от играта</button><button class="btn main" data-do="close">Обратно към играта</button>`);
   function toast(t) { document.querySelector('.toast')?.remove(); const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 2500); }
 
   const say = x => { shut(); send({ k: 'say', x }); };
@@ -475,6 +475,8 @@
     say: () => sayDlg(), sayto: x => sayDlg(+x), text() { const e = document.getElementById('say'), x = e.value.trim(); if (!x) return; e.value = ''; send({ k: 'say', x: { k: 'text', x } }); },
     sus: x => say({ k: 'sus', t: +x }), trust: x => say({ k: 'trust', t: +x }), bad: x => say({ k: 'seen', t: +x, b: 1 }), good: x => say({ k: 'seen', t: +x, b: 0 }), claim: x => say({ k: 'claim', r: x }),
     close() { shut(); draw(); },
+    reset: () => open(`<h2>Отначало?</h2><p>Играта спира и ролите се раздават наново.${view.multi ? ' Това важи за всички на масата.' : ''}</p><button class="btn main" data-do="close">Не, играй нататък</button><button class="btn ghost" data-do="reset2">Да, отначало</button>`),
+    reset2() { shut(); host.again(); },
     ask: () => open(`<h2>Да излезеш ли?</h2><p>${host ? view.multi ? 'Ти си домакин, затова играта ще свърши за всички.' : 'Играта няма да се запази.' : 'Бот ще играе вместо теб. Можеш да се върнеш със същото име и код.'}</p><button class="btn main" data-do="close">Остани</button><button class="btn ghost" data-do="leave">Излез</button>`),
     async copy() { try { await navigator.clipboard.writeText(url()); toast('Линкът е копиран. Прати го на приятелите си.'); } catch { toast(url()); } }
   };
@@ -486,6 +488,8 @@
   Hub.register('varkolak', {
     mount(arg) { active = true; down = false; last = ''; if (arg && S.at === 'home') { joinCode = arg; invited = true; } draw(); },
     unmount() {
+      // Игра без приятели: излиза веднага, а запазеното остава и главната показва „Продължи“.
+      if (S.at === 'game' && view && host && !view.multi && view.G && view.G.ph !== 'over') { host.close(); host = view = null; book = { g: null, l: [] }; S = { at: 'home' }; }
       if (S.at === 'game' && view && (view.G ? view.G.ph !== 'over' : view.multi)) { DO.ask(); return false; }
       if (S.at !== 'home') leave();
       active = false; shut(); dlg.className = ''; S = { at: 'home' }; return true;
