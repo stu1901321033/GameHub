@@ -1,0 +1,104 @@
+// Истински браузъри, истински WebRTC и местен PeerJS сървър: игра с бот, двама на едно устройство и двама приятели.
+// Пускане: npm install && node test/shah.browser.test.js (иска playwright и Chrome).
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
+const { PeerServer } = require('peer'); const root = path.join(__dirname, '..'), SHOTS = process.env.SHOTS;
+const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF = path.join(root, 'node_modules/@fontsource-variable');
+const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
+(async () => {
+  const web = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url.split('?')[0]); if (!fs.existsSync(f)) return r.writeHead(404).end(); r.setHeader('content-type', MIME[f.split('.').pop()] || 'text/plain'); r.end(fs.readFileSync(f)); }).listen(8124);
+  PeerServer({ port: 9124, host: '127.0.0.1', path: '/' });
+  const br = await chromium.launch({ executablePath: process.env.CHROME, args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
+  const errs = [];
+  const ctx = async (vp, init, opt) => {
+    const c = await br.newContext({ viewport: vp, deviceScaleFactor: 1, ...opt });
+    await c.route('**/peerjs@1.5.4/**', r => r.fulfill({ path: path.join(root, 'node_modules/peerjs/dist/peerjs.min.js'), headers: { 'access-control-allow-origin': '*' }, contentType: 'text/javascript' }));
+    await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: !fs.existsSync(FF) ? '' : [['Sofia Sans', 'sofia-sans'], ['Sofia Sans Extra Condensed', 'sofia-sans-extra-condensed']].flatMap(([n, d]) => ['cyrillic', 'latin'].map(u => `@font-face{font-family:"${n}";font-weight:1 1000;src:url(data:font/woff2;base64,${fs.readFileSync(`${FF}/${d}/files/${d}-${u}-wght-normal.woff2`).toString('base64')});unicode-range:${u === 'latin' ? 'U+0-FF,U+2000-206F' : 'U+0400-04FF'}}`)).join('') }));
+    await c.addInitScript(() => { window.BELOT_PEER = { host: '127.0.0.1', port: 9124, path: '/', config: { iceServers: [] } }; });
+    if (init) await c.addInitScript(init);
+    return c;
+  };
+  const page = async (c, hash = '#shah') => { const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); await p.goto('http://localhost:8124/' + hash); if (hash) await p.waitForSelector('#name'); return p; };
+  const shot = (p, n) => SHOTS && p.waitForTimeout(450).then(() => p.screenshot({ path: `${SHOTS}/${n}.png` }));
+  const sq = (p, n) => p.locator(`.sq[data-x="${at(n)}"]`);
+  const plies = p => p.locator('.moves b').count();
+  const sync = (ps, n) => Promise.all(ps.map(p => p.waitForFunction(k => document.querySelectorAll('.moves b').length === k, n, { timeout: 30000 })));
+  const mv = async (p, m) => { await sq(p, m.slice(0, 2)).click(); await sq(p, m.slice(2, 4)).click(); };
+  const drag = async (p, m) => { const c = async n => { const b = await sq(p, n).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; }; await p.mouse.move(...await c(m.slice(0, 2))); await p.mouse.down(); await p.mouse.move(...await c(m.slice(2, 4)), { steps: 6 }); await p.mouse.up(); };
+  const fits = async p => assert.ok(await p.evaluate(() => { const b = document.querySelector('.board')?.getBoundingClientRect(), a = document.querySelector('.acts')?.getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && (!b || (b.left >= 0 && b.right <= innerWidth && b.top >= 0 && a.bottom <= innerHeight + 1)); }), 'излиза извън екрана');
+  const phone = { width: 390, height: 780 };
+
+  // ---------- бот ----------
+  const c = await ctx(phone), p = await page(c, ''); await shot(p, 'hub'); await p.click('a[href="#shah"].game-tile'); await p.waitForSelector('#name'); await shot(p, 'home');
+  await p.setViewportSize({ width: 360, height: 640 }); await fits(p); await p.setViewportSize(phone);
+  await p.fill('#name', 'Иван'); await p.click('[data-do=level][data-x=hard]'); await p.click('[data-do=solo]'); await p.waitForSelector('.board');
+  await sq(p, 'e2').click(); assert.equal(await p.locator('.sq.to').count(), 2); await shot(p, 'select'); await sq(p, 'e4').click(); await sync([p], 2);
+  await drag(p, 'g1f3'); await sync([p], 4); await shot(p, 'bot');
+  for (const [w, h] of [[360, 640], [390, 664], [844, 390], [768, 1024], [1280, 800]]) { await p.setViewportSize({ width: w, height: h }); await fits(p); await shot(p, 'w' + w + 'x' + h); }
+  await p.setViewportSize(phone);
+  await p.click('[data-do=back]'); await sync([p], 2);
+  // Играта се запазва при излизане към другите игри и при презареждане.
+  await p.goBack(); await p.waitForSelector('.tiles'); await p.click('a[href="#shah"].game-tile'); await p.click('[data-do=resume]'); await sync([p], 2);
+  await p.reload(); await p.click('[data-do=resume]'); await sync([p], 2);
+  // Цяла игра: натиска се първият възможен ход до края.
+  const end = Date.now() + 240000;
+  while (!(await p.locator('dialog[open] [data-do=again]').count())) {
+    assert.ok(Date.now() < end, 'времето изтече');
+    await p.evaluate(() => { const pr = document.querySelector('dialog[open] [data-do=promo]'); if (pr) return pr.click(); const t = document.querySelector('.sq.to,.sq.hit'); if (t) return t.click(); const o = [...document.querySelectorAll('.sq.own')]; o[Math.floor(Math.random() * o.length)]?.click(); });
+    await p.waitForTimeout(40);
+  }
+  await shot(p, 'result'); await p.click('dialog [data-do=again]'); await p.waitForFunction(() => document.querySelector('.who.dn .dot.b')); await sync([p], 1);
+  console.log('бот ок'); await c.close();
+
+  // ---------- двама на едно устройство: ан пасан, рокада, произвеждане ----------
+  const lc = await ctx({ width: 1100, height: 760 }), l = await page(lc); await l.click('[data-do=local]'); let n = 0;
+  for (const m of ['e2e4', 'a7a6', 'e4e5', 'd7d5', 'e5d6', 'g8f6', 'd6c7', 'e7e5', 'g1f3', 'f8e7', 'f1e2', 'e8g8', 'e1g1', 'a6a5']) { await (n % 2 ? drag(l, m) : mv(l, m)); await sync([l], ++n); }
+  await mv(l, 'c7b8'); await l.click('dialog [data-do=promo] >> nth=1'); await sync([l], ++n); assert.match(await l.innerText('.moves .now'), /cxb8=К/);
+  assert.ok((await l.locator('.moves').innerText()).includes('exd6')); assert.ok((await l.locator('.moves').innerText()).includes('0-0')); await shot(l, 'local');
+  console.log('двама тук ок'); await lc.close();
+
+  // ---------- двама приятели ----------
+  async function pair(tag, init) {
+    const ca = await ctx(phone, init), cb = init ? ca : await ctx({ width: 1100, height: 720 }), a = await page(ca), b = await page(cb);
+    await a.fill('#name', 'Иван'); await a.click('[data-do=open]'); await a.waitForSelector('.code'); assert.ok(await a.locator('[data-do=start]').isDisabled());
+    const code = await a.innerText('.code');
+    await b.goto('http://localhost:8124/#shah-' + code); await b.waitForFunction(x => document.querySelector('#code')?.value === x, code);
+    await b.fill('#name', 'Мария'); await b.click('[data-do=join]'); await b.waitForSelector('.seat.me'); await a.getByText('Мария').waitFor();
+    await b.click('[data-do=seat]'); await a.waitForFunction(() => document.querySelectorAll('.seat')[1].classList.contains('me')); await a.click('[data-do=seat]');
+    await a.waitForFunction(() => document.querySelectorAll('.seat')[0].classList.contains('me')); await shot(a, tag + '-lobby');
+    await a.click('[data-do=start]'); await b.waitForSelector('.board');
+    const both = [a, b];
+    await mv(a, 'e2e4'); await sync(both, 1); await mv(a, 'd2d4'); await drag(b, 'e7e5'); await sync(both, 2);
+    await mv(a, 'f1c4'); await sync(both, 3); await mv(b, 'b8c6'); await sync(both, 4);
+    // Реми: предложение и отказ.
+    await b.click('[data-do=draw]'); await a.getByText('Мария предлага реми').waitFor(); await shot(a, tag + '-offer'); await a.click('[data-do=refuse]'); await b.waitForFunction(() => document.querySelector('[data-do=draw]')?.textContent === 'Предложи реми');
+    // Гостът презарежда: връща се на мястото си.
+    await b.reload(); await b.waitForSelector('#name'); await b.fill('#code', code); await b.click('[data-do=join]'); await b.waitForSelector('.board'); await sync(both, 4);
+    // Домакинът презарежда: продължава от същото място, гостът се свързва сам.
+    await a.reload(); await a.waitForSelector('#name'); await a.click('[data-do=resume]'); await a.waitForSelector('.board', { timeout: 60000 });
+    await a.waitForFunction(() => !document.querySelector('.who small'), null, { timeout: 60000 }); await sync(both, 4);
+    await mv(a, 'd1h5'); await sync(both, 5); await mv(b, 'g8f6'); await sync(both, 6); await mv(a, 'h5f7');
+    await a.locator('dialog[open]').getByText('Победа!').waitFor(); await b.locator('dialog[open]').getByText('Загуба').waitFor(); await shot(b, tag + '-result');
+    // Втора игра: цветовете се разменят, а изпаднал приятел може да се замести с бот.
+    await a.click('dialog [data-do=again]'); await b.waitForFunction(() => document.querySelector('.who.dn .dot.w') && !document.querySelector('dialog[open]')); await sync(both, 0);
+    await mv(b, 'd2d4'); await sync(both, 1); await mv(a, 'd7d5'); await sync(both, 2);
+    await b.close(); await a.locator('[data-do=sub]').click({ timeout: 40000 }); await sync([a], 3);
+    const b2 = await page(cb, '#shah-' + code); await b2.waitForFunction(x => document.querySelector('#code')?.value === x, code); await b2.click('[data-do=join]'); await b2.waitForSelector('.board'); await a.waitForFunction(() => !document.querySelector('.who small'));
+    await a.evaluate(() => { location.hash = ''; }); await a.getByText('Да излезеш ли?').waitFor(); await a.click('dialog [data-do=close]');
+    await b2.click('[data-do=menu]'); await b2.click('[data-do=askres]'); await b2.click('[data-do=resign]'); await a.getByText('Мария се предаде').waitFor();
+    console.log(tag, 'ок', code); await a.close(); await b2.close();
+  }
+  await pair('webrtc');
+  // Имитация на «room» на Claude между два раздела.
+  await pair('room', () => {
+    const ch = new BroadcastChannel('room'), me = Math.random().toString(36).slice(2), P = new Map([[me, { peer: me, kind: 'viewer', sameTab: true, presence: {} }]]), L = [];
+    const fire = () => L.forEach(f => f({ peers: [...P.values()] })), say = () => ch.postMessage({ id: me, p: P.get(me).presence });
+    ch.onmessage = ({ data: d }) => { if (d.bye) P.delete(d.id); else { const nu = !P.has(d.id); P.set(d.id, { peer: d.id, kind: 'viewer', sameTab: false, presence: d.p }); if (nu) say(); } fire(); };
+    addEventListener('pagehide', () => ch.postMessage({ id: me, bye: 1 }));
+    const room = { onPeers(f) { L.push(f); setTimeout(fire); return () => L.splice(L.indexOf(f), 1); }, async presence(x) {
+      const m = JSON.parse(JSON.stringify({ ...P.get(me).presence, ...x })); for (const k in m) if (m[k] === null) delete m[k];
+      const n = new TextEncoder().encode(JSON.stringify(m)).length; if (n > 4096) throw setTimeout(() => { throw new Error('над 4 KB: ' + n); });
+      P.set(me, { ...P.get(me), presence: m }); say(); fire(); } };
+    window.claude = { use: async n => n === 'room' ? room : null }; setTimeout(say);
+  });
+  assert.deepEqual(errs, []); console.log('без грешки в страницата'); process.exit(0);
+})().catch(e => { console.error(e); process.exit(1); });
