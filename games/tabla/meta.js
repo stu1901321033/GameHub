@@ -1,6 +1,6 @@
 Hub.add({
   id: 'tabla', name: 'Табла', text: 'Обикновена, гюлбара и тапа', color: '#5a2509', theme: '#5a2509',
-  css: 'games/tabla/tabla.css', files: [], // празно = „Очаквай скоро“
+  css: 'games/tabla/tabla.css', files: ['games/tabla/engine.js', 'games/tabla/nets.js', 'games/tabla/bot.js', 'games/tabla/app.js'],
   art: (() => {
     const pul = (x, y, w) => `<ellipse cx="${x}" cy="${y + 4}" rx="14" ry="13" fill="#3b1604" opacity=".5"/><circle cx="${x}" cy="${y}" r="13.500" fill="${w ? '#fff8ec' : '#1d1a22'}"/><circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${w ? '#d8c4a2' : '#57505f'}" stroke-width="2"/>`;
     const zar = (t, col, pips) => `<g transform="${t}"><rect width="32" height="32" rx="5" fill="#fff" stroke="#e6d8c0"/>${pips.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.200" fill="${col}"/>`).join('')}</g>`;
