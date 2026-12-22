@@ -26,27 +26,45 @@
     p.on('disconnected', () => setTimeout(() => { if (!p.destroyed && p.disconnected) p.reconnect(); }, 1500));
   });
 
+  /** Казва дали таймерът е закъснял много, тоест страницата е била приспана. */
+  const gapWatch = () => { let last = Date.now(); return () => { const n = Date.now(), gap = n - last > BEAT * 2.5; last = n; return gap; }; };
+  /** Щом страницата се върне на екрана, веднага възстановява връзката със сървъра за кодове. */
+  const onWake = get => {
+    const f = () => { const p = get(); if (!document.hidden && p && !p.destroyed && p.disconnected) try { p.reconnect(); } catch {} };
+    document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f);
+  };
+
   async function hostPeer(code, { onMsg, onLeave }) {
     await loadPeer();
-    let peer;
-    // След презареждане старият код може да е зает още няколко секунди.
-    for (let i = 0; ; i++) {
-      try { peer = await newPeer(PREFIX + code); break; }
-      catch (e) { if (e.type !== 'unavailable-id' || i > 8) throw e; await new Promise(r => setTimeout(r, 3000)); }
-    }
-    const conns = new Map(); let state = null;
+    const conns = new Map(); let state = null, peer, closed = false, opening = false;
     const drop = c => { if (conns.delete(c.peer + c.connectionId)) { onLeave(c.peer + c.connectionId); try { c.close(); } catch {} } };
     const send = c => { if (c.open && state) try { c.send(state(c.peer + c.connectionId)); } catch {} };
-    peer.on('connection', c => {
-      const id = c.peer + c.connectionId;
-      c.on('open', () => { conns.set(id, { c, t: Date.now() }); send(c); });
-      c.on('data', m => { const x = conns.get(id); if (x) { x.t = Date.now(); onMsg(id, m); } });
-      c.on('close', () => drop(c)); c.on('error', () => drop(c));
-    });
-    const beat = setInterval(() => conns.forEach(({ c, t }) => Date.now() - t > DEAD ? drop(c) : send(c)), BEAT);
+    const open = async () => {
+      // След презареждане старият код може да е зает още няколко секунди.
+      for (let i = 0; ; i++) {
+        try { peer = await newPeer(PREFIX + code); break; }
+        catch (e) { if (e.type !== 'unavailable-id' || i > 8 || closed) throw e; await new Promise(r => setTimeout(r, 3000)); }
+      }
+      if (closed) return peer.destroy();
+      peer.on('connection', c => {
+        const id = c.peer + c.connectionId;
+        c.on('open', () => { conns.set(id, { c, t: Date.now() }); send(c); });
+        c.on('data', m => { const x = conns.get(id); if (x) { x.t = Date.now(); onMsg(id, m); } });
+        c.on('close', () => drop(c)); c.on('error', () => drop(c));
+      });
+    };
+    await open();
+    const awake = gapWatch();
+    const beat = setInterval(async () => {
+      // Телефонът е спал: връзките може да са живи, затова им дава време да се обадят.
+      if (awake()) conns.forEach(x => { x.t = Date.now(); });
+      conns.forEach(({ c, t }) => Date.now() - t > DEAD ? drop(c) : send(c));
+      if (peer.destroyed && !opening && !closed) { opening = true; try { await open(); } catch {} opening = false; }
+    }, BEAT);
+    const wake = onWake(() => peer);
     return {
       publish(s) { state = s; conns.forEach(x => send(x.c)); },
-      close() { clearInterval(beat); peer.destroy(); }
+      close() { closed = true; clearInterval(beat); wake(); peer.destroy(); }
     };
   }
 
@@ -65,14 +83,16 @@
     const watch = () => peer.on('error', e => wait && wait(e));
     watch();
     try { await dial(); } catch (e) { peer.destroy(); throw e; }
+    const awake = gapWatch(), wake = onWake(() => peer);
     const beat = setInterval(async () => {
+      if (awake() && conn && conn.open) last = Date.now();
       if (Date.now() - last < DEAD) return send();
       if (busy || closed) return;
       busy = true; onLost();
       try { if (conn) conn.close(); if (peer.destroyed) { peer = await newPeer(); watch(); } await dial(); } catch {}
       busy = false;
     }, BEAT);
-    return { publish(m) { me = m; send(); }, close() { closed = true; clearInterval(beat); peer.destroy(); } };
+    return { publish(m) { me = m; send(); }, close() { closed = true; clearInterval(beat); wake(); peer.destroy(); } };
   }
 
   // ---------- Claude ----------
