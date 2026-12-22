@@ -129,9 +129,11 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
   await p.setViewportSize(phone);
   await auto([p], () => dlgOpen(p)); await shot(p, 'result'); await p.click('dialog [data-do=next]'); await p.waitForSelector('.game'); await p.click('[data-do=menu]'); await p.click('[data-do=sound]'); await p.getByText('Звук: изключен').waitFor(); await shot(p, 'menu');
   // Звук, глас и движение: събитията стигат до ефектите, слоят се изчиства сам, а при намалено движение нищо не лети.
-  await p.click('dialog [data-do=sound]'); await p.getByText('Звук: включен').waitFor(); await p.getByText('Гласове: включени').waitFor(); await p.waitForFunction(() => BelotFx.state().ctx === 'running' && BelotFx.state().words, null, { timeout: 8000 });
+  await p.click('dialog [data-do=sound]'); await p.getByText('Звук: включен').waitFor(); await p.getByText('Гласове: включени').waitFor(); await p.waitForFunction(() => BelotFx.state().ctx === 'running' && BelotFx.state().words && BelotFx.state().clips, null, { timeout: 8000 });
   await p.evaluate(() => { window.heard = []; for (const k of ['play', 'say', 'sweep', 'banner']) { const f = BelotFx[k]; BelotFx[k] = (...a) => { heard.push(k + ':' + (typeof a[0] === 'string' || typeof a[0] === 'number' ? String(a[0]).slice(0, 12) : '')); return f(...a); }; } });
-  await p.click('dialog [data-do=close]'); await auto([p], async () => p.evaluate(() => heard.includes('sweep:'))); 
+  // Цветът на масата се сменя веднага и се помни.
+  await p.click('dialog [data-do=pick]'); const lit = () => p.evaluate(() => getComputedStyle(document.querySelector('.table')).backgroundImage), red = await lit(); await p.click('dialog [data-do=cloth][data-x=green]'); assert.notEqual(await lit(), red); assert.equal(await p.evaluate(() => localStorage.getItem('belot.cloth')), '"green"');
+  await p.click('dialog [data-do=close]'); await auto([p], async () => p.evaluate(() => heard.some(k => k.startsWith('sweep')))); 
   const heard = await p.evaluate(() => window.heard); for (const k of ['play:card', 'play:sweep', 'play:turn']) assert.ok(heard.includes(k), k + ' липсва: ' + heard.join()); assert.ok(heard.some(k => k.startsWith('say:')), 'без глас');
   await p.waitForFunction(() => !document.querySelector('#bfx') || !document.querySelector('#bfx').children.length, null, { timeout: 15000 });
   await p.emulateMedia({ reducedMotion: 'reduce' }); await auto([p], async () => p.evaluate(() => heard.filter(x => x === 'sweep:').length > 1)); assert.equal(await p.locator('.fc').count(), 0); await p.emulateMedia({ reducedMotion: 'no-preference' });
