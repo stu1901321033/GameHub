@@ -109,3 +109,10 @@ test('цели срещи между ботове; силният бие лес�
   }
   console.log('най-бавен ход', slow.toFixed(0), 'ms');
 });
+
+test('един пул с двата зара: 3 и 4 стигат до 7, но само през свободно поле; иначе се казва защо', () => {
+  const T = require('../games/tabla/engine.js'), mk = foe => { const b = T.board('gul'); foe.forEach(i => { b.p[1][T.opp('gul', i)] = 1; }); b.p[1][24] = 15 - foe.length; b.p[1][T.opp('gul', 24)] = b.p[1][T.opp('gul', 24)] || 0; return { b, turn: 0, left: [3, 4] }; };
+  assert.deepEqual(Object.keys(T.targets(mk([]), 24)).map(Number).sort((a, b) => a - b), [17, 20, 21]);
+  assert.ok(T.targets(mk([21]), 24)[17]); assert.ok(T.targets(mk([20]), 24)[17]);
+  const G = mk([20, 21]); assert.deepEqual(T.targets(G, 24), {}); assert.equal(T.gap(G.b, 0, 24, [3, 4]), true); assert.equal(T.why(G.b, 0, 24, [3, 4]), 'Полетата на 3 и на 4 са затворени'); assert.equal(T.why(mk([]).b, 0, 24, [3, 4]), '');
+});

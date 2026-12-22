@@ -21,7 +21,7 @@
   let S = { at: 'home' };            // състояние на екрана
   let host = null, link = null;      // host: аз водя играта; link: връзка към домакин
   let view = null, prev = null;      // последното показано състояние
-  let tables = [], joinCode = '', invited = false, sel = null, selV = -1;
+  let tables = [], joinCode = '', invited = false, sel = null, selV = -1, selN = 0;
 
   // ================= домакин =================
   class Host {
@@ -212,10 +212,12 @@
 
   function choices(v) {
     const G = v.G, a = actor(v);
-    if (selV !== G.v) { sel = null; selV = G.v; }
+    // След първия зар същият пул остава избран, за да продължи с едно докосване.
+    const more = selV !== G.v && G.by === a && G.steps.length > selN ? G.steps[G.steps.length - 1][1] : null;
+    if (selV !== G.v) { sel = null; selV = G.v; selN = G.steps.length; }
     if (G.ph !== 'move' || G.turn !== a || G.stuck || lost) return { src: [], to: {} };
     const src = [...new Set(T.moves(G.b, a, G.left).map(m => m[0]))];
-    if (src.length === 1) sel = src[0];
+    if (src.length === 1) sel = src[0]; else if (more && src.includes(more)) sel = more;
     return { src, to: sel === null ? {} : T.targets(G, sel) };
   }
   function table(v) {
@@ -368,7 +370,7 @@
       tapa: `<h3>Тапа</h3><p>Всички пулове тръгват от началото, един срещу друг. Самотен пул не се удря, а се затапва: не може да мърда, докато тапата стои върху него. Тапата сама държи мястото.</p><p>Затапиш ли пул на началното му място, а твоите начални вече са тръгнали, печелиш веднага с марс. Ако са затапени и двата начални пула, играта е равна и всеки получава 1 точка.</p>` };
     const now = view && view.G ? view.G.b.t : me.mode, order = [now, ...T.TYPES.filter(x => x !== now)].filter(x => parts[x]);
     open(`<h2>Правила</h2><p>Докарай 15-те си пула в дома си (долу вдясно) и ги извади преди противника.</p>${order.map(x => parts[x]).join('')}
-    <h3>За всички</h3><p>Който хвърли по-голям зар, започва и играе с двата зара. После започва победителят от предишната игра.</p><p>Всеки зар е отделен ход, чифтът се играе по четири пъти. Играят се колкото може повече зарове; ако става само един от двата, играе се по-големият.</p><p>Вади се, когато всички пулове са в дома. Ако зарът е по-голям от най-далечния пул, вадиш него.</p>
+    <h3>За всички</h3><p>Който хвърли по-голям зар, започва и играе с двата зара. После започва победителят от предишната игра.</p><p>С един пул можеш да изиграеш и двата зара: при 3 и 4 местиш общо 7. Пулът обаче стъпва и по средата, затова поне едно от двете междинни полета трябва да е свободно.</p><p>Всеки зар е отделен ход, чифтът се играе по четири пъти. Играят се колкото може повече зарове; ако става само един от двата, играе се по-големият.</p><p>Вади се, когато всички пулове са в дома. Ако зарът е по-голям от най-далечния пул, вадиш него.</p>
     <h3>Точки</h3><p>Победа носи 1 точка. Марс, когато загубилият не е извадил нито един пул, носи 2.</p><button class="btn main" data-do="close">Затвори</button>`);
   };
   function toast(t) { document.querySelector('.toast')?.remove(); const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 2500); }
@@ -388,6 +390,17 @@
       if (c.some(e => { const r = e.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; })) return top;
     }
     return null;
+  }
+  /** Мой пул точно под пръста, който сега не може да мърда: казва защо. */
+  function stuckWhy(x, y) {
+    const G = view && view.G; if (!G || G.ph !== 'move' || lost || G.stuck) return '';
+    const a = actor(view), my = mySeat(view); if (G.turn !== a) return '';
+    for (let i = 1; i < 26; i++) {
+      if (!G.b.p[a][i]) continue;
+      const p = app.querySelector(`.pt[data-x="${spot(G.b.t, my, a, i)}"]`); if (!p || p.classList.contains('to')) continue;
+      if ([...p.querySelectorAll('.ck.c' + a)].some(e => { const r = e.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; })) { const t = T.why(G.b, a, i, G.left); return !t ? '' : T.gap(G.b, a, i, G.left) ? `${t}, затова и ${G.left[0] + G.left[1]} не става` : t; }
+    }
+    return '';
   }
   function wrong(e) {
     if (me.sound) Fx.play('wrong'); if (me.buzz) Fx.buzz('wrong');
@@ -424,6 +437,7 @@
     const foe = alien(e.clientX, e.clientY);
     // Чужд пул: предупреждава, освен ако пръстът е почти върху позволено поле.
     if (foe && !(best && best.classList.contains('to') && min < box.width / 14 * .8)) return wrong(foe);
+    const t = best && best.classList.contains('to') && min < box.width / 14 * .8 ? '' : stuckWhy(e.clientX, e.clientY); if (t) return toast(t);
     if (best) tap(best.dataset.x);
   });
   document.addEventListener('keydown', e => { if (active && e.key === 'Enter' && e.target.id === 'code') DO.join(); });

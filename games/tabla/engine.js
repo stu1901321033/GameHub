@@ -177,6 +177,22 @@
     return out;
   }
 
-  root.Tabla = { TYPES, TARGETS, NAMES, opp, board, copy, key, pips, singles, apply, moves, run, expand, verdict, create, begin, roll, step, undo, done, next, targets };
+  /** Защо s не може да играе пула от i с останалите зарове left; '' ако може. */
+  function why(b, s, i, left) {
+    const dice = [...new Set(run(left))]; if (!dice.length || moves(b, s, left).some(m => m[0] === i)) return '';
+    if (i < 25 && b.p[s][25]) return 'Първо вкарай ударения пул';
+    if (b.z[s][i]) return 'Този пул е затапен';
+    if (dice.some(d => singles(b, s, d).includes(i))) return dice.length > 1 ? 'Другият ход използва повече от заровете' : 'Този пул не може да мърда сега';
+    const shut = dice.filter(d => i > d && !open(b, s, i - d)).sort();
+    if (!shut.length) return i <= 6 ? 'Още не можеш да вадиш този пул' : 'Този пул не може да мърда сега';
+    return shut.length > 1 ? `Полетата на ${shut.join(' и на ')} са затворени` : `Полето на ${shut[0]} е затворено`;
+  }
+  /** Общият ход с двата зара от i: true, когато крайното поле е свободно, но и двете междинни са затворени. */
+  function gap(b, s, i, left) {
+    const [x, y] = left, f = i - x - y;
+    return left.length === 2 && x !== y && f > 0 && open(b, s, f) && !open(b, s, i - x) && !open(b, s, i - y);
+  }
+
+  root.Tabla = { TYPES, TARGETS, NAMES, why, gap, opp, board, copy, key, pips, singles, apply, moves, run, expand, verdict, create, begin, roll, step, undo, done, next, targets };
   if (typeof module !== 'undefined') module.exports = root.Tabla;
 })(typeof window !== 'undefined' ? window : globalThis);
