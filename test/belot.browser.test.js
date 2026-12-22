@@ -135,7 +135,7 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
   await p.click('dialog [data-do=close]'); for (const k of ['sound', 'voice']) { const q = p.locator(`[data-do=q${k}]`), on = () => p.evaluate(k => BelotFx.on[k], k); await q.click(); assert.equal(await q.getAttribute('aria-pressed'), 'false'); assert.equal(await on(), false); assert.equal(await p.evaluate(k => localStorage.getItem('belot.' + k), k), 'false'); await q.click(); assert.equal(await on(), true); }
   await p.click('[data-do=menu]');
   // Цветът на масата се сменя веднага и се помни.
-  await p.click('dialog [data-do=pick]'); const lit = () => p.evaluate(() => getComputedStyle(document.querySelector('.table')).backgroundImage), red = await lit(); await p.click('dialog [data-do=cloth][data-x=green]'); assert.notEqual(await lit(), red); assert.equal(await p.evaluate(() => localStorage.getItem('belot.cloth')), '"green"');
+  await p.click('dialog [data-do=pick]'); const lit = () => p.evaluate(() => getComputedStyle(document.querySelector('.table')).backgroundImage), red = await lit(); await p.click('dialog [data-do=cloth][data-x=space]'); assert.notEqual(await lit(), red); assert.equal(await p.evaluate(() => localStorage.getItem('belot.cloth')), '"space"');
   await p.click('dialog [data-do=close]'); await auto([p], async () => p.evaluate(() => heard.some(k => k.startsWith('sweep')))); 
   const heard = await p.evaluate(() => window.heard); for (const k of ['play:card', 'play:sweep', 'play:turn']) assert.ok(heard.includes(k), k + ' липсва: ' + heard.join()); assert.ok(heard.some(k => k.startsWith('say:')), 'без глас');
   await p.waitForFunction(() => !document.querySelector('#bfx') || !document.querySelector('#bfx').children.length, null, { timeout: 15000 });

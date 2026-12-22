@@ -24,8 +24,8 @@
   const pts = n => n === 1 ? '1 точка' : n + ' точки';
 
   const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); }, level: store.get('level', 'hard'), sound: store.get('sound', true), voice: store.get('voice', store.get('sound', true)), back: Backs.get() };
-  // Цвят на масата: всеки си го избира на своето устройство. Цветовете са в belot.css.
-  const CLOTH = [['red', 'Червена'], ['green', 'Зелена'], ['blue', 'Синя'], ['violet', 'Лилава'], ['wood', 'Дърво']];
+  // Маса по избор: всеки си я избира на своето устройство. Рисунките са в cloth.js.
+  const CLOTH = BelotCloth.LIST.map(c => [c.id, c.name]);
   const cloth = x => { me.cloth = CLOTH.some(c => c[0] === x) ? x : 'red'; document.body.dataset.cloth = me.cloth; document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--deep').trim(); };
   Object.assign(Fx.on, { sound: me.sound, voice: me.voice });
   let S = { at: 'home' };            // състояние на екрана
