@@ -75,7 +75,7 @@
   }
   function shelf() {
     document.body.className = 'hub'; document.title = 'GameHub'; theme.content = '#0b090f';
-    app.innerHTML = `<div class="shelf"><header>${rose}${bats}<claude-share></claude-share><h1>GameHub</h1></header><label class="nick">Твоят прякор<input type="text" id="nick" maxlength="14" autocomplete="nickname" enterkeyhint="done" placeholder="Измисли си прякор" value="${esc(nickname())}"></label>${faces()}<div class="tiles">${GAMES.map(tile).join('')}</div></div>`;
+    app.innerHTML = `<div class="shelf"><header>${rose}${bats}<claude-share></claude-share><h1>GameHub</h1></header><label class="nick">Твоят прякор<input type="text" id="nick" maxlength="14" autocomplete="nickname" enterkeyhint="done" placeholder="Измисли си прякор" value="${esc(nickname())}"></label>${faces()}${Stats.button}<div class="tiles">${GAMES.map(tile).join('')}</div></div>`;
   }
   const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(); }; document.body.append(s); });
   const style = g => links[g.id] ? Promise.resolve() : new Promise((ok, no) => {

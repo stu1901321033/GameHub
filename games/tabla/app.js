@@ -28,7 +28,7 @@
     constructor(multi, seats, G, code, opt) { Object.assign(this, { multi, seats, G, code, opt, ready: new Set(), seen: {}, net: null, dead: false }); }
     state() {
       const pub = {
-        talk: Talk.list(this), code: this.code, multi: this.multi, ready: [...this.ready], opt: this.opt, t: this.G && this.slowV === this.G.v ? Date.now() - this.slowT : 0,
+        talk: Talk.list(this), more: More.list(this), code: this.code, multi: this.multi, ready: [...this.ready], opt: this.opt, t: this.G && this.slowV === this.G.v ? Date.now() - this.slowT : 0,
         seats: this.seats.map(x => ({ n: x.n, k: x.k, f: x.k === 'me' ? Hub.face() : x.k === 'bot' ? undefined : x.f, on: x.k !== 'net' || !!x.on, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined }))
       };
       // В таблата няма тайни, но старите позиции за връщане са излишни.
@@ -66,7 +66,7 @@
       }
     }
     act(s, a) {
-      if (Talk.act(this, s, a, Talk.PHR, () => this.changed())) return;
+      if (Talk.act(this, s, a, Talk.PHR, () => this.changed()) || More.act(this, s, a, () => this.changed())) return;
       const G = this.G; if (!G || !a) return;
       if (a.k === 'next') { if (G.ph !== 'result' || a.no !== G.no) return; this.ready.add(s); return this.checkReady(); }
       if (a.v !== G.v) return;
@@ -312,7 +312,9 @@
   const spots = () => { const o = {}; app.querySelectorAll('[data-id]').forEach(e => { const c = e.lastElementChild || e; o[e.dataset.id] = c.getBoundingClientRect(); }); return o; };
 
   let turnV = -1, turnAt = 0, beat = 0;
-  function show(v) { prev = view; view = v; if (v.G && v.G.v !== turnV) { turnV = v.G.v; turnAt = Date.now() - (+v.t || 0); } draw(true); if (active && S.at === 'game' && prev && prev.G && v.G) effects(prev.G, v.G); prev = v; tick(); if (active) Talk.show(v.code || 'tabla', v.talk, host ? 'me' : uid, { send, phr: Talk.PHR }); }
+  function show(v) { prev = view; view = v;
+    if (v.G && v.G.ph === 'over' && active && mySeat(v) >= 0 && v.seats[1].k !== 'loc') { const G = v.G, my = mySeat(v); Stats.add('tabla', [v.code, G.mode, G.no, G.sc, G.b.p, G.rolls], G.sc[my] > G.sc[1 - my] ? 'w' : 'l', Talk.real(v.seats) ? 'people' : me.level); }
+    if (v.G && v.G.v !== turnV) { turnV = v.G.v; turnAt = Date.now() - (+v.t || 0); } draw(true); if (active && S.at === 'game' && prev && prev.G && v.G) effects(prev.G, v.G); prev = v; tick(); if (active) Talk.show(v.code || 'tabla', v.talk, host ? 'me' : uid, { send, phr: Talk.PHR }); }
   /** Последните секунди за ход, само онлайн. */
   function tick() {
     const e = document.getElementById('tick'), G = view && view.G; if (!e || !G) return;
@@ -351,7 +353,7 @@
     if (!end || my < 0) { if (late || dlgFor.startsWith('res')) shut(); return; }
     // Последният ход се вижда, преди да излезе резултатът.
     if (!dlgFor.startsWith('res') && late !== -1) { if (!late) late = setTimeout(() => { late = -1; results(); late = 0; }, 1100); return; }
-    const r = G.res, won = view.ready.includes(my), over = G.ph === 'over', duo = view.seats[1].k === 'loc', tag = `res${G.no}${G.ph}${won}`;
+    const r = G.res, won = view.ready.includes(my), over = G.ph === 'over', duo = view.seats[1].k === 'loc', tag = `res${G.no}${G.ph}${won}${view.more || ''}`;
     if (dlgFor === tag) return;
     const w = r.w, nm = i => esc(name(view, i)), win = over ? G.sc[0] > G.sc[1] ? 0 : 1 : w;
     const head = win < 0 ? 'Равенство' : duo ? `${nm(win)} печели${over ? ' срещата' : ''}!` : win === my ? over ? 'Спечели срещата!' : 'Победа!' : over ? 'Загуби срещата' : 'Загуба';
@@ -360,7 +362,7 @@
       : r.kind === 'mars' ? `Марс: ${w === my || duo ? nm(1 - w) + ' не извади' : 'ти не извади'} нито един пул. 2 точки.` : `${you ? 'Извади' : nm(w) + ' извади'} всичките си пулове. 1 точка.`;
     const nx = G.mode === 'three' ? `Следва ${T.NAMES[T.TYPES[G.no % 3]].toLowerCase()}.` : '';
     open(`<h2>${head}</h2><p>${why}</p><div class="stat"><span>${nm(my)}</span><b>${G.sc[my]} : ${G.sc[1 - my]}</b><span>${nm(1 - my)}</span></div>
-      ${over ? `${host ? '<button class="btn main" data-do="again">Нова среща</button>' : '<p>Домакинът може да започне нова среща.</p>'}<button class="btn ghost" data-do="leave">Излез</button>`
+      ${over ? `${More.html(view, host, my, i => name(view, i))}<button class="btn ghost" data-do="leave">Излез</button>`
         : `<p>Играе се до ${pts(G.target)}. ${nx}${Math.max(...G.sc) >= G.target ? ' При равен резултат се играе още една.' : ''}</p>` + (won ? '<p role="status"><b>Чакаме другия…</b></p>' : '<button class="btn main" data-do="next">Следваща игра</button>')}`, tag);
   }
   /** Бързи копчета върху самата игра: едно докосване включва или изключва. */
@@ -423,7 +425,7 @@
     open: () => openTable(), join: () => join(document.getElementById('code').value), table: x => join(x),
     resume() { const s = store.get('save', null); if (!s) return draw(); Hub.rename(s.seats); if (s.multi) return openTable(s); host = new Host(false, s.seats, s.G, '', s.opt); S = { at: 'game' }; host.changed(); },
     mode: x => setOpt('mode', x), target: x => setOpt('target', +x), level: x => setOpt('level', x),
-    start: () => host.start(), again: () => { shut(); host.start(); },
+    start: () => host.start(), again: () => { shut(); host.start(); }, more: () => send({ k: 'more' }),
     roll: () => send({ k: 'roll', v: view.G.v }), undo: () => send({ k: 'undo', v: view.G.v }), done: () => send({ k: 'done', v: view.G.v }),
     next: () => send({ k: 'next', no: view.G.no }),
     close() { shut(); draw(); },

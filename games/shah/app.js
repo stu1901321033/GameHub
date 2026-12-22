@@ -317,7 +317,7 @@
     let msg, you = false;
     if (lost) msg = 'Връзката с домакина прекъсна. Свързвам пак…';
     else if (look !== null) msg = look ? `След ${(look + 1) >> 1}. ${look & 1 ? '' : '… '}${last.san}` : 'Началото на играта';
-    else if (G.ph === 'over' && v.want && host) msg = `${name(1 - my)} иска нова игра`;
+    else if (G.ph === 'over' && v.want && host) msg = `${name(1 - my)} иска още една`;
     else if (G.ph === 'over') msg = G.res.w < 0 ? 'Реми' : v.kind === 'local' ? `Печелят ${G.res.w ? 'черните' : 'белите'}` : G.res.w === my ? 'Победа!' : 'Загуба';
     else if (offered) msg = `${name(1 - my)} предлага реми`;
     else if (v.kind === 'local') { msg = `На ход са ${t ? 'черните' : 'белите'}`; you = ch >= 0; }
@@ -328,7 +328,7 @@
     const b = (d, txt, cls = '', dis = false) => `<button class="btn ${cls}" data-do="${d}" ${dis ? 'disabled' : ''}>${txt}</button>`;
     let acts;
     if (look !== null) acts = b('now', G.ph === 'over' ? 'Към края' : 'Към играта', 'main');
-    else if (G.ph === 'over') acts = (host ? b('again', 'Нова игра', 'main') : b('want', v.want ? 'Поканата е пратена' : 'Искам нова игра', 'main', v.want || lost)) + b('leave', 'Излез');
+    else if (G.ph === 'over') acts = (host ? b('again', 'Още една', 'main') : b('want', v.want ? 'Чакаме домакина…' : 'Искам още една', 'main', v.want || lost)) + b('leave', 'Излез');
     else if (offered && !lost) acts = b('draw', 'Приеми', 'main') + b('refuse', 'Откажи');
     else if (host && gone && !gone.sub) acts = b('sub', 'Бот вместо него', 'main');
     else acts = (net ? b('draw', G.offer === my ? 'Предложено реми' : 'Предложи реми', '', lost || !E.canOffer(G, my)) : b('back', 'Върни ход', '', !backN(G, v.kind, my)));
@@ -354,7 +354,9 @@
   function show(v) {
     const was = view, a = was && was.G, b = v.G;
     if (a && b && (a.m !== b.m || (a.ph === 'play' && b.ph === 'over'))) look = null;
-    v.at = Date.now(); view = v; draw();
+    v.at = Date.now(); view = v;
+    if (b && b.ph === 'over' && b.res && active && v.kind !== 'local' && mySeat(v) >= 0) { const my = mySeat(v), w = b.res.w; Stats.add('shah', [v.code, b.v, b.m, w, my], w < 0 ? 'd' : w === my ? 'w' : 'l', Talk.real(v.seats) ? 'people' : String((host && host.seats[1 - my].level) || me.level)); }
+    draw();
     if (active) Talk.show(v.code || 'shah', v.talk, host ? 'me' : uid, { send, phr: Talk.PHR });
     if (!b || mySeat(v) < 0) return;
     // Звук за всичко, което не е ход; ходовете се озвучават в slide, когато фигурата кацне.
@@ -497,8 +499,8 @@
     const w = G.res.w, n = E.replay(G.m).list.length, loc = view.kind === 'local';
     const title = w < 0 ? 'Реми' : loc ? `Печелят ${w ? 'черните' : 'белите'}` : w === my ? 'Победа!' : 'Загуба';
     const why = G.res.why === 'resign' && !loc ? w === my ? `${esc(clean(view.seats[1 - my].n))} се предаде` : 'Ти се предаде' : WHY[G.res.why] || '';
-    open(`<div class="trio" aria-hidden="true">${w < 0 ? svg(6) + svg(-6) : svg(w ? -6 : 6)}</div><h2>${title}</h2><p>${why}. ${n === 1 ? 'Изигран е 1 ход' : `Изиграни са ${Math.ceil(n / 2)} ${Math.ceil(n / 2) === 1 ? 'ход' : 'хода'}`}.</p>${host && view.want ? `<p><b>${esc(clean(view.seats[1 - my].n))} иска нова игра.</b></p>` : ''}
-      ${host ? `<button class="btn main" data-do="again">${loc ? 'Нова игра' : 'Нова игра с разменени цветове'}</button>${timeBtn(view.tc, view.inc)}` : `<button class="btn main" data-do="want" ${view.want ? 'disabled' : ''}>${view.want ? 'Поканата е пратена' : 'Искам нова игра'}</button>`}<button class="btn" data-do="close">Разгледай дъската</button><button class="btn ghost" data-do="leave">Излез</button>`, tag);
+    open(`<div class="trio" aria-hidden="true">${w < 0 ? svg(6) + svg(-6) : svg(w ? -6 : 6)}</div><h2>${title}</h2><p>${why}. ${n === 1 ? 'Изигран е 1 ход' : `Изиграни са ${Math.ceil(n / 2)} ${Math.ceil(n / 2) === 1 ? 'ход' : 'хода'}`}.</p>${host && view.want ? `<p><b>${esc(clean(view.seats[1 - my].n))} иска още една.</b></p>` : ''}
+      ${host ? `<button class="btn main" data-do="again">${loc ? 'Още една' : 'Още една с разменени цветове'}</button>${timeBtn(view.tc, view.inc)}` : `<button class="btn main" data-do="want" ${view.want ? 'disabled' : ''}>${view.want ? 'Чакаме домакина…' : 'Искам още една'}</button>`}<button class="btn" data-do="close">Разгледай дъската</button><button class="btn ghost" data-do="leave">Излез</button>`, tag);
   }
   /** Бързи копчета върху самата игра: едно докосване включва или изключва. */
   const TOG = { sound: '<path d="M4 10v6h4l6 5V5L8 10z"/><path class="w" d="M17.500 9.500a5 5 0 0 1 0 7M20.500 6.500a9.500 9.500 0 0 1 0 13"/>', fx: '<path d="M11 4l2.200 6.300L19.500 12.500l-6.300 2.200L11 21l-2.200-6.300L2.500 12.500l6.300-2.200zM20.500 3v5M18 5.500h5M21 18.500v4M19 20.500h4"/>', ev: '<path d="M13 4v18M8 22h10M4.500 8h17M4.500 8L2 15a2.800 2.800 0 0 0 5 0zM21.500 8L19 15a2.800 2.800 0 0 0 5 0z"/>' };

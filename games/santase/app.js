@@ -22,7 +22,7 @@
     /** s: за кое място е състоянието; undefined = за всички наведнъж. */
     state(s) {
       const G = this.G, pub = {
-        talk: Talk.list(this), code: this.code, multi: this.multi, ready: [...this.ready], t: G && this.slowV === G.v ? Date.now() - this.slowT : 0,
+        talk: Talk.list(this), more: More.list(this), code: this.code, multi: this.multi, ready: [...this.ready], t: G && this.slowV === G.v ? Date.now() - this.slowT : 0,
         seats: this.seats.map(x => ({ n: x.n, k: x.k, f: x.k === 'me' ? Hub.face() : x.k === 'bot' ? undefined : x.f, on: x.k !== 'net' || !!x.on, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined }))
       };
       if (G) {
@@ -62,7 +62,7 @@
       if (this.multi) later(TURN - (Date.now() - this.slowT), move);
     }
     act(s, a) {
-      if (Talk.act(this, s, a, Talk.PHR, () => this.changed())) return;
+      if (Talk.act(this, s, a, Talk.PHR, () => this.changed()) || More.act(this, s, a, () => this.changed())) return;
       const G = this.G; if (!G || !a) return;
       if (a.k === 'next') { if (G.ph !== 'result' || a.no !== G.no) return; this.ready.add(s); return this.checkReady(); }
       // Казва се по всяко време, затова важи за раздаването, а не за точния ход.
@@ -217,6 +217,7 @@
     prev = view; view = v; const G = v.G, P = prev && prev.G;
     if (G && G.v !== turnV) { turnV = G.v; turnAt = Date.now() - (+v.t || 0); }
     if (G && P && G.v !== P.v && active) { const my = mySeat(v); const took = P.ph === 'trick' && G.ph !== 'trick'; if (G.trick.length > P.trick.length) sound('card'); if (took) sound('take'); if (G.ph === 'claim') sound((G.did.s === my ? Hub.face() : v.seats[G.did.s].f) === 'f' ? 'f' : 'm'); if (G.ph === 'play' && G.turn === my && !(P.ph === 'play' && P.turn === my)) sound('turn', took ? .35 : .12); }
+    if (G && G.ph === 'over' && active && mySeat(v) >= 0) { const my = mySeat(v); Stats.add('santase', [v.code, G.no, G.sc, G.hist], G.sc[my] > G.sc[1 - my] ? 'w' : 'l', Talk.real(v.seats) ? 'people' : me.level); }
     draw(); tick(); if (active) Talk.show(v.code || 'santase', v.talk, host ? 'me' : uid, { send, phr: Talk.PHR });
   }
   function tick() {
@@ -264,7 +265,7 @@
   function results() {
     const G = S.at === 'game' && view && view.G, end = G && (G.ph === 'result' || G.ph === 'over'), my = end ? mySeat(view) : -1;
     if (!end || my < 0) { if (dlgFor.startsWith('res')) shut(); return; }
-    const r = G.res, him = 1 - my, won = view.ready.includes(my), over = G.ph === 'over', tag = `res${G.no}${G.ph}${won}`;
+    const r = G.res, him = 1 - my, won = view.ready.includes(my), over = G.ph === 'over', tag = `res${G.no}${G.ph}${won}${view.more || ''}`;
     if (dlgFor === tag) return;
     const hn = esc(name(view, him)), i = r.w === my;
     const few = r.p === 3 ? `, а ${i ? hn + ' няма' : 'ти нямаш'} нито една ръка` : r.p === 2 ? `, а ${i ? hn + ' няма' : 'ти нямаш'} 33` : '';
@@ -275,7 +276,7 @@
       : `${i ? 'Стигат ти' : 'Стигат на ' + hn}${few}: ${pts(r.p)}.`;
     open(`<h2>${over ? i ? 'Победа!' : 'Загуба' : r.w === null ? 'Равенство' : i ? 'Твое е раздаването!' : 'Губиш раздаването'}</h2><p>${why}</p><p>Събрани: ти <b>${r.pts[my]}</b>, ${hn} <b>${r.pts[him]}</b>.</p>
       <div class="stat"><span>Ти</span><b>${G.sc[my]} : ${G.sc[him]}</b><span>${hn}</span></div>
-      ${over ? `${host ? '<button class="btn main" data-do="again">Нова игра</button>' : '<p>Домакинът може да започне нова игра.</p>'}<button class="btn ghost" data-do="leave">Излез</button>`
+      ${over ? `${More.html(view, host, my, i => name(view, i))}<button class="btn ghost" data-do="leave">Излез</button>`
         : won ? `<p role="status"><b>Чакаме ${hn}…</b></p>` : `<p>Играе се до ${pts(G.target)}.</p><button class="btn main" data-do="next">Следващо раздаване</button>`}`, tag);
   }
   const scoreSheet = () => { const G = view.G, my = mySeat(view); open(`<h2>Резултат до ${G.target}</h2><div class="stat"><span>Ти</span><b>${G.sc[my]} : ${G.sc[1 - my]}</b><span>${esc(name(view, 1 - my))}</span></div>${G.hist.length ? `<p>По раздавания: ${G.hist.map(h => `${h[my]}:${h[1 - my]}`).join(', ')}</p>` : '<p>Още няма завършено раздаване.</p>'}<button class="btn" data-do="close">Затвори</button>`); };
@@ -302,7 +303,7 @@
     resume() { const s = store.get('save', null); if (!s) return draw(); Hub.rename(s.seats); if (s.multi) return openTable(s); host = new Host(false, s.seats, s.G, ''); S = { at: 'game' }; host.changed(); },
     level(x) { me.level = x; store.set('level', x); draw(); }, back(x) { Backs.set(x); if (dlg.open) pick(); else draw(); },
     sound() { me.sound = !me.sound; store.set('sound', me.sound); if (me.sound) sound('card'); if (dlg.open) return menu(); prev = view; draw(); },
-    start: () => host.start(), again: () => { shut(); host.start(); },
+    start: () => host.start(), again: () => { shut(); host.start(); }, more: () => send({ k: 'more' }),
     play: x => send({ k: 'play', x: +x, v: view.G.v }), swap: () => send({ k: 'swap', v: view.G.v }), next: () => send({ k: 'next', no: view.G.no }),
     claim66: () => open(`<h2>Стигат ли ти?</h2><p>Картите се броят веднага. Нямаш ли 66, ${esc(name(view, 1 - mySeat(view)))} взема 2 точки, или 3, ако още няма взета ръка.</p><button class="btn main" data-do="yesclaim">Стигат ми!</button><button class="btn ghost" data-do="close">Не още</button>`),
     yesclaim() { const no = view.G.no; DO.close(); send({ k: 'claim', no }); },

@@ -196,6 +196,36 @@
     }
     return pick;
   }
-  root.BelotBot = { LEVEL, sane, sure, chooseBid, chooseCard };
+  const SUIT = ['спатия', 'каро', 'купа', 'пика'], many = (n, a, b) => `${n} ${n === 1 ? a : b}`, pts = n => many(n, 'точка', 'точки');
+  /** Обяснява с думи избора на силния бот за s: x е карта или обява. Ползва само това, което играчът вижда. */
+  function why(G, s, x) {
+    const hand = G.hands[s], has = r => hand.filter(c => B.rank(c) === r).length;
+    if (G.ph === 'bid') {
+      const mate = G.con && team(G.con.s) === team(s);
+      if (x === 'p') return !G.con ? 'Пас: нямаш достатъчно силни карти в никоя боя.' : mate ? 'Пас: партньорът вече обяви и няма защо да сменяш.' : 'Пас: картите ти не стигат за по-висока обява.';
+      if (x === 'k') return 'Контра: с твоите карти те трудно ще я изкарат.'; if (x === 'r') return 'Реконтра: обявата ви изглежда сигурна.';
+      if (x === 4) return `Без коз: имаш ${many(has(7), 'асо', 'аса')}${has(3) ? ` и ${many(has(3), 'десетка', 'десетки')}` : ''}.`;
+      if (x === 5) return `Всичко коз: имаш ${many(has(4), 'вале', 'валета')}${has(2) ? ` и ${many(has(2), 'деветка', 'деветки')}` : ''}.`;
+      const my = hand.filter(c => suit(c) === x).map(c => B.rank(c)), top = [my.includes(4) && 'вале', my.includes(2) && 'деветка', my.includes(7) && 'асо'].filter(Boolean);
+      return `${SUIT[x][0].toUpperCase() + SUIT[x].slice(1)}: имаш ${my.length} карти от боята${top.length ? `, сред тях ${top.join(' и ').replace(/ и (?=.* и )/, ', ')}` : ''}.`;
+    }
+    const t = G.con.t, L = legal(hand, G.trick, t, s), v = value(x, t), coz = t < 4 && suit(x) === t;
+    if (L.length === 1) return 'Само тази карта е позволена.';
+    const seen = new Set([...hand, ...G.log.map(y => y.c)]), out = ALL.filter(c => !seen.has(c)), boss = !out.some(c => suit(c) === suit(x) && power(c, t) > power(x, t)), cut = t < 4 && !coz && out.some(c => suit(c) === t);
+    if (!G.trick.length) {
+      if (coz) return boss ? 'Най-силният останал коз: вземаш ръката и прибираш козове от другите.' : 'Водиш коз, за да не могат после да цакат силните ти карти.';
+      if (boss) return cut ? 'Най-силната останала в боята: взема, ако никой не я цака.' : 'Най-силната останала в боята: ръката е ваша.';
+      return v >= 10 ? 'Рискуваш точки, но най-често това се изплаща.' : 'Водиш евтина карта и пазиш силните за по-късно.';
+    }
+    const now = G.trick[winner(G.trick, t)], sum = G.trick.reduce((a, y) => a + value(y.c, t), 0), takes = c => winner([...G.trick, { s, c }], t) === G.trick.length, last = G.trick.length === 3, mate = team(now.s) === team(s);
+    if (takes(x)) {
+      if (coz && suit(G.trick[0].c) !== t) return `Цакаш: в ръката има ${pts(sum)}.`;
+      if (last) return `Последен си: вземаш ръката с ${pts(sum + v)}.`;
+      return boss && !cut ? 'По-силна няма: ръката е ваша.' : boss ? 'Най-силната в боята: взема, ако никой не цака.' : 'Качваш, за да вземат по-трудно след теб.';
+    }
+    if (mate) return v >= 10 ? `Партньорът държи ръката: даваш му ${pts(v)}.` : 'Партньорът държи ръката, затова пазиш по-силните си карти.';
+    return L.some(takes) ? 'Можеш да вземеш, но силната карта ще ти трябва повече после.' : v ? 'Не можеш да вземеш, затова даваш най-малко полезната карта.' : 'Не можеш да вземеш, затова не даваш точки.';
+  }
+  root.BelotBot = { why, LEVEL, sane, sure, chooseBid, chooseCard };
   if (typeof module !== 'undefined') module.exports = root.BelotBot;
 })(typeof window !== 'undefined' ? window : globalThis);

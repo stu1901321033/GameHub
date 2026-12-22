@@ -54,7 +54,10 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
     await auto([a, b], async () => await res(a) && await res(b));
     const sc = p => p.locator('dialog .stat b').innerText(); assert.equal(await sc(a), (await sc(b)).split(' : ').reverse().join(' : ')); await shot(a, tag + '-result');
     // Следващата игра започва чак когато и двамата са готови, и се играе до край на срещата.
-    await auto([a, b], async () => await a.locator('dialog [data-do=again]').isVisible() && await b.getByText('Домакинът може да започне').isVisible());
+    await auto([a, b], async () => await a.locator('dialog [data-do=again]').isVisible() && await b.locator('dialog [data-do=more]').isVisible());
+    // Гостът иска още една, домакинът я пуска; и двамата имат по една игра в статистиката.
+    await b.click('dialog [data-do=more]'); await b.getByText('Чакаме домакина').waitFor(); await a.getByText('иска още една').waitFor();
+    if (!init) { const st = await Promise.all([a, b].map(p => p.evaluate(() => JSON.parse(localStorage['gamehub.stats']).tabla))); assert.equal(st[0].w + st[1].w, st[0].l + st[1].l); assert.ok(st[0].vs.people && st[1].vs.people); }
     await a.click('[data-do=again]'); await b.waitForFunction(() => !document.querySelector('dialog[open]') && document.querySelector('.game'));
     console.log(tag, mode, 'ок'); await a.close(); await b.close();
   }

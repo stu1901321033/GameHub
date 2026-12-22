@@ -36,6 +36,7 @@
       const s = { code: this.code, multi: this.multi, gid: this.gid, seats: this.seats.map(x => ({ n: x.n, k: x.k, f: x.k === 'me' ? Hub.face() : x.k === 'bot' ? undefined : x.f, ...(x.k === 'net' ? { u: x.u, on: x.on ? 1 : 0 } : {}) })) };
       if (this.G) { s.G = V.view(this.G); s.left = this.end ? Math.max(0, Math.round((this.end - Date.now()) / 1000)) : 0; }
       else { const { own, ...c } = this.conf; s.conf = c; if (c.deck === 'own') s.conf.own = own; }
+      const m = More.list(this); if (m) s.more = m;
       return s;
     }
     state(i) { const s = this.pubState(); if (this.G && i >= 0) s.me = V.priv(this.G, i); return s; }
@@ -103,6 +104,7 @@
     act(i, a) {
       if (!a || typeof a !== 'object' || !this.G) return;
       if (a.k === 'skip') { if (this.multi || V.waiting(this.G).length) return; V.force(this.G); return this.changed(); }
+      if (More.act(this, i, a, () => this.changed())) return;
       if (V.act(this.G, i, a)) this.changed();
     }
     async onMsg(pid, m) {
@@ -146,6 +148,8 @@
       this.seats = V.shuffle(p); this.gid = Date.now(); this.pt = -1; this.G = V.create(this.deck(), { ev: this.conf.ev, mayor: this.conf.mayor }); this.changed();
     }
     again() { this.G = null; this.end = 0; this.seats = this.seats.filter(x => x.k === 'me' || (x.k === 'net' && x.on)).sort((a, b) => (b.k === 'me') - (a.k === 'me')); this.changed(); }
+    /** Още една веднага: същите хора и настройки, нови роли. Който е без връзка, е заменен от бот. */
+    rematch() { this.again(); this.start(); }
     close() { this.dead = true; clearTimeout(this.timer); if (this.net) this.net.close(); }
   }
 
@@ -399,12 +403,13 @@
     return `<section class="end ${w.k}"><div class="in"><h1>${WIN[w.k][0]}</h1><p>${WIN[w.k][1]}</p><p class="you">${won ? 'Ти си сред победителите!' : w.k === 'none' ? '' : 'Този път загуби.'} Ролята ти беше ${R[r].n}.</p>
       <ul class="cast">${G.pl.map((x, i) => `<li class="${w.w.includes(i) ? 'won' : ''} ${x.a ? '' : 'rip'}">${A.portrait(x.r)}<b>${esc(nm(i))}</b><small>${R[x.r].n}</small></li>`).join('')}</ul>
       <details><summary>Цялата история</summary><ol class="log">${book.l.map(line).join('')}</ol></details></div>
-      <footer class="foot"><div class="two"><button class="btn ghost" data-do="leave">Излез</button>${host ? '<button class="btn main" data-do="again">Нова игра</button>' : '<p class="hint">Домакинът може да започне нова игра.</p>'}</div></footer></section>`;
+      <footer class="foot">${More.html(v, host, my, nm).replace('data-do="again"', 'data-do="more"')}<div class="two"><button class="btn ghost" data-do="leave">Излез</button>${host ? '<button class="btn" data-do="again">Смени ролите</button>' : ''}</div></footer></section>`;
   }
 
   function show(v) {
     if (!v || !Array.isArray(v.seats)) return;
     view = v; const G = v.G;
+    if (G && G.ph === 'over' && active && mySeat(v) >= 0) Stats.add('varkolak', [v.gid], G.win.w.includes(mySeat(v)) ? 'w' : G.win.k === 'none' ? 'd' : 'l', Talk.real(v.seats) ? 'people' : (host && host.conf.lvl) || 'mid');
     if (G) {
       if (book.g !== v.gid) { book = { g: v.gid, l: [] }; endTk = -1; }
       const f = G.log[0]?.i ?? Infinity; book.l = [...book.l.filter(l => l.i < f), ...G.log];
@@ -492,7 +497,7 @@
     deck(x) { setConf(c => { if (x === 'own') { if (c.deck !== 'own' || !c.own) { c.own = {}; V.deck(V.DECKS[c.deck] && c.n >= V.DECKS[c.deck].min ? c.deck : 'classic', c.n).forEach(r => c.own[r] = (c.own[r] || 0) + 1); } } c.deck = x; }); if (x === 'own') ownDeck(); },
     own(x) { const r = x.slice(0, -1), d = x.endsWith('+') ? 1 : -1; setConf(c => { c.own[r] = Math.max(0, (c.own[r] || 0) + d); if (!c.own[r]) delete c.own[r]; }); ownDeck(); },
     fill() { setConf(c => { c.own.selyanin = (c.own.selyanin || 0) + c.n - Object.values(c.own).reduce((a, b) => a + b, 0); }); ownDeck(); },
-    start: () => host.start(), again: () => host.again(),
+    start: () => host.start(), again: () => host.again(), more: () => host ? host.rematch() : send({ k: 'more' }),
     tap(x) {
       const i = +x, G = view.G, q = view.me.q;
       if (G.ph === 'vote' || hunting(view.me)) sel.t = sel.t[0] === i ? [] : [i];

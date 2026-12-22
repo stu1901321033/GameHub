@@ -146,7 +146,7 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
     if (SHOTS) { await b.waitForTimeout(1000); await b.screenshot({ path: `${SHOTS}/${tag}-mate.png` }); } await a.locator('dialog[open]').getByText('Победа!').waitFor(); await b.locator('dialog[open]').getByText('Загуба').waitFor(); await shot(b, tag + '-result');
     assert.equal(await b.locator('.evb').count(), 1, 'след края оценката е позволена'); await a.waitForSelector('.ev'); await a.waitForFunction(() => document.querySelector('.ev').getAttribute('aria-label') === 'Оценка: белите дадоха мат');
     // Втора игра: цветовете се разменят, а изпаднал приятел може да се замести с бот.
-    await b.click('dialog [data-do=want]'); await a.getByText('Мария иска нова игра.').waitFor(); await shot(a, tag + '-again'); await a.click('dialog [data-do=again]'); await b.waitForFunction(() => document.querySelector('.who.dn .dot.w') && !document.querySelector('dialog[open]')); await sync(both, 0);
+    await b.click('dialog [data-do=want]'); await a.getByText('Мария иска още една.').waitFor(); await shot(a, tag + '-again'); await a.click('dialog [data-do=again]'); await b.waitForFunction(() => document.querySelector('.who.dn .dot.w') && !document.querySelector('dialog[open]')); await sync(both, 0);
     await mv(b, 'd2d4'); await sync(both, 1); await mv(a, 'd7d5'); await sync(both, 2);
     await b.close(); await a.locator('[data-do=sub]').click({ timeout: 40000 }); await sync([a], 3);
     const b2 = await page(cb, '#shah-' + code); await b2.waitForSelector('[data-do=accept]'); assert.equal(await b2.innerText('.code'), code); await b2.click('[data-do=accept]'); await b2.waitForSelector('.board'); await a.waitForFunction(() => !document.querySelector('.who>small'));

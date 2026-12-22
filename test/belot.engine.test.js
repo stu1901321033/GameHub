@@ -118,3 +118,10 @@ test('бот не обявява боя, която няма, без коз бе
   }
   assert.ok(n > 60, 'обяви: ' + n);
 });
+
+test('подсказката обяснява всеки ход и всяка обява', () => {
+  const E = require('../games/belot/engine.js'), Bot = require('../games/belot/bot.js');
+  for (let i = 0; i < 25; i++) { const G = E.create(51); while (['bid', 'play', 'trick'].includes(G.ph)) { if (G.ph === 'trick') { E.collect(G); continue; }
+    const s = G.turn, all = G.ph === 'bid' ? E.bidsFor(G, s) : E.legal(G.hands[s], G.trick, G.con.t, s); for (const x of all) { const t = Bot.why(G, s, x); assert.ok(t.length > 10 && t.length < 95 && !/undefined|NaN/.test(t), t); }
+    const x = all[Math.floor(Math.random() * all.length)]; G.ph === 'bid' ? E.bid(G, s, x) : E.play(G, s, x); } }
+});

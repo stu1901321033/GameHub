@@ -202,3 +202,6 @@ body.belot:has(.game){background:var(--deep)}
 .table:has(.annp) .downb{bottom:118px}.ann span{font-weight:800}
 
 .hand{position:relative}.hand .msg{padding:0 50px}.seat.pick{box-shadow:0 0 0 3px var(--gold)}.seat.to{box-shadow:inset 0 0 0 2px var(--gold)}
+
+.tipb{position:absolute;z-index:7;top:2px;right:6px;width:44px;height:44px;padding:0;border:0;display:grid;place-items:center;background:none;color:var(--gold);border-radius:4px;cursor:pointer}.tipb:disabled{opacity:.35;cursor:default}
+.hand .tipm{color:#ece2d0;font-size:15px;line-height:1.25;text-wrap:balance}.cards .card.tip{transform:translateY(-20px);box-shadow:0 0 0 4px var(--gold),0 0 22px var(--gold)}.bids button.tip{box-shadow:0 0 0 4px var(--gold);background:var(--gold);color:#17121b}

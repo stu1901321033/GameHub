@@ -98,6 +98,8 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
     if (!await ended(a)) { await a.reload(); await a.click('[data-do=resume]'); await a.waitForSelector('.play', { timeout: 60000 }); }
     await auto([a, b], async () => await ended(a) && await ended(b));
     assert.equal(await a.innerText('.end h1'), await b.innerText('.end h1')); console.log(tag, 'ок', code, await a.innerText('.end h1'));
+    // Още една: гостът я иска, домакинът я пуска, и двамата веднага имат нова роля.
+    await b.click('[data-do=more]'); await a.getByText('иска още една').waitFor(); await a.click('[data-do=more]'); await b.waitForSelector('dialog.card[open]'); await a.waitForSelector('dialog.card[open]');
     if (init) assert.ok(await a.evaluate(() => window.maxB) < 4096); await a.close(); await b.close();
   }
   await pair('webrtc');
