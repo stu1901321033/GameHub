@@ -82,7 +82,6 @@
       const s = this.seats[G.turn], auto = s.k === 'bot' || (s.k === 'net' && !s.on);
       const move = () => {
         if (G.ph === 'bid') B.bid(G, G.turn, Bot.chooseBid(G, G.turn, me.level));
-        else if (s.k === 'bot' && B.down(G, G.turn, Bot.sure(G, G.turn))) return;
         else B.play(G, G.turn, Bot.chooseCard(G, G.turn, me.level));
       };
       if (auto) later(G.ph === 'bid' ? G.bids.length ? 1150 : 1950 : !G.log.length ? 2500 : G.trick.length ? 800 : 1000, move);
