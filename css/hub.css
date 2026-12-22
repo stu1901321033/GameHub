@@ -14,7 +14,7 @@ body.hub{height:auto;min-height:100%;color-scheme:dark;background-color:#0b090f;
 .nick{position:relative;display:grid;justify-items:center;gap:4px;width:min(100%,300px);margin:8px auto 22px;font-weight:700;font-size:15px;color:#c6bbb0}
 .faces{display:flex;gap:8px;justify-content:center}.faces button{flex:1;max-width:170px;min-height:52px;display:flex;align-items:center;justify-content:center;gap:9px;border:1px solid #6a6175;border-radius:4px;background:#0b090f99;color:#ece2d0;font:700 17px/1 "Sofia Sans",system-ui,sans-serif;cursor:pointer}
 .faces button[aria-pressed=true]{background:#ece2d0;color:#17121b;border-color:#dba84a;box-shadow:inset 0 0 0 2px #dba84a}.faces button:focus-visible{outline:3px solid #dba84a;outline-offset:2px}
-.face{width:34px;height:34px;flex:none;border-radius:50%}.shelf .nick{margin-bottom:8px}.shelf .faces{position:relative;width:min(100%,300px);margin:0 auto 22px}
+.face{width:34px;height:34px;flex:none;border-radius:50%}.shelf .nick{margin-bottom:8px}.shelf .faces{position:relative;z-index:1;width:min(100%,300px);margin:0 auto 22px}
 /* Иконата пред името в игра */
 .nm .face,.who b .face,.seat b .face{width:1.45em;height:1.45em;vertical-align:-.36em;margin-right:.35em}
 .nick input{width:100%;height:50px;border:1px solid #6a6175;border-radius:4px;background:#0b090fb3;color:#ece2d0;padding:0 14px;text-align:center;font:700 19px/1 "Sofia Sans",system-ui,sans-serif}
@@ -27,7 +27,7 @@ input:focus::placeholder{opacity:0!important}
 :where(.game-tile) .win{position:relative;width:min(100%,220px);display:flex;justify-content:center;align-items:flex-end}
 :where(.game-tile) .win>svg:not(.candle){position:relative;display:block;width:100%;height:auto}
 /* Светлината от стъклото върху камъка */
-:where(.game-tile) .win::before{content:"";position:absolute;inset:-14% -22% -26%;background:radial-gradient(closest-side,var(--c),#0000);opacity:.42}
+:where(.game-tile) .win::before{content:"";pointer-events:none;position:absolute;inset:-14% -22% -26%;background:radial-gradient(closest-side,var(--c),#0000);opacity:.42}
 .game-tile h2{position:relative;margin:10px 0 0;padding-bottom:.16em;font:400 clamp(38px,11vw,52px)/1.050 "Ponomar","Sofia Sans",serif;-webkit-text-stroke:.014em}
 .game-tile p{position:relative;margin:4px 0 12px;font-weight:600;font-size:15px;line-height:1.25;color:#c6bbb0;text-wrap:balance}
 .go,.soon{position:relative;min-width:136px;display:inline-grid;place-items:center;min-height:46px;padding:0 24px;font-weight:800;font-size:17px}
