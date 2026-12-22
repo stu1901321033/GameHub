@@ -31,7 +31,7 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
       }).catch(() => {});
       await ps[0].waitForTimeout(90);
     }
-    throw new Error('времето изтече');
+    throw new Error('времето изтече: ' + (await ps[0].innerText('#app')).slice(-300));
   };
   const sky = async (p, s) => (await p.locator(`.play[data-sky=${s}]`).count()) > 0, ended = p => p.locator('.end').isVisible(), phone = { width: 390, height: 780 };
 
@@ -46,16 +46,17 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
   for (const [w, h] of [[360, 640], [844, 390], [1280, 800]]) { await p.setViewportSize({ width: w, height: h }); await fits(p, w); await shot(p, '6-night' + w); }
   await p.setViewportSize(phone);
   await p.goBack(); await p.getByText('Да излезеш ли?').waitFor(); assert.equal(new URL(p.url()).hash, '#varkolak'); await p.click('dialog [data-do=close]');
-  await auto([p], () => sky(p, 'day')); await p.waitForTimeout(1500); await shot(p, '7-day');
+  await auto([p], async () => await sky(p, 'day') || await ended(p)); await p.waitForTimeout(1500); await shot(p, '7-day');
   if (await p.locator('[data-do=say]').count()) {
     await p.fill('#say', '<img src=x onerror=alert(1)>'); await p.press('#say', 'Enter'); await p.getByText('<img src=x onerror=alert(1)>').waitFor(); assert.equal(await p.locator('.log img').count(), 0);
     await p.click('[data-do=say]'); await p.click('.chips [data-do=sayto] >> nth=0'); await shot(p, '8-say'); await p.click('dialog [data-do=sus]');
   }
   for (const [w, h] of [[360, 640], [844, 390], [1280, 800]]) { await p.setViewportSize({ width: w, height: h }); await fits(p, w); await shot(p, '7-day' + w); }
   await p.setViewportSize(phone);
-  await auto([p], async () => (await p.locator('[data-do=pass]').count()) > 0); await shot(p, '9-vote');
+  // Умрял играч не гласува, затова играта може да стигне и до края.
+  await auto([p], async () => (await p.locator('[data-do=pass]').count()) > 0 || await ended(p)); await shot(p, '9-vote');
   // Презареждане по средата на играта.
-  await p.reload(); await p.click('[data-do=resume]'); await p.waitForSelector('.play');
+  if (!await ended(p)) { await p.reload(); await p.click('[data-do=resume]'); await p.waitForSelector('.play'); }
   await auto([p], () => ended(p)); await shot(p, '10-end'); await fits(p, 'край'); console.log('ботове ок');
   await p.click('[data-do=again]'); await p.waitForSelector('.lobby'); await c.close();
 
