@@ -2,12 +2,12 @@
 // Пускане: npm run test:browser (иска playwright и Chrome).
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
 const { PeerServer } = require('peer'); const root = path.join(__dirname, '..'), SHOTS = process.env.SHOTS;
-const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
+const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css', mp3: 'audio/mpeg' };
 const FF = path.join(root, 'node_modules/@fontsource-variable');
 (async () => {
   const web = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url.split('?')[0]); if (!fs.existsSync(f)) return r.writeHead(404).end(); r.setHeader('content-type', MIME[f.split('.').pop()] || 'text/plain'); r.end(fs.readFileSync(f)); }).listen(8123);
   PeerServer({ port: 9123, host: '127.0.0.1', path: '/' });
-  const br = await chromium.launch({ executablePath: process.env.CHROME, args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
+  const br = await chromium.launch({ executablePath: process.env.CHROME, args: ['--disable-features=WebRtcHideLocalIpsWithMdns', '--autoplay-policy=no-user-gesture-required'] });
   const errs = [];
   const ctx = async (vp, init) => {
     const c = await br.newContext({ viewport: vp, deviceScaleFactor: 1 });
@@ -128,6 +128,14 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
   for (const w of [360, 844]) { await p.setViewportSize(w === 844 ? { width: 844, height: 390 } : { width: 360, height: 640 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await shot(p, 'w' + w); }
   await p.setViewportSize(phone);
   await auto([p], () => dlgOpen(p)); await shot(p, 'result'); await p.click('dialog [data-do=next]'); await p.waitForSelector('.game'); await p.click('[data-do=menu]'); await p.click('[data-do=sound]'); await p.getByText('Звук: изключен').waitFor(); await shot(p, 'menu');
+  // Звук, глас и движение: събитията стигат до ефектите, слоят се изчиства сам, а при намалено движение нищо не лети.
+  await p.click('dialog [data-do=sound]'); await p.getByText('Звук: включен').waitFor(); await p.getByText('Гласове: включени').waitFor(); await p.waitForFunction(() => BelotFx.state().ctx === 'running' && BelotFx.state().words, null, { timeout: 8000 });
+  await p.evaluate(() => { window.heard = []; for (const k of ['play', 'say', 'sweep', 'banner']) { const f = BelotFx[k]; BelotFx[k] = (...a) => { heard.push(k + ':' + (typeof a[0] === 'string' || typeof a[0] === 'number' ? String(a[0]).slice(0, 12) : '')); return f(...a); }; } });
+  await p.click('dialog [data-do=close]'); await auto([p], async () => p.evaluate(() => heard.includes('sweep:'))); 
+  const heard = await p.evaluate(() => window.heard); for (const k of ['play:card', 'play:sweep', 'play:turn']) assert.ok(heard.includes(k), k + ' липсва: ' + heard.join()); assert.ok(heard.some(k => k.startsWith('say:')), 'без глас');
+  await p.waitForFunction(() => !document.querySelector('#bfx') || !document.querySelector('#bfx').children.length, null, { timeout: 15000 });
+  await p.emulateMedia({ reducedMotion: 'reduce' }); await auto([p], async () => p.evaluate(() => heard.filter(x => x === 'sweep:').length > 1)); assert.equal(await p.locator('.fc').count(), 0); await p.emulateMedia({ reducedMotion: 'no-preference' });
+  await p.click('[data-do=menu]');
   // Резултат с показани анонси.
   await p.click('dialog [data-do=close]'); await p.evaluate(() => { const s = JSON.parse(localStorage['belot.save']), G = s.G; G.ph = 'result'; G.con = { t: 5, s: 0, m: 1 };
     G.res = { ...Belot.score(G.con, [150, 108], [5, 3], [100, 0], [20, 0], 0), raw: [150, 108], decl: [120, 0], bel: [20, 0], was: 0, shown: [{ s: 0, c: [16, 17, 18] }, { s: 2, c: [7, 15, 23, 31] }] }; window.keep = JSON.stringify(s); });
