@@ -181,3 +181,8 @@ tr.sum td{font-weight:800;font-size:22px;border-bottom:0}
 .pl .nm .face{display:none}.pl>.face{position:absolute;z-index:1;left:50%;top:44px;width:34px;height:34px;margin-left:-50px;box-shadow:0 0 0 2px var(--linen),0 2px 6px #000a}
 @media(max-height:560px){.pl>.face{top:0;width:28px;height:28px;margin-left:-76px}}
 @media(min-width:900px) and (min-height:561px){.pl .nm .face{display:inline-block}.pl>.face{display:none}}
+/* Всичко е по средата: договорът спрямо екрана, а обявата спрямо играча */
+.sc{margin-right:auto}.con{position:absolute;left:50%;top:0;bottom:0;transform:translateX(-50%);width:max-content;max-width:calc(100% - 232px)}
+.p1 .say,.p3 .say{min-width:100%;text-align:center}
+@media(min-width:900px) and (min-height:561px){.con{max-width:calc(100% - 480px)}.p1 .say,.p3 .say{left:50%;right:auto;min-width:0;transform:translateX(-50%)}}
+body.belot:has(.game){background:var(--deep)}
