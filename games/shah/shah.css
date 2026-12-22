@@ -110,6 +110,25 @@ fieldset.wide{grid-template-columns:1fr;gap:5px}
 @media(max-height:560px) and (min-aspect-ratio:1/1){.game{--s:min(calc(100dvh - 8px),calc(100vw - 260px))}.who{min-height:38px}.who b{font-size:16px}.side{height:calc(var(--s) - 76px);padding:8px}.acts .btn{min-height:44px;font-size:15px}
   .home{grid-template-rows:auto auto}}
 
+/* оценка: на телефон лежи под дъската, на широк екран стои до нея; моят цвят е отляво или отдолу */
+.game.has-ev{--s:min(100vw,calc(100dvh - 280px - env(safe-area-inset-top)));grid-template:"up" 46px "bd" auto "ev" 18px "dn" 46px "sd" minmax(150px,1fr)/var(--s)}
+.ev{grid-area:ev;position:relative;overflow:hidden;background:#0b090f;box-shadow:inset 0 0 0 1px #6f5f8c;font:900 15px/1 var(--fx);margin-top:3px}
+.ev i{position:absolute;inset:0 auto 0 0;width:var(--w);background:#f1e9da;transition:width .5s,height .5s}
+.ev::after{content:"";position:absolute;inset:0 auto 0 50%;width:2px;margin-left:-1px;background:var(--red)}
+.ev b{position:absolute;inset:0 6px 0 auto;display:grid;place-items:center;color:var(--linen)}
+.ev.up b{inset:0 auto 0 6px;color:var(--ink)}
+.ev.flip i{inset:0 0 0 auto}.ev.flip b{inset:0 auto 0 6px}.ev.flip.up b{inset:0 6px 0 auto}
+.side{position:relative}.msg{padding:0 40px;line-height:1.15;min-height:34px;display:grid;place-items:center}
+.evb{position:absolute;top:2px;right:12px;width:44px;height:44px;display:grid;place-items:center;background:none;border-radius:4px;color:var(--soft)}
+.evb svg{width:26px;fill:none;stroke:currentColor;stroke-width:1.800;stroke-linecap:round;stroke-linejoin:round}.evb[aria-pressed=true]{color:var(--gold)}
+@media(min-aspect-ratio:1/1){
+  .game.has-ev{--s:min(calc(100dvh - 24px),calc(100vw - 334px));gap:0 12px;grid-template:"ev bd up" auto "ev bd sd" minmax(0,1fr) "ev bd dn" auto/22px var(--s) minmax(236px,340px)}
+  .ev{margin:0;height:var(--s);align-self:start}.ev i,.ev.flip i{inset:auto 0 0;width:auto;height:var(--w)}.ev.flip i{inset:0 0 auto}
+  .ev::after{inset:50% 0 auto;width:auto;height:2px;margin:-1px 0 0}
+  .ev b,.ev.flip.up b{inset:6px 0 auto}.ev.up b,.ev.flip b{inset:auto 0 6px}
+}
+@media(max-height:560px) and (min-aspect-ratio:1/1){.game.has-ev{--s:min(calc(100dvh - 8px),calc(100vw - 294px))}}
+
 /* прозорци */
 dialog{border:0;border-radius:4px;background:var(--linen);color:var(--ink);padding:22px;width:min(460px,calc(100% - 24px));max-height:calc(100% - 32px);overflow:auto;box-shadow:0 16px 50px #000a}
 dialog::backdrop{background:#1d1a22b0}

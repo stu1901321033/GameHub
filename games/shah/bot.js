@@ -148,9 +148,9 @@
   }
   /** Най-добрият ход в позиция p. zs = ключовете на предишните позиции, за да се виждат повторенията. */
   function best(p, level, ms, zs = []) {
-    const o = LEVEL[level] || LEVEL.mid; let ls = legal(p);
+    const o = typeof level === 'object' ? level : LEVEL[level] || LEVEL.mid; let ls = legal(p);
     if (!ls.length) return null;
-    if (ls.length === 1) return ls[0];
+    if (ls.length === 1 && !o.on) return ls[0];
     path = zs.concat(p.z1); kill = []; hist.fill(0); nodes = 0; stop = now() + (ms || o.ms);
     let pick = ls[0];
     try {
@@ -173,13 +173,29 @@
           } finally { path.pop(); undo(p, u); }
           if (s > a) { a = s; bm = m; pick = m; }
         }
+        if (o.on) o.on(d, a);
         if (Math.abs(a) > MATE - 200 || now() > stop - (ms || o.ms) * .45) break;
       }
     } catch (e) { if (e !== HALT) throw e; }
     return pick;
   }
 
-  root.ShahBot = { choose, best };
+  /** Оценка на позицията след k полухода: { cp } в стотни от пешка или { mate } в ходове, плюс е за белите.
+      on се вика с все по-точна оценка; връща се последната. */
+  function rate(str, k, ms, on) {
+    const R = E.replay(str), p = E.after(R.list, k), t = p.t; let r = { cp: 0 };
+    if (!legal(p).length) r = inCheck(p) ? { mate: 0, w: -t } : r;
+    else if (!E.dead(p)) best(p, { depth: 30, noise: 0, ms, on(d, a) {
+      const n = MATE - Math.abs(a); r = n < 200 ? { mate: Math.ceil(n / 2), w: a > 0 ? t : -t } : { cp: Math.round(a * t) };
+      if (on && d > 3) on(r);
+    } }, ms, R.zs.slice(0, k));
+    return r;
+  }
+
+  root.ShahBot = { choose, best, rate };
   if (typeof module !== 'undefined') module.exports = root.ShahBot;
-  else if (typeof importScripts === 'function') root.onmessage = ({ data: d }) => root.postMessage({ id: d.id, m: choose(d.str, d.level) });
+  else if (typeof importScripts === 'function') root.onmessage = ({ data: d }) => {
+    if (d.k === undefined) return root.postMessage({ id: d.id, m: choose(d.str, d.level) });
+    root.postMessage({ id: d.id, end: true, r: rate(d.str, d.k, d.ms, r => root.postMessage({ id: d.id, r })) });
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

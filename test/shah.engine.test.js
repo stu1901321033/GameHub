@@ -73,6 +73,15 @@ test('ботът довежда до мат с дама и с топ', () => {
     assert.ok(E.inCheck(p) && !E.legal(p).length, `${f}: няма мат след ${n}`);
   }
 });
+test('оценката е от страната на белите и вижда мат', () => {
+  const at = (G, k = E.plies(G)) => Bot.rate(G.m, k, 250);
+  assert.ok(Math.abs(at(E.create()).cp) < 80);
+  const Q = run('e2e4 d7d5 e4d5 d8d5 b1c3 a7a6 c3d5'); assert.ok(at(Q).cp > 600); assert.ok(Math.abs(at(Q, 1).cp) < 120, 'стара позиция');
+  const B = run('e2e4 e7e5 d1h5 g8f6 a2a3 f6h5'); assert.ok(at(B).cp < -600);
+  assert.deepEqual(at(run('f2f3 e7e5 g2g4')), { mate: 1, w: -1 }); assert.deepEqual(at(run('f2f3 e7e5 g2g4 d8h4')), { mate: 0, w: -1 });
+  assert.deepEqual(at(run('e2e4 e7e5 f1c4 b8c6 d1h5 g8f6')), { mate: 1, w: 1 });
+  const m = Q.m; at(Q); assert.equal(E.replay(m).list.length, 7);
+});
 test('цели игри между ботове: свършват, силният бие лесния', () => {
   let pts = 0; const why = {};
   for (let g = 0; g < 6; g++) {

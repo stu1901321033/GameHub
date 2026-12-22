@@ -18,7 +18,7 @@
   const WHY = { mate: 'Шах и мат', pat: 'Пат: няма позволен ход, а царят не е под шах', dead: 'Фигурите не стигат за мат', rep: 'Позицията се повтори три пъти', fifty: '50 хода без вземане и без ход с пешка', agree: 'Реми по съгласие', resign: 'Предаване', flag: 'Времето свърши', flagdraw: 'Времето свърши, но другият е останал само с цар' };
 
   const pick = (k, list, d) => { const v = store.get(k, d); return list.some(x => x[0] === v) ? v : d; };
-  const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); }, level: pick('level', LEVELS, 'mid'), side: pick('side', SIDES, '0'), time: pick('time', TIMES, '0'), sound: store.get('sound', true) !== false, fx: store.get('fx', true) !== false };
+  const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); }, level: pick('level', LEVELS, 'mid'), side: pick('side', SIDES, '0'), time: pick('time', TIMES, '0'), sound: store.get('sound', true) !== false, fx: store.get('fx', true) !== false, ev: store.get('ev', false) === true };
   Fx.set(me.sound, me.fx);
   let S = { at: 'home' };            // състояние на екрана
   let host = null, link = null;      // host: аз водя играта; link: връзка към домакин
@@ -54,6 +54,38 @@
     }
     if (!wk) return here();
     return new Promise(ok => { const id = ++wkN; wait4.set(id, { ok, here }); wk.postMessage({ id, str, level }); });
+  }
+
+  // ================= оценка =================
+  // Отделна фонова нишка, за да не бави бота. Смята се само последно поисканата позиция.
+  let ew, evBusy = false, evNext = null, evNow = { cp: 0 }; const evals = new Map();
+  /** Докато тече игра с приятел, оценката е скрита: би била подсказка. */
+  const evFair = v => v.kind !== 'net' || v.G.ph === 'over';
+  function evRun() {
+    if (evBusy || !evNext) return;
+    const { key, str, k } = evNext; evNext = null; evBusy = true;
+    const got = (r, end) => { if (end) { evals.set(key, r); if (evals.size > 600) evals.delete(evals.keys().next().value); evBusy = false; } if (!evNext) evPaint(key, r); if (end) evRun(); };
+    const here = () => setTimeout(() => got(ShahBot.rate(str, k, 120), true), 30);
+    if (ew === undefined) try { ew = new Worker('games/shah/bot.js'); } catch { ew = null; }
+    if (!ew) return here();
+    ew.onmessage = ({ data }) => got(data.r, !!data.end);
+    ew.onerror = () => { ew = null; here(); };
+    ew.postMessage({ id: 0, str, k, ms: 600 });
+  }
+  const evKey = () => { const a = E.split(view.G.m), k = look ?? a.length; return [a.slice(0, k).join(''), k]; };
+  /** Показва последната известна оценка и иска нова, ако позицията е друга. */
+  function evaluate() {
+    const e = app.querySelector('.ev'); if (!e) { evNext = null; return; }
+    evSet(e, evNow); const [key, k] = evKey(), r = evals.get(key);
+    if (r) { evNext = null; e.getBoundingClientRect(); evPaint(key, r); } else { evNext = { key, str: view.G.m, k }; evRun(); }
+  }
+  function evPaint(key, r) { const e = active && view && view.G && app.querySelector('.ev'); if (e && evKey()[0] === key) evSet(e, evNow = r); }
+  function evSet(e, r) {
+    const m = r.mate !== undefined, up = m ? r.w > 0 : r.cp >= 0, x = Math.abs(r.cp) / 100, num = x.toFixed(1).replace('.', ',');
+    // Колко вероятно е да спечелят белите; до мат лентата не се запълва докрай.
+    e.style.setProperty('--w', (m ? up ? 100 : 0 : Math.max(4, Math.min(96, 100 / (1 + Math.exp(-.0037 * r.cp))))) + '%');
+    e.classList.toggle('up', up); e.querySelector('b').textContent = m ? r.mate ? 'М' + r.mate : '#' : x >= 9.95 ? Math.round(x) : num;
+    e.setAttribute('aria-label', 'Оценка: ' + (m ? `${up ? 'белите' : 'черните'} ${r.mate ? `дават мат в ${r.mate} ${r.mate === 1 ? 'ход' : 'хода'}` : 'дадоха мат'}` : num === '0,0' ? 'равна позиция' : `${up ? 'белите' : 'черните'} са по-добре с ${num}`));
   }
 
   // ================= домакин =================
@@ -152,7 +184,7 @@
     if (link) link.publish({ u: uid, n: me.name, a: { ...a, id: uid + Date.now().toString(36) + ++actN } });
   }
   const myName = () => { me.name = clean(document.getElementById('name')?.value ?? me.name) || 'Играч'; return me.name; };
-  const enter = () => { S = { at: 'game' }; view = null; sel = -1; flipped = false; hid = 0; look = null; ahead = null; shown = { m: '' }; };
+  const enter = () => { S = { at: 'game' }; view = null; sel = -1; flipped = false; hid = 0; look = null; ahead = null; shown = { m: '' }; evNow = { cp: 0 }; };
   function solo() {
     const my = { k: 'me', n: myName() }, bot = { k: 'bot', n: BOTS[me.level], level: me.level }, black = me.side === 'r' ? Math.random() < .5 : me.side === '1';
     enter(); host = new Host('solo', black ? [bot, my] : [my, bot], null, ''); host.start();
@@ -291,8 +323,9 @@
     else if (host && gone && !gone.sub) acts = b('sub', 'Бот вместо него', 'main') + b('menu', 'Меню');
     else acts = (net ? b('draw', G.offer === my ? 'Предложено реми' : 'Предложи реми', '', lost || !E.canOffer(G, my)) : b('back', 'Върни ход', '', !backN(G, v.kind, my))) + b('menu', 'Меню');
     const moves = R.list.length ? R.list.map((x, i) => `${i & 1 ? '' : `<li><span>${(i >> 1) + 1}.</span>`}<button data-do="look" data-x="${i + 1}" class="${i === at - 1 ? 'now' : ''}" ${i === at - 1 ? 'aria-current="true"' : ''}>${x.san}</button>${i & 1 ? '</li>' : ''}`).join('') : '<li class="none">Още няма ходове</li>';
-    return `<section class="game">${strip(1 - low, 'up')}<div class="board" role="group" aria-label="Шахматна дъска">${cells}</div>${strip(low, 'dn')}
-      <div class="side"><p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}</p><div class="log"><button class="st" data-do="step" data-x="-1" aria-label="Предишен ход" ${at ? '' : 'disabled'}><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><ol class="moves" aria-label="Ходове">${moves}</ol><button class="st" data-do="step" data-x="1" aria-label="Следващ ход" ${look === null ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button></div><div class="acts">${acts}</div></div></section>`;
+    const fair = evFair(v), ev = fair && me.ev;
+    return `<section class="game ${ev ? 'has-ev' : ''}">${ev ? `<div class="ev ${low ? 'flip' : ''}" role="img"><i></i><b></b></div>` : ''}${strip(1 - low, 'up')}<div class="board" role="group" aria-label="Шахматна дъска">${cells}</div>${strip(low, 'dn')}
+      <div class="side"><p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}</p>${fair ? `<button class="evb" data-do="ev" aria-pressed="${me.ev}" aria-label="Оценка на позицията" title="Оценка на позицията"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v17M7 21h10M4 7h16M4 7l-2.500 7a3 3 0 0 0 5 0zM20 7l-2.500 7a3 3 0 0 0 5 0z"/></svg></button>` : ''}<div class="log"><button class="st" data-do="step" data-x="-1" aria-label="Предишен ход" ${at ? '' : 'disabled'}><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><ol class="moves" aria-label="Ходове">${moves}</ol><button class="st" data-do="step" data-x="1" aria-label="Следващ ход" ${look === null ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button></div><div class="acts">${acts}</div></div></section>`;
   }
 
   /** Оставащо време на място i по часовника на това устройство. */
@@ -342,7 +375,7 @@
       if (key) app.querySelector(key)?.focus({ preventScroll: true });
       follow();
     }
-    if (view && view.G && s >= 0) { slide(view.G); clocks(); }
+    if (view && view.G && s >= 0) { slide(view.G); clocks(); evaluate(); }
     // Името на раздела казва, че е мой ред, когато играя с приятел и гледам друго.
     document.title = S.at === 'game' && view && view.G && s >= 0 && view.kind === 'net' && canMove(view) ? 'Твой ред е · Шах' : 'Шах';
     results();
@@ -453,7 +486,7 @@
     open(`<div class="trio" aria-hidden="true">${w < 0 ? svg(6) + svg(-6) : svg(w ? -6 : 6)}</div><h2>${title}</h2><p>${why}. ${n === 1 ? 'Изигран е 1 ход' : `Изиграни са ${Math.ceil(n / 2)} ${Math.ceil(n / 2) === 1 ? 'ход' : 'хода'}`}.</p>${host && view.want ? `<p><b>${esc(clean(view.seats[1 - my].n))} иска нова игра.</b></p>` : ''}
       ${host ? `<button class="btn main" data-do="again">${loc ? 'Нова игра' : 'Нова игра с разменени цветове'}</button>` : `<button class="btn main" data-do="want" ${view.want ? 'disabled' : ''}>${view.want ? 'Поканата е пратена' : 'Искам нова игра'}</button>`}<button class="btn" data-do="close">Разгледай дъската</button><button class="btn ghost" data-do="leave">Излез</button>`, tag);
   }
-  const menu = () => open(`<h2>Меню</h2>${view.kind === 'net' ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="turn">Обърни дъската</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button><button class="btn" data-do="fx" aria-pressed="${me.fx}">Ефекти: ${me.fx ? 'включени' : 'изключени'}</button><button class="btn" data-do="rules">Правила</button>
+  const menu = () => open(`<h2>Меню</h2>${view.kind === 'net' ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="turn">Обърни дъската</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button><button class="btn" data-do="fx" aria-pressed="${me.fx}">Ефекти: ${me.fx ? 'включени' : 'изключени'}</button>${evFair(view) ? `<button class="btn" data-do="evm" aria-pressed="${me.ev}">Оценка: ${me.ev ? 'включена' : 'изключена'}</button>` : ''}<button class="btn" data-do="rules">Правила</button>
     <button class="btn" data-do="askres">Предай се</button><button class="btn" data-do="ask">Излез от играта</button><button class="btn main" data-do="close">Обратно към играта</button>`);
   const ask = () => open(`<h2>Да излезеш ли?</h2><p>${!view.G ? 'Масата ще се затвори за теб.' : view.kind !== 'net' ? 'Играта се запазва и можеш да я продължиш по-късно.' : host ? 'Ти си домакин, затова играта ще спре и за приятеля ти. Запазва се и можеш да я продължиш със същия код.' : 'Можеш да се върнеш със същия код.'}</p><button class="btn main" data-do="close">Остани</button><button class="btn ghost" data-do="leave">Излез</button>`);
   const rules = () => open(`<h2>Правила</h2><p>Белите започват. Печели който даде мат: царят е нападнат и няма как да се спаси.</p>
@@ -462,6 +495,7 @@
     <p>Ан пасан: пешка, минала с две полета до твоя пешка, може да се вземе веднага, сякаш е минала с едно.</p><p>Стигне ли пешка последния ред, става дама, топ, офицер или кон.</p>
     <h3>Реми</h3><p>При пат, при съгласие, при трикратно повторена позиция, след 50 хода без вземане и без ход с пешка, и когато фигурите не стигат за мат.</p>
     <h3>Часовник</h3><p>Тръгва, след като всеки направи по един ход. Свърши ли времето ти, губиш, освен ако другият е останал само с цар. Докато някой е без връзка, часовникът чака.</p>
+    <h3>Оценка</h3><p>Бутонът с везните показва кой е по-добре. 1,0 е предимство колкото една пешка, а М3 значи мат в 3 хода. В игра с приятел се вижда чак след края.</p>
     <h3>Запис на ходовете</h3><p>Ц цар, Д дама, Т топ, О офицер, К кон, x вземане, + шах, # мат, 0-0 рокада.</p><button class="btn main" data-do="close">Затвори</button>`);
   function toast(t) { document.querySelector('.toast')?.remove(); const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 2500); }
 
@@ -475,6 +509,7 @@
     resume() { const s = saved(); if (!s) return draw(); Hub.rename(s.seats); if (s.kind === 'net') return openTable(s); host = new Host(s.kind, s.seats, s.G, ''); enter(); shown = { m: s.G.m }; host.changed(); },
     time(x) { me.time = x; store.set('time', x); if (host && !host.G) { host.tc = +x; host.changed(); } else draw(); },
     sound() { me.sound = !me.sound; store.set('sound', me.sound); Fx.set(me.sound, me.fx); Fx.unlock(); Fx.play('move'); menu(); },
+    ev() { me.ev = !me.ev; store.set('ev', me.ev); draw(); }, evm() { DO.ev(); menu(); },
     fx() { me.fx = !me.fx; store.set('fx', me.fx); Fx.set(me.sound, me.fx); menu(); },
     want() { if (dlgFor.startsWith('res')) hid = 0; send({ k: 'want' }); },
     look(x) { sel = -1; look = +x >= E.plies(view.G) ? null : +x; draw(); }, now() { look = null; draw(); },

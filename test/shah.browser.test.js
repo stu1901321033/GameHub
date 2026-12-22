@@ -101,6 +101,17 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
   // Който е поискал по-малко движение, вижда само дъската.
   const rc = await ctx(phone, null, { reducedMotion: 'reduce' }), r = await page(rc); await r.click('[data-do=local]'); await mv(r, 'e2e4'); await mv(r, 'd7d5'); await mv(r, 'e4d5'); await sync([r], 3); await r.waitForTimeout(60); assert.equal(await r.locator('.shah-fx,.gone').count(), 0); await rc.close();
 
+  // ---------- оценка ----------
+  const vc = await ctx(phone), o = await page(vc), says = t => o.waitForFunction(x => new RegExp(x).test(document.querySelector('.ev')?.getAttribute('aria-label')), t, { timeout: 8000 });
+  await o.click('[data-do=local]'); assert.equal(await o.locator('.ev').count(), 0); await o.click('.evb'); await o.waitForSelector('.ev');
+  let z = 0; for (const m of ['e2e4', 'd7d5', 'e4d5', 'd8d5', 'b1c3', 'a7a6', 'c3d5']) { await mv(o, m); await sync([o], ++z); }
+  await says('белите са по-добре с ([6-9]|1[0-9]),'); await o.waitForTimeout(700); await shot(o, 'ev-phone');
+  for (const [w, h] of [[360, 640], [844, 390], [768, 1024], [1280, 800]]) { await o.setViewportSize({ width: w, height: h }); await fits(o); if (w > h) assert.ok(await o.evaluate(() => { const [a, b] = ['.ev', '.board'].map(q => document.querySelector(q).getBoundingClientRect()); return Math.abs(a.top - b.top) < 1 && Math.abs(a.bottom - b.bottom) < 1; }), 'лентата е колкото дъската'); await shot(o, 'ev-' + w); }
+  await o.setViewportSize(phone); await o.click('[data-do=look][data-x="1"]'); await says('с [01],|равна'); await o.click('[data-do=now]'); await says('белите са по-добре с ([6-9]|1[0-9]),');
+  await o.click('[data-do=menu]'); await o.click('[data-do=turn]'); await o.waitForSelector('.ev.flip'); await shot(o, 'ev-flip');
+  await o.reload(); await o.click('[data-do=resume]'); await o.waitForSelector('.ev'); await o.click('[data-do=menu]'); await o.click('[data-do=evm]'); await o.click('dialog [data-do=close]'); assert.equal(await o.locator('.ev').count(), 0);
+  console.log('оценка ок'); await vc.close();
+
   // ---------- двама приятели ----------
   async function pair(tag, init) {
     const ca = await ctx(phone, init), cb = init ? ca : await ctx({ width: 1100, height: 720 }), a = await page(ca), b = await page(cb);
@@ -111,7 +122,7 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
     await b.click('[data-do=seat]'); await a.waitForFunction(() => document.querySelectorAll('.seat')[1].classList.contains('me')); await a.click('[data-do=seat]');
     await a.waitForFunction(() => document.querySelectorAll('.seat')[0].classList.contains('me')); await shot(a, tag + '-lobby');
     await a.click('[data-do=time][data-x="10"]'); await b.getByText('По 10 минути на играч').waitFor(); await a.click('[data-do=start]'); await b.waitForSelector('.board');
-    const both = [a, b];
+    const both = [a, b]; await a.evaluate(() => localStorage.setItem('shah.ev', 'true')); assert.equal(await a.locator('.ev,.evb').count(), 0);
     await mv(a, 'e2e4'); await sync(both, 1); await mv(a, 'd2d4'); await drag(b, 'e7e5'); assert.equal(await b.locator('.moves button').count(), 2, 'гостът вижда хода си веднага'); await sync(both, 2);
     await mv(a, 'f1c4'); await sync(both, 3); await mv(b, 'b8c6'); await sync(both, 4);
     // Реми: предложение и отказ.
@@ -123,6 +134,7 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
     await a.waitForFunction(() => !document.querySelector('.who>small'), null, { timeout: 60000 }); await sync(both, 4);
     await mv(a, 'd1h5'); await sync(both, 5); await mv(b, 'g8f6'); await sync(both, 6); await mv(a, 'h5f7');
     if (SHOTS) { await b.waitForTimeout(1000); await b.screenshot({ path: `${SHOTS}/${tag}-mate.png` }); } await a.locator('dialog[open]').getByText('Победа!').waitFor(); await b.locator('dialog[open]').getByText('Загуба').waitFor(); await shot(b, tag + '-result');
+    assert.equal(await b.locator('.evb').count(), 1, 'след края оценката е позволена'); await a.waitForSelector('.ev'); await a.waitForFunction(() => document.querySelector('.ev').getAttribute('aria-label') === 'Оценка: белите дадоха мат');
     // Втора игра: цветовете се разменят, а изпаднал приятел може да се замести с бот.
     await b.click('dialog [data-do=want]'); await a.getByText('Мария иска нова игра.').waitFor(); await shot(a, tag + '-again'); await a.click('dialog [data-do=again]'); await b.waitForFunction(() => document.querySelector('.who.dn .dot.w') && !document.querySelector('dialog[open]')); await sync(both, 0);
     await mv(b, 'd2d4'); await sync(both, 1); await mv(a, 'd7d5'); await sync(both, 2);
