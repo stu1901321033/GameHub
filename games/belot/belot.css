@@ -30,7 +30,7 @@ button:disabled{cursor:default}
 .poster::after,.edge{content:"";display:block;height:32px;background:var(--band) center/32px 32px}
 .poster::after{position:absolute;inset:auto 0 0}
 .poster h1{font:900 clamp(96px,30vw,190px)/.8 var(--fx);position:relative;text-align:center}
-.fan{position:relative;width:min(300px,76vw);height:190px;margin-top:22px}
+.fan{position:relative;width:min(300px,76vw);height:190px;margin:22px auto 0}
 .fan .card{position:absolute;left:50%;top:4px;width:104px;margin-left:-52px;transform-origin:50% 150%;transform:rotate(calc((var(--i) - 1.5)*17deg))}
 .top{position:absolute;top:10px;right:12px;left:12px;display:flex;gap:8px;justify-content:flex-end;align-items:center;z-index:2;--claude-color:#fff8ec}
 .panel{background:var(--deep);padding:22px max(18px,calc(50vw - 230px)) max(22px,env(safe-area-inset-bottom));display:grid;gap:12px}
