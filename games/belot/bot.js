@@ -109,7 +109,7 @@
       }
       return { ev: ev / n, won: won / n };
     };
-    let pick = 'p', best = .5, min = .5;
+    let pick = 'p', best = -1.5, min = .45;
     if (G.con) {
       const now = test(G.con), ours = team(G.con.s) === me;
       // Обявилият обикновено е по-силен от случайна ръка, затова оценката се измества в негова полза.
