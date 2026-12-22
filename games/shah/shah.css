@@ -101,14 +101,14 @@ fieldset.wide{grid-template-columns:1fr;gap:5px}
 .do{flex:1;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
 .acts .btn{font-size:16px;padding:4px 6px}
 @media(min-aspect-ratio:1/1){
-  .game{--s:min(calc(100dvh - 24px),calc(100vw - 300px));align-content:center;gap:0 18px;grid-template:"bd up" auto "bd sd" minmax(0,1fr) "bd dn" auto/var(--s) minmax(236px,340px)}
+  .game{--s:min(calc(100dvh - var(--dock,0px) - 24px),calc(100vw - 300px));align-content:center;gap:0 18px;grid-template:"bd up" auto "bd sd" minmax(0,1fr) "bd dn" auto/var(--s) minmax(236px,340px)}
   .who{min-height:48px;padding:0 4px}.cap-l svg{width:17px}
   .side{width:auto;margin:0;border-radius:4px;padding:12px;height:calc(var(--s) - 96px)}
   .moves{display:block;overflow:auto;white-space:normal}.moves li,.moves li:first-child,.moves li:last-child{display:grid;grid-template-columns:34px 1fr 1fr;margin:0}.moves button{min-height:32px}
   .log{grid-template:minmax(0,1fr) 44px/1fr 1fr;min-height:0}.moves{grid-area:1/1/2/3}.st{grid-row:2}
   .moves .none{display:block!important}
 }
-@media(max-height:560px) and (min-aspect-ratio:1/1){.game{--s:min(calc(100dvh - 8px),calc(100vw - 260px))}.who{min-height:38px}.who b{font-size:16px}.side{height:calc(var(--s) - 76px);padding:8px}.acts .btn{min-height:44px;font-size:15px}
+@media(max-height:560px) and (min-aspect-ratio:1/1){.game{--s:min(calc(100dvh - var(--dock,0px) - 8px),calc(100vw - 260px))}.who{min-height:38px}.who b{font-size:16px}.side{height:calc(var(--s) - 76px);padding:8px}.acts .btn{min-height:44px;font-size:15px}
   .home{grid-template-rows:auto auto}}
 
 /* оценка: на телефон лежи под дъската, на широк екран стои до нея; моят цвят е отляво или отдолу */
@@ -121,12 +121,12 @@ fieldset.wide{grid-template-columns:1fr;gap:5px}
 .ev.flip i{inset:0 0 0 auto}.ev.flip b{inset:0 auto 0 6px}.ev.flip.up b{inset:0 6px 0 auto}
 .msg{line-height:1.15;min-height:34px;display:grid;place-items:center}
 @media(min-aspect-ratio:1/1){
-  .game.has-ev{--s:min(calc(100dvh - 24px),calc(100vw - 334px));gap:0 12px;grid-template:"ev bd up" auto "ev bd sd" minmax(0,1fr) "ev bd dn" auto/22px var(--s) minmax(236px,340px)}
+  .game.has-ev{--s:min(calc(100dvh - var(--dock,0px) - 24px),calc(100vw - 334px));gap:0 12px;grid-template:"ev bd up" auto "ev bd sd" minmax(0,1fr) "ev bd dn" auto/22px var(--s) minmax(236px,340px)}
   .ev{margin:0;height:var(--s);align-self:start}.ev i,.ev.flip i{inset:auto 0 0;width:auto;height:var(--w)}.ev.flip i{inset:0 0 auto}
   .ev::after{inset:50% 0 auto;width:auto;height:2px;margin:-1px 0 0}
   .ev b,.ev.flip.up b{inset:6px 0 auto}.ev.up b,.ev.flip b{inset:auto 0 6px}
 }
-@media(max-height:560px) and (min-aspect-ratio:1/1){.game.has-ev{--s:min(calc(100dvh - 8px),calc(100vw - 294px))}}
+@media(max-height:560px) and (min-aspect-ratio:1/1){.game.has-ev{--s:min(calc(100dvh - var(--dock,0px) - 8px),calc(100vw - 294px))}}
 
 /* прозорци */
 dialog{border:0;border-radius:4px;background:var(--linen);color:var(--ink);padding:22px;width:min(460px,calc(100% - 24px));max-height:calc(100% - 32px);overflow:auto;box-shadow:0 16px 50px #000a}
@@ -167,3 +167,6 @@ h2+p+.tcs{margin-top:12px}h2+p+.tcs button{font:700 17px/1 var(--f)}
 
 /* осем противника по сила, на два реда */
 .elo .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:2px}.elo .seg button{font:900 22px/1 var(--fx)}
+
+.side{position:relative}.side .msg{padding:0 50px}
+@media(max-aspect-ratio:1/1){body.talk-on .game{--s:min(100vw,max(230px,calc(100dvh - var(--dock,0px) - 250px)))}body.talk-on .game.has-ev{--s:min(100vw,max(230px,calc(100dvh - var(--dock,0px) - 268px)))}body.talk-on .game{grid-template-rows:46px auto 46px minmax(90px,1fr)}body.talk-on .game.has-ev{grid-template-rows:46px auto 18px 46px minmax(90px,1fr)}}

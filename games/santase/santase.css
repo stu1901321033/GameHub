@@ -93,3 +93,5 @@ dialog .btn{width:100%;margin-top:12px}dialog .btn:not(.main,.ghost){background:
 .tg[aria-pressed=false]{color:inherit;opacity:.62}
 .tg .no{stroke-width:2.600}
 .felt{position:relative}.tg.corner{position:absolute;z-index:4;right:6px;bottom:6px}
+
+.mr{position:relative}.mr .msg{padding:0 50px}.mr .talkb{top:-6px;left:0}.mr .talkb.chat{left:auto;right:0}

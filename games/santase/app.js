@@ -203,12 +203,12 @@
     return `<section class="game"><header class="bar">${Hub.back}<button class="m" data-do="score" aria-label="Резултат: ти ${G.sc[my]}, противникът ${G.sc[him]}"><b>${G.sc[my]} : ${G.sc[him]}</b></button>
       <div class="t">Коз ${K.suitSvg(G.trump)}</div>
       ${G.last ? '<button class="ic" data-do="last" aria-label="Последна ръка"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200"><rect x="3" y="7" width="11" height="16" rx="2"/><path d="M9 4l10 2.500-3 14"/></svg></button>' : ''}
-      ${Talk.btn}<button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>
+      <button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>
       <div class="who ${on(him)}"><span class="nm">${v.seats[him].f ? Hub.faceSvg(v.seats[him].f) : ''}${esc(name(v, him))}</span><span class="pt">${v.seats[him].on ? '' : 'няма връзка'}</span><span class="fanb" aria-hidden="true">${'<i class="bk"></i>'.repeat(n)}</span>${say(him)}</div>
       <div class="felt">${tog('sound', 'Звук', me.sound, 'corner')}<div class="tal ${G.closed !== null ? 'shut' : ''}">${G.left ? `${G.left > 1 ? '<i class="bk"></i>' : ''}${G.closed !== null ? '<i class="bk up"></i>' : `<div class="card up" role="img" aria-label="Открит коз: ${K.label(G.up)}">${K.svg(G.up)}</div>`}${G.closed === null ? `<span class="n" aria-label="Карти в талона">${G.left}</span>` : ''}` : ''}<p>${G.closed !== null ? `Затворил: ${G.closed === my ? 'ти' : esc(name(v, G.closed))}` : G.left ? '' : 'Талонът свърши'}</p></div>
       ${G.trick.map(x => `<div class="tr ${x.s === my ? 'i' : 'o'} ${win(x) ? 'win' : ''} ${old && old.trick.some(y => y.c === x.c) ? '' : 'new'}" role="img" aria-label="${esc(name(v, x.s))}: ${K.label(x.c)}"><div class="card">${K.svg(x.c)}</div></div>`).join('')}</div>
       <footer class="foot"><div class="who ${on(my)}"><span class="nm">${Hub.faceSvg(Hub.face())}Ти</span>${G.ph === 'play' || G.ph === 'trick' ? '<button class="enough" data-do="claim66">Стигат ми!</button>' : ''}${say(my)}<span class="acts">${swap ? '<button data-do="swap" aria-label="Смени деветката">Смени 9</button>' : ''}${close ? '<button data-do="close66">Затвори</button>' : ''}</span></div>
-      <p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}<span id="tick"></span></p>
+      <div class="mr">${Talk.btns(v.seats)}<p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}<span id="tick"></span></p></div>
       <div class="cards ${old ? '' : 'in'}">${sorted.map((c, i) => { const m = mine && led === undefined ? E.marriage(hand, c, G.trump, G.n) : 0; return `<div class="slot ${oldHand && !oldHand.includes(c) ? 'nw' : ''}" style="--i:${i}">${m ? `<em>${m}</em>` : ''}<button class="card ${mine ? can.includes(c) ? 'can' : 'no' : ''}" data-do="play" data-x="${c}" ${can.includes(c) ? '' : 'disabled'} aria-label="${K.label(c)}${m ? ', обява ' + m : ''}">${K.svg(c)}</button></div>`; }).join('')}</div></footer></section>`;
   }
 
@@ -217,7 +217,7 @@
     prev = view; view = v; const G = v.G, P = prev && prev.G;
     if (G && G.v !== turnV) { turnV = G.v; turnAt = Date.now() - (+v.t || 0); }
     if (G && P && G.v !== P.v && active) { const my = mySeat(v); const took = P.ph === 'trick' && G.ph !== 'trick'; if (G.trick.length > P.trick.length) sound('card'); if (took) sound('take'); if (G.ph === 'claim') sound((G.did.s === my ? Hub.face() : v.seats[G.did.s].f) === 'f' ? 'f' : 'm'); if (G.ph === 'play' && G.turn === my && !(P.ph === 'play' && P.turn === my)) sound('turn', took ? .35 : .12); }
-    draw(); tick(); if (active) Talk.show(v.code || 'santase', v.talk, host ? 'me' : uid);
+    draw(); tick(); if (active) Talk.show(v.code || 'santase', v.talk, host ? 'me' : uid, { send, phr: Talk.PHR });
   }
   function tick() {
     const e = document.getElementById('tick'), G = view && view.G; if (!e || !G) return;
@@ -311,7 +311,6 @@
     close() { shut(); draw(); },
     reset: () => open(`<h2>Отначало?</h2><p>Резултатът се нулира и картите се раздават наново.${view.multi ? ' Това важи за всички на масата.' : ''}</p><button class="btn main" data-do="close">Не, играй нататък</button><button class="btn ghost" data-do="reset2">Да, отначало</button>`),
     reset2: () => DO.again(),
-    talk: () => Talk.open({ open: h => open(h), close: () => DO.close(), send, phr: Talk.PHR, text: Talk.real(view.seats) }),
     ask: () => open(`<h2>Да излезеш ли?</h2><p>${host ? view.multi ? 'Ти си домакин, затова играта ще свърши и за другия.' : 'Играта няма да се запази.' : 'Бот ще играе вместо теб. Можеш да се върнеш със същия код.'}</p><button class="btn main" data-do="close">Остани</button><button class="btn ghost" data-do="leave">Излез</button>`),
     share() { navigator.share({ title: 'Сантасе', text: `Ела на маса ${view.code} в сантасето`, url: url() }).catch(() => {}); },
     async copy() { try { await navigator.clipboard.writeText(url()); toast('Линкът е копиран. Прати го на приятеля си.'); } catch { toast(url()); } }

@@ -90,9 +90,30 @@
     return order;
   }
 
-  const N = { easy: 3, hard: 44 }, MOST = 160, BUDGET = 110, now = () => performance.now();
+  /** Разумна ли е обявата с тези карти: никой не обявява боя, която няма, без коз без асо или всичко коз без вале. */
+  function sane(hand, t) {
+    const has = r => hand.filter(c => B.rank(c) === r).length;
+    if (t === 4) return has(7) >= 2 || (has(7) === 1 && has(3) >= 2);
+    if (t === 5) return has(4) >= 2 || (has(4) === 1 && has(2) + has(7) >= 2);
+    const my = hand.filter(c => suit(c) === t).map(c => B.rank(c)), J = my.includes(4), nine = my.includes(2);
+    return my.length >= 2 && (J || (nine && my.length >= 3) || my.length >= 4);
+  }
+  /** Каквото другите са обявили, издава картите им. Опитва няколко раздавания и взема първото, което отговаря на обявите. */
+  function guess(G, s, unseen, need, no) {
+    const said = [0, 1, 2, 3].filter(i => i !== s).map(i => [i, G.bids.filter(b => b.s === i && typeof b.b === 'number').map(b => b.b).pop()]).filter(x => x[1] !== undefined);
+    let h = sample(unseen, need, no);
+    for (let k = 0; said.length && k < 8; k++) {
+      const all = i => h[i].concat(G.log.filter(x => x.s === i).map(x => x.c));
+      if (said.every(([i, t]) => { const c = all(i); return t === 4 ? c.some(x => B.rank(x) === 7) : t === 5 ? c.some(x => B.rank(x) === 4) : c.filter(x => suit(x) === t).length >= 2 && c.some(x => suit(x) === t && (B.rank(x) === 4 || B.rank(x) === 2)); })) break;
+      h = sample(unseen, need, no);
+    }
+    return h;
+  }
+
+  // Три нива: колко раздавания пробва наум за карта и за обява и дали чете обявите на другите.
+  const LEVEL = { easy: { n: 2, most: 2, bids: 8 }, mid: { n: 16, most: 16, bids: 30 }, hard: { n: 60, most: 400, bids: 150, read: true } }, BUDGET = 220, now = () => performance.now();
   function chooseCard(G, s, level) {
-    const L = legal(G.hands[s], G.trick, G.con.t, s);
+    const L = legal(G.hands[s], G.trick, G.con.t, s), Q = LEVEL[level] || LEVEL.hard;
     if (L.length === 1) return L[0];
     const seen = new Set([...G.hands[s], ...G.log.map(x => x.c)]), unseen = ALL.filter(c => !seen.has(c));
     const no = impossible(G, unseen), need = G.hands.map((h, i) => i === s ? 0 : h.length);
@@ -101,8 +122,8 @@
     const tot = L.map(() => 0), me = team(s);
     // Силният бот пробва колкото повече раздавания, толкова по-добре, но спира, преди да забави телефона.
     const t0 = now();
-    for (let n = 0; level === 'easy' ? n < N.easy : n < N.hard || (n < MOST && now() - t0 < BUDGET); n++) {
-      const h = sample(unseen, need, no); h[s] = G.hands[s];
+    for (let n = 0; n < Q.n || (n < Q.most && now() - t0 < BUDGET); n++) {
+      const h = Q.read ? guess(G, s, unseen, need, no) : sample(unseen, need, no); h[s] = G.hands[s];
       L.forEach((c, i) => {
         const r = rollout({ hands: h.map(x => x.slice()), trick: G.trick.slice(), turn: s, raw: G.raw.slice(), tk: G.tk.slice(), t: G.con.t, left: 32 - G.log.length }, c);
         const f = B.score(G.con, r.raw, r.tk, dp, G.bel, G.hang);
@@ -115,9 +136,9 @@
 
   function chooseBid(G, s, level) {
     const opts = B.bidsFor(G, s), seen = new Set(G.hands[s]), unseen = ALL.filter(c => !seen.has(c)), me = team(s);
-    const n = level === 'easy' ? 10 : N.hard, lead = (G.dealer + 1) & 3;
+    const Q = LEVEL[level] || LEVEL.hard, n = Q.bids, lead = (G.dealer + 1) & 3;
     const deals = Array.from({ length: n }, () => {
-      const h = sample(unseen, [0, 1, 2, 3].map(i => i === s ? 3 : 8), null);
+      const nd = [0, 1, 2, 3].map(i => i === s ? 3 : 8), h = Q.read ? guess(G, s, unseen, nd, null) : sample(unseen, nd, null);
       h[s] = [...G.hands[s], ...h[s]];
       return { h, d: h.map(B.declarations) };
     });
@@ -140,12 +161,12 @@
       if (opts.includes('k') && now.won > .86 && now.ev > 12) { pick = 'k'; best = now.ev * 1.6; }
       if (opts.includes('r') && now.won > .9) return 'r';
     }
-    for (const t of opts) if (typeof t === 'number') {
+    for (const t of opts) if (typeof t === 'number' && sane(G.hands[s], t)) {
       const r = test({ t, s, m: 1 });
       if (r.won >= min && r.ev > best) { best = r.ev; pick = t; }
     }
     return pick;
   }
-  root.BelotBot = { sure, chooseBid, chooseCard };
+  root.BelotBot = { LEVEL, sane, sure, chooseBid, chooseCard };
   if (typeof module !== 'undefined') module.exports = root.BelotBot;
 })(typeof window !== 'undefined' ? window : globalThis);

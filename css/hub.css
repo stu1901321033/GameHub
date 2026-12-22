@@ -54,13 +54,18 @@ input:focus::placeholder{opacity:0!important}
   .game-tile h2{white-space:nowrap}.game-tile:not(.big) h2{font-size:clamp(36px,4vw,46px)}.candle{width:36px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
-/* Фрази и чат */
-.talkb{position:relative;flex:none;width:40px;min-height:44px;display:grid;place-items:center;background:none;border-radius:4px;color:inherit}
-.talk-new .talkb::after{content:"";position:absolute;top:8px;right:4px;width:11px;height:11px;border-radius:50%;background:#e0142f;box-shadow:0 0 0 2px #17121b}
-.talk-phr{display:grid;grid-template-columns:1fr 1fr;gap:8px}dialog .talk-phr .btn{margin:0;padding:6px 8px;min-height:46px;font-size:16px;line-height:1.15}
-.talk-row{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:8px}.talk-row input{min-height:48px;background:#fff;color:#17121b;border:1px solid #17121b66;border-radius:4px;padding:0 12px;font:600 17px/1 "Sofia Sans",system-ui,sans-serif;width:100%}dialog .talk-row .btn{margin:0;width:auto;padding:6px 16px}
-.talk-log{height:min(24vh,190px);overflow:auto;background:#17121b14;border-radius:4px;padding:8px 12px;display:flex;flex-direction:column;gap:5px}.talk-log p,dialog .talk-log p+p{margin:0;font-size:16px;line-height:1.3;overflow-wrap:anywhere}.talk-log .me b{color:#9e1128}.talk-log .none{color:#17121b99}.talk-log>:first-child{margin-top:auto}
-.talk-w{min-height:22px;margin:4px 0!important;font-size:15px;font-weight:700;color:#9e1128;text-align:center}
+/* Фрази и чат: два бутона до картите и панел под играта */
+.talkb{position:absolute;z-index:7;top:2px;left:6px;width:44px;height:44px;padding:0;border:0;display:grid;place-items:center;background:none;border-radius:4px;color:#ece2d0;cursor:pointer}.talkb.chat{left:auto;right:6px}.talkb[aria-expanded=true]{background:#dba84a;color:#17121b}
+.talk-new .talkb.chat::after{content:"";position:absolute;top:5px;right:3px;width:11px;height:11px;border-radius:50%;background:#e0142f;box-shadow:0 0 0 2px #17121b}
+body.talk-on #app{height:calc(100% - var(--dock,0px))}
+.talk-dock{position:fixed;z-index:14;left:0;right:0;bottom:0;background:#0d0a12;color:#ece2d0;border-top:2px solid #dba84a;padding:8px 10px max(8px,env(safe-area-inset-bottom));font:600 16px/1.3 "Sofia Sans",system-ui,sans-serif}.talk-in{position:relative;max-width:760px;margin:auto}
+.talk-dock button{font:inherit;color:inherit;border:0;cursor:pointer;border-radius:4px}.talk-dock button:focus-visible,.talk-dock input:focus-visible{outline:3px solid #dba84a;outline-offset:1px}
+.talk-x{position:absolute;z-index:1;top:0;right:0;width:44px;height:44px;display:grid;place-items:center;background:#0d0a12}.talk-x svg{width:20px}
+.talk-phr{display:flex;gap:8px;overflow-x:auto;padding-right:50px;scrollbar-width:none}.talk-phr button{flex:none;min-height:44px;padding:4px 14px;background:#ece2d0;color:#17121b;font-weight:700}
+.talk-log{height:74px;overflow:auto;padding-right:48px;display:flex;flex-direction:column;gap:3px}.talk-log p{margin:0;overflow-wrap:anywhere}.talk-log .me b{color:#dba84a}.talk-log .none{color:#a99fb0}.talk-log>:first-child{margin-top:auto}
+.talk-row{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:6px}.talk-row input{min-height:46px;width:100%;background:#ece2d0;color:#17121b;border:0;border-radius:4px;padding:0 12px;font:600 17px/1 "Sofia Sans",system-ui,sans-serif}.talk-dock .talk-go{background:#dba84a;color:#17121b;font-weight:800;padding:0 18px}
+.talk-w{margin:0;color:#ff8a94;font-weight:700;font-size:15px}.talk-w:empty{display:none}.talk-dock .talk-mute{background:none;min-height:36px;padding:0;font-size:14px;color:#b9aec0;text-decoration:underline;text-underline-offset:3px}
+@media(min-width:760px){.talk-phr{flex-wrap:wrap}.talk-log{height:110px}}@media(max-height:560px){.talk-log{height:44px}.talk-dock .talk-mute{display:none}}
 .talk-feed{position:fixed;z-index:30;left:50%;top:calc(env(safe-area-inset-top) + 74px);translate:-50% 0;width:max-content;max-width:min(420px,calc(100vw - 28px));display:grid;gap:6px;justify-items:center;pointer-events:none}
 .talk-feed p{margin:0;background:#ece2d0;color:#17121b;border-radius:4px;padding:8px 14px;font:600 17px/1.25 "Sofia Sans",system-ui,sans-serif;box-shadow:0 4px 18px #000a,inset 0 0 0 2px #dba84a;overflow-wrap:anywhere;animation:talk-in .2s}.talk-feed b{margin-right:4px}
 @keyframes talk-in{from{opacity:0;transform:translateY(-10px)}}

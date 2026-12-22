@@ -200,3 +200,5 @@ body.belot:has(.game){background:var(--deep)}
 .annp{position:absolute;z-index:6;left:50%;bottom:10px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);background:#050103e6;box-shadow:0 0 0 2px var(--gold);border-radius:4px;padding:8px 10px 10px;text-align:center}
 .annp p{font-weight:700;font-size:15px;margin-bottom:6px}.annp div{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.annp .btn{min-height:46px;padding:6px 14px;font-size:16px;font-weight:600}.annp .btn[aria-pressed=false]{background:#6d6167;color:#fff;text-decoration:line-through}.annp span{font-weight:800;white-space:nowrap;margin-left:3px}
 .table:has(.annp) .downb{bottom:118px}.ann span{font-weight:800}
+
+.hand{position:relative}.hand .msg{padding:0 50px}.seat.pick{box-shadow:0 0 0 3px var(--gold)}.seat.to{box-shadow:inset 0 0 0 2px var(--gold)}

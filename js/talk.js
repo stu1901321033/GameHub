@@ -35,19 +35,20 @@
   }
 
   // ---------- екран ----------
-  let table = null, seen = 0, log = [], mine = {}, now = null, mute = false, feed = null;
+  let table = null, seen = 0, log = [], mine = {}, now = null, mute = false, feed = null, dock = null, open = '';
   try { mute = localStorage.getItem('gamehub.mute') === '1'; } catch {}
   const line = m => `<p class="${m.me ? 'me' : ''}"><b>${esc(m.n)}</b> ${esc(m.t)}</p>`;
   const lines = () => log.length ? log.map(line).join('') : '<p class="none">Още няма съобщения.</p>';
-  /** Показва новите съобщения. id: коя маса, list: разговорът от домакина, me: 'me' или моето u; skip: фразите се показват от играта. */
-  function show(id, list, me, skip) {
+  /** Показва новите съобщения. id: коя маса, list: разговорът от домакина, me: 'me' или моето u; o: { send(действие), phr: фразите, skip: фразите се показват от играта }. */
+  function show(id, list, me, o) {
+    now = o;
     const first = table !== id; if (first) { table = id; seen = 0; log = []; document.body.classList.remove('talk-new'); }
     let fresh = false;
     for (const m of Array.isArray(list) ? list : []) {
       if (!(+m.i > seen)) continue; seen = +m.i; const own = m.w === me, e = { n: own ? 'Ти' : String(m.n || '').slice(0, 14), t: String(m.t || '').slice(0, LEN), me: own };
       if (mute && !own) continue;
       log.push(e); if (log.length > 60) log.shift(); fresh = true;
-      if (!first && !(skip && m.q)) pop(e);
+      if (!first && open !== 'chat' && !(o.skip && m.q)) pop(e);
     }
     if (!fresh) return;
     const box = document.getElementById('talk-log'); if (box) { box.innerHTML = lines(); box.scrollTop = 1e6; } else if (!first && !log[log.length - 1].me) document.body.classList.add('talk-new');
@@ -56,27 +57,44 @@
     if (!feed || !feed.isConnected) { feed = document.createElement('div'); feed.className = 'talk-feed'; feed.setAttribute('role', 'log'); document.body.append(feed); }
     const e = document.createElement('div'); e.innerHTML = line(m); const p = e.firstElementChild; feed.append(p); while (feed.children.length > 3) feed.firstElementChild.remove(); setTimeout(() => p.remove(), 5200);
   }
-  /** Отваря прозореца. o: { open(html), close(), send(действие), phr, text } */
-  function open(o) {
-    now = o; document.body.classList.remove('talk-new');
-    o.open(`<h2>Кажи на масата</h2>${o.text ? `<div class="talk-log" id="talk-log" role="log" aria-label="Чат">${lines()}</div><div class="talk-row"><input type="text" id="talk-in" maxlength="${LEN}" autocomplete="off" enterkeyhint="send" placeholder="Напиши съобщение" aria-label="Съобщение до масата"><button class="btn main" data-talk="send">Прати</button></div>` : ''}
-      <p class="talk-w" id="talk-w" role="status"></p><div class="talk-phr">${o.phr.map((t, i) => `<button class="btn" data-talk="phr" data-x="${i}">${esc(t)}</button>`).join('')}</div>
-      ${o.text ? `<button class="btn ghost" data-talk="mute">${mute ? 'Покажи съобщенията на другите' : 'Скрий съобщенията на другите'}</button>` : ''}<button class="btn ghost" data-talk="close">Затвори</button>`);
+  // Панелът е под играта, а не прозорец върху нея: играта се свива с височината му и продължава да се вижда.
+  const X = '<button class="talk-x" data-talk="close" aria-label="Затвори"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>';
+  const size = new ResizeObserver(() => { if (dock) document.body.style.setProperty('--dock', dock.offsetHeight + 'px'); });
+  /** Клавиатурата покрива долния край на екрана: панелът се качва над нея. */
+  const lift = () => { if (dock) { const v = visualViewport; dock.style.bottom = v ? Math.max(0, innerHeight - v.height - v.offsetTop) + 'px' : 0; } };
+  if (window.visualViewport) for (const t of ['resize', 'scroll']) visualViewport.addEventListener(t, lift);
+  function close() { if (!dock) return; size.disconnect(); dock.remove(); dock = null; open = ''; document.body.classList.remove('talk-on'); document.body.style.removeProperty('--dock'); mark(); }
+  const mark = () => document.querySelectorAll('.talkb').forEach(b => b.setAttribute('aria-expanded', b.dataset.x === open));
+  function toggle(what) {
+    if (open === what) return close(); close(); if (!now) return;
+    open = what; dock = document.createElement('section'); dock.className = 'talk-dock ' + what; dock.setAttribute('aria-label', what === 'chat' ? 'Чат' : 'Бързи фрази');
+    dock.innerHTML = what === 'chat' ? `<div class="talk-in">${X}<div class="talk-log" id="talk-log" role="log" aria-label="Чат">${lines()}</div><p class="talk-w" id="talk-w" role="status"></p>
+        <div class="talk-row"><input type="text" id="talk-in" maxlength="${LEN}" autocomplete="off" enterkeyhint="send" placeholder="Напиши съобщение" aria-label="Съобщение до масата"><button class="talk-go" data-talk="send">Прати</button></div>
+        <button class="talk-mute" data-talk="mute">${muteText()}</button></div>`
+      : `<div class="talk-in">${X}<p class="talk-w" id="talk-w" role="status"></p><div class="talk-phr">${now.phr.map((t, i) => `<button data-talk="phr" data-x="${i}">${esc(t)}</button>`).join('')}</div></div>`;
+    document.body.append(dock); document.body.classList.add('talk-on'); if (what === 'chat') document.body.classList.remove('talk-new'); size.observe(dock); lift(); mark();
     const b = document.getElementById('talk-log'); if (b) b.scrollTop = 1e6;
   }
+  const muteText = () => mute ? 'Покажи съобщенията на другите' : 'Скрий съобщенията на другите';
   function say(a, t) {
     const ms = gate(mine, t, Date.now(), 200), w = document.getElementById('talk-w');
     if (ms) { if (w) w.textContent = `Не толкова бързо. Изчакай ${Math.ceil(ms / 1000)} сек.`; return false; }
     if (w) w.textContent = ''; now.send(a); return true;
   }
-  const text = () => { const e = document.getElementById('talk-in'), t = tidy(e && e.value); if (t && say({ k: 'txt', t }, t)) e.value = ''; if (e) e.focus(); };
+  const text = () => { const e = document.getElementById('talk-in'), t = tidy(e && e.value); if (t && say({ k: 'txt', t }, t)) e.value = ''; };
+  // Бутонът „Прати“ не взема фокуса: ако клавиатурата е отворена, остава, ако не е, не се отваря.
+  document.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('.talk-go')) e.preventDefault(); });
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('[data-talk]'); if (!b || !now) return; const k = b.dataset.talk;
-    if (k === 'close') now.close(); else if (k === 'send') text();
-    else if (k === 'phr') { if (say({ k: 'phr', x: +b.dataset.x }, now.phr[b.dataset.x])) now.close(); }
-    else if (k === 'mute') { mute = !mute; try { localStorage.setItem('gamehub.mute', mute ? '1' : '0'); } catch {} b.textContent = mute ? 'Покажи съобщенията на другите' : 'Скрий съобщенията на другите'; }
+    if (k === 'open') toggle(b.dataset.x); else if (k === 'close') close(); else if (k === 'send') text();
+    else if (k === 'phr') { if (say({ k: 'phr', x: +b.dataset.x }, now.phr[b.dataset.x])) close(); }
+    else if (k === 'mute') { mute = !mute; try { localStorage.setItem('gamehub.mute', mute ? '1' : '0'); } catch {} b.textContent = muteText(); }
   });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'talk-in' && now) { e.preventDefault(); text(); } });
-  window.Talk = { PHR, gate, tidy, act, show, open, real, muted: () => mute, list: h => (h.talk || []).slice(-KEEP),
-    btn: '<button class="ic talkb" data-do="talk" aria-label="Фрази и чат" title="Фрази и чат"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h18v13H12l-5 4v-4H4z"/><path d="M9 10h8M9 13.500h5" stroke-linecap="round" stroke-width="1.800"/></svg></button>' };
+  // Излизане от играта: бутоните ги няма, значи и панелът трябва да си отиде.
+  setInterval(() => { if (dock && !document.querySelector('.talkb')) close(); }, 300);
+  const btn = (x, label, path) => `<button class="talkb ${x}" data-talk="open" data-x="${x}" aria-expanded="${open === x}" aria-label="${label}" title="${label}"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${path}</svg></button>`;
+  window.Talk = { PHR, gate, tidy, act, show, close, real, muted: () => mute, list: h => (h.talk || []).slice(-KEEP),
+    /** Бутоните до картите: фрази вляво, чат вдясно, само когато на масата има друг човек. Слагат се в блок с position:relative. */
+    btns: seats => btn('phr', 'Бързи фрази', '<path d="M4 5h18v13H12l-5 4v-4H4z"/><path d="M14 7.500l-3.500 4.500h5L12 16" stroke-width="1.900"/>') + (real(seats) ? btn('chat', 'Чат', '<path d="M4 5h18v13H12l-5 4v-4H4z"/><path d="M9 10h8M9 13.500h5" stroke-width="1.900"/>') : '') };
 })();

@@ -48,7 +48,7 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
     await b.click('.seat.free'); await shot(a, tag + '-lobby');
     await a.click('[data-do=start]'); await b.waitForSelector('.game'); await shot(b, tag + '-desk');
     // Реплика от госта стига до домакина.
-    await b.click('[data-do=talk]'); await shot(b, tag + '-chat'); await b.click('[data-talk=phr][data-x="5"]');
+    await b.click('.talkb.phr'); await shot(b, tag + '-chat'); await b.click('[data-talk=phr][data-x="5"]');
     await a.locator('.say.chat', { hasText: 'Наздраве!' }).waitFor({ timeout: 4000 }); await shot(a, tag + '-say');
     if (!init) {
       // Никой не играе: броячът се появява, после ходът се изиграва сам.
@@ -87,6 +87,9 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
     for (const p of [b, c, d]) { await p.fill('#code', code); await p.click('[data-do=join]'); await p.waitForSelector('.seat.me'); }
     for (const p of ps) await p.getByText('4 от 4 играчи').waitFor();
     const e = await page(one || await ctx(phone)); await e.fill('#name', 'Пети'); await e.fill('#code', code); await e.click('[data-do=join]'); await e.getByText('Масата е пълна').waitFor(); await e.close();
+    // Домакинът мести другите: избира Ели, после мястото на Гошо, и обратно.
+    const order = () => a.evaluate(() => [...document.querySelectorAll('.seat b')].map(x => x.textContent).join()), o0 = await order(), put = async (x, y) => { await a.locator('.seat', { hasText: x }).click(); await a.waitForSelector('.seat.pick'); await a.locator('.seat', { hasText: y }).click(); };
+    await put('Ели', 'Гошо'); await a.waitForFunction(o => [...document.querySelectorAll('.seat b')].map(x => x.textContent).join() !== o, o0); assert.equal((await order()).split(',').sort().join(), o0.split(',').sort().join()); await put('Ели', 'Гошо'); await a.waitForFunction(o => [...document.querySelectorAll('.seat b')].map(x => x.textContent).join() === o, o0); await d.waitForTimeout(300);
     // b е партньор на a; d иска мястото на b: първо отказ, после съгласие.
     const was = [await team(b), await team(d)]; assert.notEqual(was[0], was[1]);
     const ask = () => d.locator('.seat', { hasText: 'Мария' }).click();

@@ -150,3 +150,5 @@ dialog .btn.ghost{color:var(--ink);box-shadow:inset 0 0 0 2px #1d1a2240}
 .tg .no{stroke-width:2.600}
 @media(max-height:560px) and (min-aspect-ratio:1/1){.bar0{flex-wrap:wrap}.bar0 .tgs{order:1;width:100%}}
 @media(max-width:400px){.tg[data-do=buzz]{display:none}}
+
+.foot{position:relative}.foot .msg{padding:0 50px}.foot .talkb{top:-4px;left:0}.foot .talkb.chat{left:auto;right:0}

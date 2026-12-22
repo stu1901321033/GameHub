@@ -107,3 +107,14 @@ test('анонсите и белотът са по желание и се бро
   const v = h => E.declarations(h).map(d => d.v).sort((a, b) => a - b);
   assert.deepEqual([v([0, 1, 2]), v([0, 1, 2, 3]), v([0, 1, 2, 3, 4]), v([0, 1, 2, 3, 4, 5]), v([7, 15, 23, 31]), v([2, 10, 18, 26]), v([4, 12, 20, 28]), v([0, 8, 16, 24]), v([0, 1, 2, 3, 4, 5, 6, 7])], [[20], [50], [100], [100], [100], [150], [200], [], [20, 100]]);
 });
+
+test('бот не обявява боя, която няма, без коз без асо и всичко коз без вале', () => {
+  const E = require('../games/belot/engine.js'), Bot = require('../games/belot/bot.js'); let n = 0;
+  for (let i = 0; i < 160; i++) {
+    const G = E.create(151), lv = ['easy', 'mid', 'hard'][i % 3]; if (i % 2) E.bid(G, G.turn, 'p');
+    while (G.ph === 'bid') { const s = G.turn, h = G.hands[s], b = Bot.chooseBid(G, s, lv); assert.ok(E.bidsFor(G, s).includes(b));
+      if (typeof b === 'number') { n++; assert.ok(b === 4 ? h.some(c => E.rank(c) === 7) : b === 5 ? h.some(c => E.rank(c) === 4) : h.filter(c => E.suit(c) === b).length >= 2, lv + ' ' + b + ' ' + h); }
+      E.bid(G, s, b); }
+  }
+  assert.ok(n > 60, 'обяви: ' + n);
+});
