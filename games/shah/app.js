@@ -1,6 +1,6 @@
 /* Шах: екрани и водене на играта. */
 (function () {
-  const E = Shah;
+  const E = Shah, Fx = ShahFx;
   let active = false;
   const app = document.getElementById('app'), dlg = document.getElementById('dlg');
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -18,7 +18,8 @@
   const WHY = { mate: 'Шах и мат', pat: 'Пат: няма позволен ход, а царят не е под шах', dead: 'Фигурите не стигат за мат', rep: 'Позицията се повтори три пъти', fifty: '50 хода без вземане и без ход с пешка', agree: 'Реми по съгласие', resign: 'Предаване', flag: 'Времето свърши', flagdraw: 'Времето свърши, но другият е останал само с цар' };
 
   const pick = (k, list, d) => { const v = store.get(k, d); return list.some(x => x[0] === v) ? v : d; };
-  const me = { name: clean(store.get('name', '')), level: pick('level', LEVELS, 'mid'), side: pick('side', SIDES, '0'), time: pick('time', TIMES, '0'), sound: store.get('sound', true) !== false };
+  const me = { name: clean(store.get('name', '')), level: pick('level', LEVELS, 'mid'), side: pick('side', SIDES, '0'), time: pick('time', TIMES, '0'), sound: store.get('sound', true) !== false, fx: store.get('fx', true) !== false };
+  Fx.set(me.sound, me.fx);
   let S = { at: 'home' };            // състояние на екрана
   let host = null, link = null;      // host: аз водя играта; link: връзка към домакин
   let view = null;                   // последното показано състояние
@@ -53,18 +54,6 @@
     }
     if (!wk) return here();
     return new Promise(ok => { const id = ++wkN; wait4.set(id, { ok, here }); wk.postMessage({ id, str, level }); });
-  }
-
-  // ================= звук =================
-  let ac;
-  /** Почукване на дърво: ход, вземане, край. */
-  function knock(kind) {
-    if (!me.sound) return;
-    try {
-      ac ||= new AudioContext(); if (ac.state === 'suspended') ac.resume();
-      const hit = (at, f, vol) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = 'triangle'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f / 2.5, t + .07); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + .1); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .12); };
-      if (kind === 'end') { hit(0, 330, .3); hit(.16, 262, .3); hit(.32, 196, .35); } else { hit(0, kind === 'take' ? 300 : 420, .35); if (kind === 'take') hit(.06, 240, .35); }
-    } catch {}
   }
 
   // ================= домакин =================
@@ -210,7 +199,7 @@
     draw();
   }
   /** Излиза от играта. Недовършената остава запазена при този, който я води. */
-  function quit() { if (host) host.close(); if (link) link.close(); host = link = view = early = null; lost = invited = false; sel = -1; dlgFor = ''; dlg.close(); S = { at: 'home' }; }
+  function quit() { Fx.clear(); if (host) host.close(); if (link) link.close(); host = link = view = early = null; lost = invited = false; sel = -1; dlgFor = ''; dlg.close(); S = { at: 'home' }; }
   function leave() { quit(); Hub.setHash('shah'); draw(); }
   const wake = async () => { try { await navigator.wakeLock.request('screen'); } catch {} };
   document.addEventListener('visibilitychange', () => { if (active && !document.hidden && (link || host?.kind === 'net')) wake(); });
@@ -275,10 +264,11 @@
     const all = mine ? E.legal(p) : [], ch = E.inCheck(p) ? p.k[p.t > 0 ? 0 : 1] : -1, last = seen[seen.length - 1], cap = captured(seen, p);
     if (sel >= 0 && !all.some(m => (m & 63) === sel)) sel = -1;
     const to = new Set(all.filter(m => (m & 63) === sel).map(m => m >> 6 & 63));
+    const fell = G.ph === 'over' && G.res.w >= 0 && look === null ? p.k[1 - G.res.w] : -1;
     const cells = Array.from({ length: 64 }, (_, n) => {
       const s = low ? 63 - n : n, x = p.b[s], own = all.some(m => (m & 63) === s), c = ((s ^ s >> 3) & 1) ? 'dk' : 'lt';
       const lab = `${E.sqName(s)}${x ? ', ' + PIECE[Math.abs(x)][x > 0 ? 0 : 1] : ''}${to.has(s) ? ', възможен ход' : ''}${s === ch ? ', под шах' : ''}`;
-      return `<button class="sq ${c} ${last && ((last.m & 63) === s || (last.m >> 6 & 63) === s) ? 'last' : ''} ${s === sel ? 'sel' : ''} ${to.has(s) ? x || (s === p.e && Math.abs(p.b[sel]) === 1) ? 'hit' : 'to' : ''} ${s === ch ? 'chk' : ''} ${own ? 'own' : ''}" data-do="sq" data-x="${s}" tabindex="${s === foc ? 0 : -1}" aria-label="${lab}" ${s === sel ? 'aria-pressed="true"' : ''}>${n % 8 === 0 ? `<i class="rk">${8 - (s >> 3)}</i>` : ''}${n > 55 ? `<i class="fl">${'abcdefgh'[s & 7]}</i>` : ''}${x ? svg(x) : ''}</button>`;
+      return `<button class="sq ${c} ${last && ((last.m & 63) === s || (last.m >> 6 & 63) === s) ? 'last' : ''} ${s === sel ? 'sel' : ''} ${to.has(s) ? x || (s === p.e && Math.abs(p.b[sel]) === 1) ? 'hit' : 'to' : ''} ${s === ch ? 'chk' : ''} ${own ? 'own' : ''}" data-do="sq" data-x="${s}" tabindex="${s === foc ? 0 : -1}" aria-label="${lab}" ${s === sel ? 'aria-pressed="true"' : ''}>${n % 8 === 0 ? `<i class="rk">${8 - (s >> 3)}</i>` : ''}${n > 55 ? `<i class="fl">${'abcdefgh'[s & 7]}</i>` : ''}${x ? s === fell ? svg(x).replace('class="', 'class="fell ') : svg(x) : ''}</button>`;
     }).join('');
     const strip = (i, cls) => { const s = v.seats[i], on = G.ph === 'play' && t === i; return `<div class="who ${cls} ${on ? 'on' : ''}"><span class="dot ${i ? 'b' : 'w'}" role="img" aria-label="${i ? 'Черни' : 'Бели'}"></span><b>${esc(name(i))}</b>${s.k === 'net' && !s.on ? `<small>${s.sub ? 'играе бот' : 'няма връзка'}</small>` : ''}<span class="cap-l" role="img" aria-label="Взети фигури: ${cap.took[i].length}">${[...new Set(cap.took[i])].map(x => { const n = cap.took[i].filter(y => y === x).length; return `${svg(x)}${n > 1 ? `<small>${n}</small>` : ''}`; }).join('')}${cap.lead[i] ? `<em>+${cap.lead[i]}</em>` : ''}</span>${G.tc ? `<time class="clk" data-s="${i}"></time>` : ''}</div>`; };
     const gone = v.seats.find(s => s.k === 'net' && !s.on), net = v.kind === 'net', offered = net && G.offer === 1 - my;
@@ -307,15 +297,25 @@
 
   /** Оставащо време на място i по часовника на това устройство. */
   const left = i => Math.max(0, view.G.tm[i] - (view.run && view.G.ph === 'play' && E.turn(view.G) === i ? Date.now() - view.at : 0));
+  let beat = -1;
   function clocks() {
     if (!active || !view || !view.G || !view.G.tc) return;
     app.querySelectorAll('.clk').forEach(e => { const ms = left(+e.dataset.s), s = Math.ceil(ms / 1000), t = `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; if (e.textContent !== t) e.textContent = t; e.classList.toggle('low', s <= 20); });
+    // Последните секунди се чуват само за този, чието време тече.
+    const i = E.turn(view.G), s = Math.ceil(left(i) / 1000); if (!view.run || view.G.ph !== 'play' || i !== mySeat(view)) return;
+    if (s !== beat) { if (s === 20) Fx.play('warn'); else if (s <= 10 && s > 0) Fx.play('tick'); beat = s; }
   }
   setInterval(clocks, 250);
   function show(v) {
-    if (view && view.G && v.G && v.G.m !== view.G.m) { look = null; if (E.replay(v.G.m)) { const n = E.split(v.G.m).length; if (n > E.split(view.G.m).length) knock(v.G.ph === 'over' ? 'end' : E.replay(v.G.m).list[n - 1].x ? 'take' : 'move'); } }
-    else if (view && view.G && v.G && view.G.ph === 'play' && v.G.ph === 'over') { look = null; knock('end'); }
+    const was = view, a = was && was.G, b = v.G;
+    if (a && b && (a.m !== b.m || (a.ph === 'play' && b.ph === 'over'))) look = null;
     v.at = Date.now(); view = v; draw();
+    if (!b || mySeat(v) < 0) return;
+    // Звук за всичко, което не е ход; ходовете се озвучават в slide, когато фигурата кацне.
+    if (!b.m && b.ph === 'play' && (a ? a.m || a.ph === 'over' : was || v.kind !== 'net')) Fx.play('start');
+    else if (a && a.ph === 'play' && b.ph === 'over' && a.m === b.m) finale(b, 0);
+    else if (a && a.m.length > b.m.length) Fx.play('back');
+    else if (v.kind === 'net' && a && ((b.offer === 1 - mySeat(v) && a.offer !== b.offer) || (host && v.want && !was.want))) Fx.play('offer');
   }
   /** Държи показания ход във видимата част на списъка. */
   function follow() {
@@ -349,14 +349,38 @@
   }
   const cell = s => app.querySelector(`.sq[data-x="${s}"]`);
   let dropped = false;
-  /** Плъзга току-що преместената фигура. */
+  /** Плъзга току-що преместената фигура, а при кацането пуска звука и ефекта на хода. */
   function slide(G) {
-    const was = shown.m; shown = { m: G.m };
-    if (dropped) { dropped = false; return; }
-    if (!G.m.startsWith(was) || E.split(G.m).length !== E.split(was).length + 1 || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
-    const m = E.replay(G.m).list.at(-1).m, f = m & 63, to = m >> 6 & 63;
-    const go = (a, b) => { const A = cell(a), B = cell(b), g = B && B.querySelector('svg'); if (!g || !g.animate) return; const x = A.getBoundingClientRect(), y = B.getBoundingClientRect(); B.style.zIndex = 3; g.animate([{ transform: `translate(${x.left - y.left}px,${x.top - y.top}px)` }, { transform: 'none' }], { duration: 190, easing: 'ease-out' }).onfinish = () => { B.style.zIndex = ''; }; };
-    go(f, to); if (m >> 16) go(to > f ? f + 3 : f - 4, to > f ? f + 1 : f - 1);
+    const was = shown.m, drop = dropped; shown = { m: G.m }; dropped = false;
+    if (!G.m.startsWith(was) || E.split(G.m).length !== E.split(was).length + 1) return;
+    const R = E.replay(G.m), { m, x } = R.list.at(-1), f = m & 63, to = m >> 6 & 63, castle = m >> 16, hit = m >> 15 & 1 ? to + (to > f ? -8 : 8) : to;
+    const fly = Fx.live() && !drop, knight = Math.abs(R.p.b[to]) === 2 && !(m >> 12), time = fly ? knight ? 260 : 190 : 0;
+    const go = (a, b, hop) => {
+      const A = cell(a), B = cell(b), g = B && B.querySelector('svg:not(.gone)'); if (!g || !g.animate) return;
+      const p = A.getBoundingClientRect(), q = B.getBoundingClientRect(), dx = p.left - q.left, dy = p.top - q.top; B.style.zIndex = 3;
+      // Конят прескача, другите се плъзгат.
+      g.animate([{ transform: `translate(${dx}px,${dy}px)` }, ...(hop ? [{ transform: `translate(${dx / 2}px,${dy / 2 - q.height * .35}px) scale(1.22)` }] : []), { transform: 'none' }], { duration: time, easing: hop ? 'ease-in-out' : 'ease-out' }).onfinish = () => { B.style.zIndex = ''; };
+    };
+    // Взетата фигура остава на мястото си, докато другата стигне до нея.
+    if (x && fly) { const c = cell(hit); c.insertAdjacentHTML('afterbegin', svg(x).replace('class="', 'class="gone ')); const e = c.firstElementChild; setTimeout(() => e.remove(), time); }
+    if (fly) { go(f, to, knight); if (castle) go(to > f ? f + 3 : f - 4, to > f ? f + 1 : f - 1); }
+    const v = G.v; setTimeout(() => {
+      if (!active || !view || !view.G || look !== null) return;
+      const box = s => cell(s)?.getBoundingClientRect(), chk = E.inCheck(R.p) && view.G.m === G.m;
+      Fx.play(castle ? 'castle' : x ? 'take' : 'move');
+      if (x && box(hit)) { Fx.shatter(box(hit), x > 0, Math.min(1, WORTH[Math.abs(x)] / 9)); Fx.buzz(14); }
+      if (m >> 12 & 7 && box(to)) { Fx.light(box(to)); Fx.play('promo', .06); }
+      if (chk) { const k = R.p.k[R.p.t > 0 ? 0 : 1]; if (box(k)) Fx.ring(box(k)); Fx.buzz([20, 40, 20]); if (G.ph === 'play') Fx.play('check', .05); }
+      if (G.ph === 'over' && view.G.v === v) finale(G, .35);
+    }, Math.max(0, time - 15));
+  }
+  /** Краят на играта: царят пада, после жарава за победа или пепел за загуба. */
+  function finale(G, after) {
+    const w = G.res.w, bd = app.querySelector('.board'), k = app.querySelector('.sq svg.fell'), lost = w >= 0 && view.kind !== 'local' && w !== mySeat(view);
+    Fx.play(w < 0 ? 'draw' : lost ? 'loss' : 'win', after);
+    if (!bd || !Fx.live()) return;
+    if (k) k.animate([{ transform: 'none' }, { transform: 'rotate(-7deg)', offset: .25 }, { transform: 'rotate(88deg)', offset: .7 }, { transform: 'rotate(74deg)', offset: .84 }, { transform: 'rotate(80deg)' }], { duration: 700, delay: after * 500, easing: 'ease-in', fill: 'backwards' });
+    if (w >= 0) Fx[lost ? 'ash' : 'embers'](bd.getBoundingClientRect());
   }
 
   // ================= местене =================
@@ -365,6 +389,13 @@
     const { p } = E.replay(view.G.m), all = E.legal(p), ms = all.filter(m => (m & 63) === sel && (m >> 6 & 63) === s);
     if (sel >= 0 && ms.length) return ms.length > 1 ? promote(ms, p.t) : move(ms[0]);
     foc = s; sel = s !== sel && all.some(m => (m & 63) === s) ? s : -1; draw();
+    if (sel >= 0) return Fx.play('pick');
+    // Моя фигура, която не може да мърда: поклаща се. Ако е заради шах, светва царят.
+    if (p.b[s] * p.t > 0 && !all.some(m => (m & 63) === s)) {
+      Fx.play('no'); const k = p.k[p.t > 0 ? 0 : 1], g = cell(s)?.querySelector('svg');
+      if (Fx.live() && g) g.animate([0, -7, 7, -4, 0].map(x => ({ transform: `translateX(${x}%)` })), 260);
+      if (E.inCheck(p) && k !== s) Fx.ring(cell(k).getBoundingClientRect());
+    }
   }
   function move(m) { sel = -1; draw(); send({ k: 'play', x: E.enc(m) }); }
   function promote(ms, t) {
@@ -405,15 +436,15 @@
     if (!G || G.ph !== 'over' || my < 0) { if (dlgFor.startsWith('res')) shut(); return; }
     const tag = 'res' + G.v + (view.want ? 'w' : ''); if (dlgFor === tag || hid === G.v) return;
     // Първо се вижда последният ход, после прозорецът.
-    if (endV !== G.v) { endV = G.v; endT = Date.now(); if (dlgFor) shut(); setTimeout(() => { if (active) results(); }, 950); }
-    if (Date.now() - endT < 900) return;
+    if (endV !== G.v) { endV = G.v; endT = Date.now(); if (dlgFor) shut(); setTimeout(() => { if (active) results(); }, Fx.live() ? 1750 : 950); }
+    if (Date.now() - endT < (Fx.live() ? 1700 : 900)) return;
     const w = G.res.w, n = E.replay(G.m).list.length, loc = view.kind === 'local';
     const title = w < 0 ? 'Реми' : loc ? `Печелят ${w ? 'черните' : 'белите'}` : w === my ? 'Победа!' : 'Загуба';
     const why = G.res.why === 'resign' && !loc ? w === my ? `${esc(clean(view.seats[1 - my].n))} се предаде` : 'Ти се предаде' : WHY[G.res.why] || '';
     open(`<div class="trio" aria-hidden="true">${w < 0 ? svg(6) + svg(-6) : svg(w ? -6 : 6)}</div><h2>${title}</h2><p>${why}. ${n === 1 ? 'Изигран е 1 ход' : `Изиграни са ${Math.ceil(n / 2)} ${Math.ceil(n / 2) === 1 ? 'ход' : 'хода'}`}.</p>${host && view.want ? `<p><b>${esc(clean(view.seats[1 - my].n))} иска нова игра.</b></p>` : ''}
       ${host ? `<button class="btn main" data-do="again">${loc ? 'Нова игра' : 'Нова игра с разменени цветове'}</button>` : `<button class="btn main" data-do="want" ${view.want ? 'disabled' : ''}>${view.want ? 'Поканата е пратена' : 'Искам нова игра'}</button>`}<button class="btn" data-do="close">Разгледай дъската</button><button class="btn ghost" data-do="leave">Излез</button>`, tag);
   }
-  const menu = () => open(`<h2>Меню</h2>${view.kind === 'net' ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="turn">Обърни дъската</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button><button class="btn" data-do="rules">Правила</button>
+  const menu = () => open(`<h2>Меню</h2>${view.kind === 'net' ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="turn">Обърни дъската</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button><button class="btn" data-do="fx" aria-pressed="${me.fx}">Ефекти: ${me.fx ? 'включени' : 'изключени'}</button><button class="btn" data-do="rules">Правила</button>
     <button class="btn" data-do="askres">Предай се</button><button class="btn" data-do="ask">Излез от играта</button><button class="btn main" data-do="close">Обратно към играта</button>`);
   const ask = () => open(`<h2>Да излезеш ли?</h2><p>${!view.G ? 'Масата ще се затвори за теб.' : view.kind !== 'net' ? 'Играта се запазва и можеш да я продължиш по-късно.' : host ? 'Ти си домакин, затова играта ще спре и за приятеля ти. Запазва се и можеш да я продължиш със същия код.' : 'Можеш да се върнеш със същия код.'}</p><button class="btn main" data-do="close">Остани</button><button class="btn ghost" data-do="leave">Излез</button>`);
   const rules = () => open(`<h2>Правила</h2><p>Белите започват. Печели който даде мат: царят е нападнат и няма как да се спаси.</p>
@@ -434,7 +465,8 @@
     open: () => openTable(), join: () => join(document.getElementById('code').value), table: x => join(x),
     resume() { const s = saved(); if (!s) return draw(); if (s.kind === 'net') return openTable(s); host = new Host(s.kind, s.seats, s.G, ''); enter(); shown = { m: s.G.m }; host.changed(); },
     time(x) { me.time = x; store.set('time', x); if (host && !host.G) { host.tc = +x; host.changed(); } else draw(); },
-    sound() { me.sound = !me.sound; store.set('sound', me.sound); knock('move'); menu(); },
+    sound() { me.sound = !me.sound; store.set('sound', me.sound); Fx.set(me.sound, me.fx); Fx.unlock(); Fx.play('move'); menu(); },
+    fx() { me.fx = !me.fx; store.set('fx', me.fx); Fx.set(me.sound, me.fx); menu(); },
     want() { if (dlgFor.startsWith('res')) hid = 0; send({ k: 'want' }); },
     look(x) { sel = -1; look = +x >= E.plies(view.G) ? null : +x; draw(); }, now() { look = null; draw(); },
     step(x) { const n = E.plies(view.G); DO.look(Math.max(0, (look ?? n) + +x)); },
@@ -446,6 +478,7 @@
     resign() { shut(); send({ k: 'resign' }); },
     async copy() { try { await navigator.clipboard.writeText(url()); toast('Линкът е копиран. Прати го на приятеля си.'); } catch { toast(url()); } }
   };
+  for (const t of ['pointerdown', 'pointerup', 'keydown']) document.addEventListener(t, () => { if (active) Fx.unlock(); });
   document.addEventListener('click', e => { const b = active && e.target.closest('[data-do]'); if (mute && b?.dataset.do === 'sq') { mute = false; return; } if (b && !b.disabled) DO[b.dataset.do](b.dataset.x); });
   document.addEventListener('keydown', e => {
     if (!active) return;

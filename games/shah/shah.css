@@ -68,6 +68,9 @@ fieldset.wide{grid-template-columns:1fr;gap:5px}
 .sq.sel{--q:#c79a45!important}
 .sq.chk{background:radial-gradient(circle,#ff4a5f 25%,var(--q) 75%)}
 .sq svg{width:88%;height:88%;position:relative;pointer-events:none}
+.sq svg.gone{position:absolute;inset:6%}
+.sq svg.fell{transform:rotate(80deg);transform-origin:50% 62%}
+.shah-fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:15}
 .sq.own{cursor:grab}
 .sq.drag{z-index:5;cursor:grabbing}.sq.drag svg{filter:drop-shadow(0 6px 5px #0006)}
 .sq.to::after{content:"";position:absolute;width:30%;height:30%;border-radius:50%;background:#3d0a16c0}

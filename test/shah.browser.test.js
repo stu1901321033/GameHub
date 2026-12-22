@@ -67,6 +67,35 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
   assert.ok((await l.locator('.moves').innerText()).includes('exd6')); assert.ok((await l.locator('.moves').innerText()).includes('0-0')); await shot(l, 'local');
   console.log('двама тук ок'); await lc.close();
 
+  // ---------- звуци и ефекти ----------
+  const ec = await ctx(phone), e = await page(ec), heard = () => e.evaluate(() => { const a = window.HEARD; window.HEARD = []; return a; });
+  // Всеки звук се чува, не пращи и затихва.
+  const lev = await e.evaluate(async () => {
+    const o = {}; for (const k of ['pick', 'move', 'take', 'castle', 'check', 'promo', 'win', 'loss', 'draw', 'start', 'offer', 'back', 'no', 'warn', 'tick']) {
+      const c = new OfflineAudioContext(1, 44100 * 6, 44100); ShahFx.score(c, c.destination, k, .05); const d = (await c.startRendering()).getChannelData(0); let pk = 0, end = 0, last = 0;
+      d.forEach((v, i) => { v = Math.abs(v); if (v > pk) pk = v; if (v > .01) last = i; if (i > 44100 * 5.8 && v > end) end = v; }); o[k] = [pk, end, last / 44100]; } return o; });
+  if (SHOTS) console.log(Object.entries(lev).map(([k, v]) => `${k} ${v[0].toFixed(2)}/${v[2].toFixed(1)}s`).join('  '));
+  for (const k in lev) { assert.ok(lev[k][0] > .02 && lev[k][0] < 1, `${k}: сила ${lev[k][0]}`); assert.ok(lev[k][1] < .01, `${k} не затихва`); }
+  // Двадесетият ход звучи колкото втория (при първия изравняването на силата още загрява).
+  const same = await e.evaluate(async () => { const c = new OfflineAudioContext(1, 44100 * 63, 44100); for (let i = 0; i < 20; i++) ShahFx.score(c, c.destination, 'take', .05 + i * 3); const d = (await c.startRendering()).getChannelData(0), en = i => { let x = 0; for (let j = 44100 * 3 * i; j < 44100 * 3 * (i + 1); j++) x += d[j] * d[j]; return x; }; return en(19) / en(1); });
+  assert.ok(same > .7 && same < 1.4, 'звукът се променя с ходовете: ' + same);
+  await e.evaluate(() => { window.HEARD = []; const f = ShahFx.play; ShahFx.play = (k, a) => { if (k !== 'pick') HEARD.push(k); f(k, a); }; });
+  await e.click('[data-do=local]'); assert.deepEqual(await heard(), ['start']); let q = 0;
+  const say = async (m, want, name) => { await mv(e, m); await sync([e], ++q); await e.waitForTimeout(name ? 330 : 300); if (name && SHOTS) await e.screenshot({ path: `${SHOTS}/${name}.png` }); assert.deepEqual(await heard(), want, m); };
+  await say('e2e4', ['move']); await say('d7d5', ['move']); await say('e4d5', ['take'], 'fx-take'); await say('d8d5', ['take']); await say('g1f3', ['move']); await say('d5e4', ['move', 'check'], 'fx-check');
+  await sq(e, 'a2').click(); assert.deepEqual(await heard(), ['no']); await say('f1e2', ['move']); await say('e4c2', ['take']); await say('e1g1', ['castle']); await say('c2d1', ['take']);
+  await e.click('[data-do=back]'); assert.deepEqual(await heard(), ['back']); await e.waitForFunction(() => !document.querySelector('.shah-fx,.gone'), null, { timeout: 5000 });
+  await e.click('[data-do=menu]'); await e.click('[data-do=fx]'); await e.click('dialog [data-do=close]'); --q; await say('c2d1', ['take']); assert.equal(await e.locator('.shah-fx').count(), 0, 'ефектите са изключени');
+  await e.click('[data-do=menu]'); await e.click('[data-do=fx]'); await e.click('[data-do=askres]'); await e.click('[data-do=resign]'); await e.waitForTimeout(900); assert.deepEqual(await heard(), ['win']);
+  assert.equal(await e.locator('.sq svg.fell').count(), 1); if (SHOTS) await e.screenshot({ path: `${SHOTS}/fx-win.png` });
+  await e.click('dialog [data-do=again]'); q = 0; await heard();
+  // Произвеждане и мат.
+  for (const m of ['g2g4', 'h7h5', 'g4h5', 'g7g6', 'h5g6', 'h8h6', 'g6g7', 'h6h5']) { await mv(e, m); await sync([e], ++q); } await e.waitForTimeout(300); await heard();
+  await mv(e, 'g7f8'); await e.click('dialog [data-do=promo] >> nth=0'); await sync([e], ++q); await e.waitForTimeout(520); if (SHOTS) await e.screenshot({ path: `${SHOTS}/fx-promo.png` }); assert.deepEqual(await heard(), ['take', 'promo', 'check']);
+  console.log('ефекти ок'); await ec.close();
+  // Който е поискал по-малко движение, вижда само дъската.
+  const rc = await ctx(phone, null, { reducedMotion: 'reduce' }), r = await page(rc); await r.click('[data-do=local]'); await mv(r, 'e2e4'); await mv(r, 'd7d5'); await mv(r, 'e4d5'); await sync([r], 3); await r.waitForTimeout(60); assert.equal(await r.locator('.shah-fx,.gone').count(), 0); await rc.close();
+
   // ---------- двама приятели ----------
   async function pair(tag, init) {
     const ca = await ctx(phone, init), cb = init ? ca : await ctx({ width: 1100, height: 720 }), a = await page(ca), b = await page(cb);
@@ -88,7 +117,7 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
     await a.reload(); await a.waitForSelector('#name'); await a.click('[data-do=resume]'); await a.waitForSelector('.board', { timeout: 60000 });
     await a.waitForFunction(() => !document.querySelector('.who>small'), null, { timeout: 60000 }); await sync(both, 4);
     await mv(a, 'd1h5'); await sync(both, 5); await mv(b, 'g8f6'); await sync(both, 6); await mv(a, 'h5f7');
-    await a.locator('dialog[open]').getByText('Победа!').waitFor(); await b.locator('dialog[open]').getByText('Загуба').waitFor(); await shot(b, tag + '-result');
+    if (SHOTS) { await b.waitForTimeout(1000); await b.screenshot({ path: `${SHOTS}/${tag}-mate.png` }); } await a.locator('dialog[open]').getByText('Победа!').waitFor(); await b.locator('dialog[open]').getByText('Загуба').waitFor(); await shot(b, tag + '-result');
     // Втора игра: цветовете се разменят, а изпаднал приятел може да се замести с бот.
     await b.click('dialog [data-do=want]'); await a.getByText('Мария иска нова игра.').waitFor(); await shot(a, tag + '-again'); await a.click('dialog [data-do=again]'); await b.waitForFunction(() => document.querySelector('.who.dn .dot.w') && !document.querySelector('dialog[open]')); await sync(both, 0);
     await mv(b, 'd2d4'); await sync(both, 1); await mv(a, 'd7d5'); await sync(both, 2);
