@@ -15,7 +15,7 @@
   const clean = n => String(n ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 14);
   const BOTS = ['Бай Ганчо', 'Пенка', 'Митко', 'Стоянка', 'Васко', 'Радка', 'Гошо', 'Цонка', 'Пешо', 'Минка', 'Дядо Йоцо', 'Кера', 'Тошо', 'Злата', 'Кольо', 'Невена', 'Рангел'];
   const ROOM_MAX = 6; // в Claude цялото състояние трябва да е под 4 KB
-  const me = { name: clean(store.get('name', '')) };
+  const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); } };
   const CONF = { n: 10, deck: 'classic', min: 3, ev: true, own: null };
   const conf0 = () => { const c = { ...CONF, ...store.get('conf', {}) }; if (!V.DECKS[c.deck] && !(c.deck === 'own' && c.own)) c.deck = 'classic'; c.n = Math.min(V.MAX, Math.max(V.MIN, c.n | 0)); return c; };
   let S = { at: 'home' }, host = null, link = null, view = null, book = { g: null, l: [] };
@@ -99,13 +99,13 @@
         if (!this.G) { if (this.seats.length >= V.MAX) return; this.seats.push(seat); this.conf.n = Math.max(this.conf.n, this.seats.length); i = this.seats.length - 1; }
         else {
           // По време на игра влиза само излязъл играч със същото име, за да не научи нов човек чужда роля.
-          i = this.seats.findIndex(x => x.k === 'net' && !x.on && x.n === n); if (i < 0) return;
+          i = this.seats.findIndex(x => x.k === 'net' && !x.on && (x.raw ?? x.n) === n); if (i < 0) return;
           this.seats[i] = seat;
         }
         dirty = true;
       }
       const s = this.seats[i];
-      if (!s.on || s.pid !== pid || s.n !== n) { Object.assign(s, { on: true, pid, n }); dirty = true; }
+      if (!s.on || s.pid !== pid || s.raw !== n) { Object.assign(s, { on: true, pid, raw: n, n: Hub.unique(n, this.seats.filter(x => x !== s)) }); dirty = true; }
       if (dirty) this.changed();
       let acts = m.a;
       if (Net.inClaude) { if (!m.e) return; try { acts = await T.open(await this.key(s), String(m.e)); } catch { return; } }
@@ -154,7 +154,7 @@
     }
     if (S.at === 'game') { lost = false; show(s); } else early = s;
   }
-  const myName = () => { me.name = clean(document.getElementById('name')?.value ?? me.name) || 'Играч'; store.set('name', me.name); return me.name; };
+  const myName = () => { me.name = clean(document.getElementById('name')?.value ?? me.name) || 'Играч'; return me.name; };
   const newCode = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
   function solo() { host = new Host(false, [{ k: 'me', n: myName() }], null, '', conf0()); S = { at: 'game' }; view = null; host.changed(); }
   async function openTable(saved) {
@@ -198,15 +198,15 @@
   const seg = (k, opts, v) => `<span class="seg">${opts.map(([x, t]) => `<button type="button" data-do="${k}" data-x="${x}" aria-pressed="${x === v}">${t}</button>`).join('')}</span>`;
   const row = [0, 1, 2, 3, 4].map(i => A.house(i, i === 2 ? 'foe' : '')).join('');
   const scene = x => `<div class="poster"><i class="moon"></i>${A.sky}<div class="wolf" aria-hidden="true"><svg viewBox="0 0 200 142"><path d="M62 142l5-34-12-46 25 17q9-6 20-6t20 6l25-17-12 46 5 34z" fill="#050409"/><path d="M61 69l5 21 10-12zM139 69l-5 21-10-12z" fill="#4b1430"/><path d="M78 96l14 5-12 4zM122 96l-14 5 12 4z" fill="#e0142f"/><path d="M91 119q9-5 18 0l-9 9z" fill="#4b5396"/><path d="M84 131l4 6 4-6 4 6 4-6 4 6 4-6 4 6 4-6" fill="none" stroke="#fff8ec" stroke-width="2.500" stroke-linejoin="round"/></svg></div><div class="street" aria-hidden="true">${row}</div>${x}</div>`;
-  /** Отворен е линк за покана: само името и един бутон. */
+  /** Отворен е линк за покана: само прякорът и един бутон. */
   const invite = () => `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}<p class="inv">Канят те на маса</p><p class="code">${esc(joinCode)}</p>
-      <label>Твоето име<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Играч" value="${esc(me.name)}"></label>
+      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>
       <button class="btn main" data-do="accept">Седни на масата</button><button class="btn ghost" data-do="decline">Към началото</button>`;
   function home() {
     const sv = store.get('save', null);
     return `<section class="home">${scene(`<div class="top"><a class="link" href="#">Всички игри</a><button class="link" data-do="roles">Роли</button><button class="link" data-do="rules">Правила</button></div><h1>Върколак</h1>`)}
       <div class="panel">${invited ? invite() : `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
-      <label>Твоето име<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Играч" value="${esc(me.name)}"></label>
+      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>
       ${sv ? `<button class="btn main" data-do="resume">Продължи играта (${sv.G.n ? 'нощ ' + sv.G.n : 'начало'})</button>` : ''}
       <button class="btn ${sv ? '' : 'main'}" data-do="solo">Играй с ботове</button>
       <button class="btn" data-do="open">Направи маса за приятели</button>
@@ -451,7 +451,7 @@
     accept: () => join(joinCode), decline() { invited = false; joinCode = ''; S = { at: 'home' }; Hub.setHash('varkolak'); draw(); },
     share() { navigator.share({ title: 'Върколак', text: `Ела на маса ${view.code} във върколака`, url: url() }).catch(() => {}); },
     solo, rules, leave, menu, card, roles: x => roles(x), open: () => openTable(), join: () => join(document.getElementById('code').value), table: join,
-    resume() { const s = store.get('save', null); if (!s) return draw(); if (s.multi) return openTable(s); host = new Host(false, s.seats, s.G, '', s.conf); host.gid = s.gid; view = null; S = { at: 'game' }; host.changed(); },
+    resume() { const s = store.get('save', null); if (!s) return draw(); Hub.rename(s.seats); if (s.multi) return openTable(s); host = new Host(false, s.seats, s.G, '', s.conf); host.gid = s.gid; view = null; S = { at: 'game' }; host.changed(); },
     n: x => setConf(c => { c.n = Math.min(V.MAX, Math.max(V.MIN, host.seats.length, c.n + +x)); }), min: x => setConf(c => { c.min = +x; }), ev: x => setConf(c => { c.ev = x === '1'; }),
     deck(x) { setConf(c => { if (x === 'own') { if (c.deck !== 'own' || !c.own) { c.own = {}; V.deck(V.DECKS[c.deck] && c.n >= V.DECKS[c.deck].min ? c.deck : 'classic', c.n).forEach(r => c.own[r] = (c.own[r] || 0) + 1); } } c.deck = x; }); if (x === 'own') ownDeck(); },
     own(x) { const r = x.slice(0, -1), d = x.endsWith('+') ? 1 : -1; setConf(c => { c.own[r] = Math.max(0, (c.own[r] || 0) + d); if (!c.own[r]) delete c.own[r]; }); ownDeck(); },

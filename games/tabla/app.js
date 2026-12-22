@@ -17,7 +17,7 @@
   const pts = n => n === 1 ? '1 точка' : n + ' точки', still = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 
   const pick = (v, list, d) => list.includes(v) ? v : d;
-  const me = { name: clean(store.get('name', '')), level: pick(store.get('level'), ['easy', 'hard'], 'hard'), mode: pick(store.get('mode'), Object.keys(T.NAMES), 'tabla'), target: pick(store.get('target'), T.TARGETS, 3), sound: store.get('sound', true) !== false, buzz: store.get('buzz', true) !== false };
+  const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); }, level: pick(store.get('level'), ['easy', 'hard'], 'hard'), mode: pick(store.get('mode'), Object.keys(T.NAMES), 'tabla'), target: pick(store.get('target'), T.TARGETS, 3), sound: store.get('sound', true) !== false, buzz: store.get('buzz', true) !== false };
   let S = { at: 'home' };            // състояние на екрана
   let host = null, link = null;      // host: аз водя играта; link: връзка към домакин
   let view = null, prev = null;      // последното показано състояние
@@ -86,13 +86,13 @@
       const u = String(m.u || '').slice(0, 20), n = clean(m.n) || 'Играч'; if (!u) return;
       let i = this.seats.findIndex(x => x.k === 'net' && x.u === u), dirty = false;
       if (i < 0) {
-        i = this.seats.findIndex(x => x.k === 'net' && !x.on && x.n === n);
+        i = this.seats.findIndex(x => x.k === 'net' && !x.on && (x.raw ?? x.n) === n);
         if (i < 0) i = this.seats.findIndex(x => x.k === (this.G ? 'bot' : 'free'));
         if (i < 0) return;
         this.seats[i] = { k: 'net', u, n, pid, on: true }; dirty = true;
       }
       const s = this.seats[i];
-      if (!s.on || s.pid !== pid || s.n !== n) { Object.assign(s, { on: true, pid, n }); dirty = true; }
+      if (!s.on || s.pid !== pid || s.raw !== n) { Object.assign(s, { on: true, pid, raw: n, n: Hub.unique(n, this.seats.filter(x => x !== s)) }); dirty = true; }
       if (dirty) this.changed();
       const a = m.a;
       if (a && typeof a === 'object' && a.id !== this.seen[u]) { this.seen[u] = a.id; this.act(i, a); }
@@ -115,7 +115,7 @@
     if (host) return host.act(host.seats[1].k === 'loc' && a.k !== 'next' ? host.G.turn : 0, a);
     if (link) link.publish({ u: uid, n: me.name, a: { ...a, id: uid + Date.now().toString(36) + ++actN } });
   }
-  const myName = () => { me.name = clean(document.getElementById('name')?.value ?? me.name) || 'Играч'; store.set('name', me.name); return me.name; };
+  const myName = () => { me.name = clean(document.getElementById('name')?.value ?? me.name) || 'Играч'; return me.name; };
   const opt = () => ({ mode: me.mode, target: me.target });
   function local(other) { host = new Host(false, [{ k: 'me', n: myName() }, other], null, '', opt()); S = { at: 'game' }; host.start(); }
   const newCode = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
@@ -172,9 +172,9 @@
     return `<svg viewBox="0 0 480 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M-400 0h1300v200H-400z" fill="#2b1a13"/>${Array.from({ length: 32 }, (_, i) => tri((i - 10) * 40, 1, i) + tri((i - 10) * 40, 0, i + 1)).join('')}
       ${row(0, 3, 1, 1)}${row(4, 2, 1, 0)}${row(7, 1, 1, 1)}${row(11, 4, 1, 0)}${row(0, 4, 0, 0)}${row(3, 2, 0, 1)}${row(8, 1, 0, 0)}${row(11, 3, 0, 1)}</svg>`;
   })();
-  /** Отворен е линк за покана: само името и един бутон. */
+  /** Отворен е линк за покана: само прякорът и един бутон. */
   const invite = () => `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}<p class="inv">Канят те на маса</p><p class="code">${esc(joinCode)}</p>
-      <label>Твоето име<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Играч" value="${esc(me.name)}"></label>
+      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>
       <button class="btn main" data-do="accept">Седни на масата</button><button class="btn ghost" data-do="decline">Към началото</button>`;
   function home() {
     const sv = store.get('save', null);
@@ -183,7 +183,7 @@
       ${sv && sv.G ? `<button class="btn main" data-do="resume">Продължи играта (${+sv.G.sc[0]} : ${+sv.G.sc[1]})</button>` : ''}
       <h2 class="lab">Вид табла</h2>${seg('mode', ['tabla', 'gul', 'tapa', 'three'].map(k => [k, T.NAMES[k], ABOUT[k]]), me.mode, 'modes')}
       <div class="opts"><div><h2 class="lab">Игра до</h2>${seg('target', T.TARGETS.map(n => [n, n]), me.target)}</div><div><h2 class="lab">Бот</h2>${seg('level', [['easy', 'Лесен'], ['hard', 'Силен']], me.level)}</div></div>
-      <label>Твоето име<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Играч" value="${esc(me.name)}"></label>
+      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>
       <button class="btn ${sv ? '' : 'main'}" data-do="solo">Играй с бот</button>
       <button class="btn" data-do="two">Двама на това устройство</button>
       <button class="btn" data-do="open">Направи маса за приятел</button>
@@ -391,7 +391,7 @@
     buzz() { me.buzz = !me.buzz; store.set('buzz', me.buzz); if (me.buzz) Fx.buzz('turn'); flip('buzz'); },
     solo: () => local({ k: 'free' }), two: () => local({ k: 'loc', n: 'Черните' }),
     open: () => openTable(), join: () => join(document.getElementById('code').value), table: x => join(x),
-    resume() { const s = store.get('save', null); if (!s) return draw(); if (s.multi) return openTable(s); host = new Host(false, s.seats, s.G, '', s.opt); S = { at: 'game' }; host.changed(); },
+    resume() { const s = store.get('save', null); if (!s) return draw(); Hub.rename(s.seats); if (s.multi) return openTable(s); host = new Host(false, s.seats, s.G, '', s.opt); S = { at: 'game' }; host.changed(); },
     mode: x => setOpt('mode', x), target: x => setOpt('target', +x), level: x => setOpt('level', x),
     start: () => host.start(), again: () => { shut(); host.start(); },
     roll: () => send({ k: 'roll', v: view.G.v }), undo: () => send({ k: 'undo', v: view.G.v }), done: () => send({ k: 'done', v: view.G.v }),

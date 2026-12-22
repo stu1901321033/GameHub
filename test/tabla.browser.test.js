@@ -41,7 +41,7 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
 
   async function pair(tag, mode, init) {
     const ca = await ctx(phone, init), cb = init ? ca : await ctx({ width: 1100, height: 720 }), a = await page(ca), b = await page(cb);
-    await a.fill('#name', 'Иван'); await a.click(`[data-do=mode][data-x=${mode}]`); await a.click('[data-do=open]'); await a.waitForSelector('.code');
+    await a.fill('#name', 'Иван'); await a.click(`[data-do=mode][data-x=${mode}]`); await a.click('[data-do=target][data-x="1"]'); await a.click('[data-do=open]'); await a.waitForSelector('.code');
     const code = await a.innerText('.code');
     await b.goto('http://localhost:8124/#tabla-' + code); await b.waitForSelector('[data-do=accept]'); assert.equal(await b.innerText('.code'), code);
     await b.fill('#name', '<b>Мария'); await b.click('[data-do=accept]'); await b.waitForSelector('.lobby'); await a.getByText('<b>Мария').waitFor(); await shot(a, tag + '-lobby');
@@ -59,6 +59,8 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
     console.log(tag, mode, 'ок'); await a.close(); await b.close();
   }
 
+  // ONLINE=1 пропуска игрите с ботове и пуска само тези между устройства.
+  if (!process.env.ONLINE) {
   const c = await ctx({ width: 360, height: 640 }), p = await page(c, ''); await p.click('a[href="#tabla"].game-tile'); await p.waitForSelector('#name'); await fits(p); await shot(p, 'home360');
   await p.setViewportSize({ width: 1280, height: 800 }); await shot(p, 'home1280'); await p.setViewportSize(phone); await shot(p, 'home');
   for (const mode of ['tabla', 'gul', 'tapa']) {
@@ -77,6 +79,7 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
   await p.click('dialog [data-do=sound]'); await p.click('dialog [data-do=ask]'); await p.click('dialog [data-do=leave]'); await p.waitForSelector('#name'); assert.equal(await p.locator('.fx').count(), 0); console.log('звук ок');
   await p.click('[data-do=two]'); await p.waitForSelector('.game'); await auto([p], () => over(p)); await p.click('dialog [data-do=leave]'); console.log('двама на едно устройство ок');
   await c.close();
+  }
   await pair('webrtc', 'three');
   await pair('room', 'tapa', () => { // имитация на «room» на Claude между два раздела
     const ch = new BroadcastChannel('room'), me = Math.random().toString(36).slice(2), P = new Map([[me, { peer: me, kind: 'viewer', sameTab: true, presence: {} }]]), L = [];

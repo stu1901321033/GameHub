@@ -18,7 +18,7 @@
   const WHY = { mate: 'Шах и мат', pat: 'Пат: няма позволен ход, а царят не е под шах', dead: 'Фигурите не стигат за мат', rep: 'Позицията се повтори три пъти', fifty: '50 хода без вземане и без ход с пешка', agree: 'Реми по съгласие', resign: 'Предаване', flag: 'Времето свърши', flagdraw: 'Времето свърши, но другият е останал само с цар' };
 
   const pick = (k, list, d) => { const v = store.get(k, d); return list.some(x => x[0] === v) ? v : d; };
-  const me = { name: clean(store.get('name', '')), level: pick('level', LEVELS, 'mid'), side: pick('side', SIDES, '0'), time: pick('time', TIMES, '0'), sound: store.get('sound', true) !== false, fx: store.get('fx', true) !== false };
+  const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); }, level: pick('level', LEVELS, 'mid'), side: pick('side', SIDES, '0'), time: pick('time', TIMES, '0'), sound: store.get('sound', true) !== false, fx: store.get('fx', true) !== false };
   Fx.set(me.sound, me.fx);
   let S = { at: 'home' };            // състояние на екрана
   let host = null, link = null;      // host: аз водя играта; link: връзка към домакин
@@ -108,13 +108,13 @@
       let i = this.seats.findIndex(x => x.k === 'net' && x.u === u), dirty = false;
       if (i < 0) {
         // Нов играч сяда на свободното място, а по време на игра се връща на мястото на излязъл със същото име.
-        i = this.seats.findIndex(x => x.k === 'net' && !x.on && x.n === n);
+        i = this.seats.findIndex(x => x.k === 'net' && !x.on && (x.raw ?? x.n) === n);
         if (i < 0) i = this.seats.findIndex(x => x.k === 'free');
         if (i < 0) return;
         this.seats[i] = { k: 'net', u, n, pid, on: true }; dirty = true;
       }
       const s = this.seats[i];
-      if (!s.on || s.pid !== pid || s.n !== n) { this.settle(); Object.assign(s, { on: true, sub: false, pid, n }); dirty = true; }
+      if (!s.on || s.pid !== pid || s.raw !== n) { this.settle(); Object.assign(s, { on: true, sub: false, pid, raw: n, n: Hub.unique(n, this.seats.filter(x => x !== s)) }); dirty = true; }
       if (dirty) this.changed();
       const a = m.a;
       if (a && typeof a === 'object' && a.id !== this.seen[u]) { this.seen[u] = a.id; if (a.k === 'seat') this.swap(); else this.act(this.seats.indexOf(s), a); }
@@ -151,7 +151,7 @@
     if (host) return a.k === 'seat' ? host.swap() : host.act(mySeat(view), a);
     if (link) link.publish({ u: uid, n: me.name, a: { ...a, id: uid + Date.now().toString(36) + ++actN } });
   }
-  const myName = () => { me.name = clean(document.getElementById('name')?.value ?? me.name) || 'Играч'; store.set('name', me.name); return me.name; };
+  const myName = () => { me.name = clean(document.getElementById('name')?.value ?? me.name) || 'Играч'; return me.name; };
   const enter = () => { S = { at: 'game' }; view = null; sel = -1; flipped = false; hid = 0; look = null; ahead = null; shown = { m: '' }; };
   function solo() {
     const my = { k: 'me', n: myName() }, bot = { k: 'bot', n: BOTS[me.level], level: me.level }, black = me.side === 'r' ? Math.random() < .5 : me.side === '1';
@@ -212,16 +212,16 @@
     return s && ['solo', 'local', 'net'].includes(s.kind) && Array.isArray(s.seats) && s.seats.length === 2 && s.G && typeof s.G.m === 'string' && Array.isArray(s.G.tm) && E.replay(s.G.m) ? s : null;
   }
   const vs = sv => sv.kind === 'local' ? 'двама тук' : 'срещу ' + esc(clean(sv.seats.find(x => x.k !== 'me')?.n || 'приятел'));
-  /** Отворен е линк за покана: само името и един бутон. */
+  /** Отворен е линк за покана: само прякорът и един бутон. */
   const invite = () => `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}<p class="inv">Канят те на маса</p><p class="code">${esc(joinCode)}</p>
-      <label>Твоето име<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Играч" value="${esc(me.name)}"></label>
+      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>
       <button class="btn main" data-do="accept">Седни на масата</button><button class="btn ghost" data-do="decline">Към началото</button>`;
   function home() {
     const sv = saved();
     return `<section class="home"><div class="poster"><div class="top"><a class="link" href="#" style="margin-right:auto">Всички игри</a><button class="link" data-do="rules">Правила</button><claude-share></claude-share></div>
       <div><h1>Шах</h1><div class="trio" aria-hidden="true">${[4, -2, 6, -5, 3].map(svg).join('')}</div></div></div>
       <div class="panel">${invited ? invite() : `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
-      <label>Твоето име<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Играч" value="${esc(me.name)}"></label>
+      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>
       ${sv ? `<button class="btn main" data-do="resume">Продължи играта (${vs(sv)})</button>` : ''}
       <fieldset class="wide"><legend>Бот</legend>${seg('level', LEVELS, me.level)}</fieldset>
       <fieldset><legend>Играя с</legend>${seg('side', SIDES, me.side)}</fieldset>
@@ -463,7 +463,7 @@
     share() { navigator.share({ title: 'Шах', text: `Ела на маса ${view.code} в шаха`, url: url() }).catch(() => {}); },
     solo, local, rules, leave, menu, ask, close,
     open: () => openTable(), join: () => join(document.getElementById('code').value), table: x => join(x),
-    resume() { const s = saved(); if (!s) return draw(); if (s.kind === 'net') return openTable(s); host = new Host(s.kind, s.seats, s.G, ''); enter(); shown = { m: s.G.m }; host.changed(); },
+    resume() { const s = saved(); if (!s) return draw(); Hub.rename(s.seats); if (s.kind === 'net') return openTable(s); host = new Host(s.kind, s.seats, s.G, ''); enter(); shown = { m: s.G.m }; host.changed(); },
     time(x) { me.time = x; store.set('time', x); if (host && !host.G) { host.tc = +x; host.changed(); } else draw(); },
     sound() { me.sound = !me.sound; store.set('sound', me.sound); Fx.set(me.sound, me.fx); Fx.unlock(); Fx.play('move'); menu(); },
     fx() { me.fx = !me.fx; store.set('fx', me.fx); Fx.set(me.sound, me.fx); menu(); },

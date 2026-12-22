@@ -5,6 +5,21 @@
   const app = document.getElementById('app'), theme = document.querySelector('meta[name=theme-color]'), mods = {}, links = {};
   let cur = null, going = 0, here = '';
 
+  // ---------- прякор: един за всички игри ----------
+  const NICK = 'gamehub.nick', tidy = n => String(n ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 14);
+  const esc = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const load = k => { try { return tidy(JSON.parse(localStorage.getItem(k))); } catch { return ''; } };
+  /** null, докато не е четен: игрите се добавят след този файл, а старите имена са по игри. */
+  let nick = null;
+  function nickname(n) {
+    if (n !== undefined) { nick = tidy(n); if (nick === 'Играч') nick = ''; try { localStorage.setItem(NICK, JSON.stringify(nick)); } catch {} }
+    else if (nick === null) { nick = ''; let own = null; try { own = localStorage.getItem(NICK); } catch {} nick = own !== null ? load(NICK) : GAMES.map(g => load(g.id + '.name')).find(x => x && x !== 'Играч') || ''; }
+    return nick;
+  }
+  // Пази се още при писане, за да не се загуби, ако човек смени играта.
+  document.addEventListener('input', e => { if (e.target.id === 'nick' || e.target.id === 'name') nickname(e.target.value); });
+  document.addEventListener('keydown', e => { if (e.target.id === 'nick' && e.key === 'Enter') e.target.blur(); });
+
   // ---------- витражи ----------
   const LEAD = '#07050a', ARCH = 'M10 262V122C10 64 58 28 100 6c42 22 90 58 90 116v140z';
   /** Стъклени парчета в кръгове около (x, y), всяко със случаен, но винаги един и същ цвят. */
@@ -47,7 +62,7 @@
   }
   function shelf() {
     document.body.className = 'hub'; document.title = 'GameHub'; theme.content = '#0b090f';
-    app.innerHTML = `<div class="shelf"><header>${rose}${bats}<claude-share></claude-share><h1>GameHub</h1></header><div class="tiles">${GAMES.map(tile).join('')}</div></div>`;
+    app.innerHTML = `<div class="shelf"><header>${rose}${bats}<claude-share></claude-share><h1>GameHub</h1></header><label class="nick">Твоят прякор<input type="text" id="nick" maxlength="14" autocomplete="nickname" enterkeyhint="done" placeholder="Измисли си прякор" value="${esc(nickname())}"></label><div class="tiles">${GAMES.map(tile).join('')}</div></div>`;
   }
   const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(); }; document.body.append(s); });
   const style = g => links[g.id] ? Promise.resolve() : new Promise((ok, no) => {
@@ -80,6 +95,12 @@
     /** Готовата игра, вика се от нейния код. */
     register: (id, m) => { mods[id] = m; },
     setHash,
+    /** Прякорът на играча, общ за всички игри: nick() го чете ('' = няма), nick(n) го сменя. */
+    nick: nickname,
+    /** Прякор, който никой от seats няма: вторият „Иван“ на масата става „Иван 2“. */
+    unique(n, seats) { let r = n; for (let k = 2; seats.some(x => x.n && x.n.toLowerCase() === r.toLowerCase()); k++) r = n.slice(0, 11).trim() + ' ' + k; return r; },
+    /** Запазена игра продължава с новия прякор, освен ако двама играят на едно устройство. */
+    rename(seats) { const m = seats.filter(x => x.k === 'me'); if (m.length === 1 && nickname()) m[0].n = Hub.unique(nickname(), seats.filter(x => x !== m[0])); },
     /** Помощници за витража: боя и цяла карта. */
     lead: LEAD,
     suit: (s, x, y, w, f) => `<path transform="translate(${x} ${y}) scale(${w / 32}) translate(-16 -16)" d="${Cards.SUIT[s]}" fill="${f}"/>`,

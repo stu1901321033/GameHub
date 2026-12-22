@@ -11,6 +11,9 @@ body.hub{height:auto;min-height:100%;color-scheme:dark;background-color:#0b090f;
 .shelf claude-share{position:absolute;top:12px;right:0;z-index:2;--claude-color:#e9dfcc}
 .rose{position:absolute;left:50%;top:-176px;width:350px;transform:translateX(-50%);-webkit-mask:linear-gradient(#000 52%,#0000 96%);mask:linear-gradient(#000 52%,#0000 96%)}
 .bat{position:absolute}
+.nick{position:relative;display:grid;justify-items:center;gap:4px;width:min(100%,300px);margin:8px auto 22px;font-weight:700;font-size:15px;color:#c6bbb0}
+.nick input{width:100%;height:50px;border:1px solid #6a6175;border-radius:4px;background:#0b090fb3;color:#ece2d0;padding:0 14px;text-align:center;font:700 19px/1 "Sofia Sans",system-ui,sans-serif}
+.nick input::placeholder{color:#a8998a;font-weight:600;opacity:1}.nick input:focus{outline:3px solid #dba84a;outline-offset:2px;border-color:#dba84a}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:30px 14px}
 .game-tile{position:relative;display:grid;justify-items:center;align-content:start;text-align:center;color:inherit;text-decoration:none}
 .win{position:relative;width:min(100%,220px);display:flex;justify-content:center;align-items:flex-end}

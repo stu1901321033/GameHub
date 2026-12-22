@@ -22,7 +22,7 @@
   const TURN = 60000, AWAY = 15000, NEXT = 25000, WARN = 20;      // време за ход онлайн; последните секунди се броят на екрана
   const pts = n => n === 1 ? '1 точка' : n + ' точки';
 
-  const me = { name: clean(store.get('name', '')), level: store.get('level', 'hard'), sound: store.get('sound', true), voice: store.get('voice', true), back: Backs.get() };
+  const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); }, level: store.get('level', 'hard'), sound: store.get('sound', true), voice: store.get('voice', true), back: Backs.get() };
   Object.assign(Fx.on, { sound: me.sound, voice: me.voice });
   let S = { at: 'home' };            // състояние на екрана
   let host = null, link = null;      // host: аз водя играта; link: връзка към домакин
@@ -115,13 +115,13 @@
       let i = this.seats.findIndex(x => x.k === 'net' && x.u === u), dirty = false;
       if (i < 0) {
         // Нов играч сяда на свободно място, а по време на игра сменя бот или излязъл играч със същото име.
-        i = this.seats.findIndex(x => x.k === 'net' && !x.on && x.n === n);
+        i = this.seats.findIndex(x => x.k === 'net' && !x.on && (x.raw ?? x.n) === n);
         if (i < 0) i = [2, 1, 3, 0].find(j => this.seats[j].k === (this.G ? 'bot' : 'free')) ?? -1;
         if (i < 0) return;
         this.seats[i] = { k: 'net', u, n, pid, on: true }; dirty = true;
       }
       const s = this.seats[i];
-      if (!s.on || s.pid !== pid || s.n !== n) { Object.assign(s, { on: true, pid, n }); dirty = true; }
+      if (!s.on || s.pid !== pid || s.raw !== n) { Object.assign(s, { on: true, pid, raw: n, n: Hub.unique(n, this.seats.filter(x => x !== s)) }); dirty = true; }
       if (dirty) this.changed();
       const a = m.a;
       if (a && a.id !== this.seen[u]) {
@@ -169,7 +169,7 @@
     if (link) { lastAct = { ...a, id: uid + Date.now().toString(36) + ++actN }; link.publish({ u: uid, n: me.name, a: lastAct }); }
   }
   const myName = () => {
-    me.name = clean(document.getElementById('name')?.value ?? me.name) || 'Играч'; store.set('name', me.name); return me.name;
+    me.name = clean(document.getElementById('name')?.value ?? me.name) || 'Играч'; return me.name;
   };
   function solo() {
     host = new Host(false, [{ k: 'me', n: myName() }, { k: 'free' }, { k: 'free' }, { k: 'free' }], null, '');
@@ -232,7 +232,7 @@
     return `<section class="home"><div class="poster"><div class="top"><a class="link" href="#" style="margin-right:auto">Всички игри</a><button class="link" data-do="rules">Правила</button><claude-share></claude-share></div>
       <div><h1>Белот</h1><div class="fan" aria-hidden="true">${fan}</div></div></div>
       <div class="panel">${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
-      <label>Твоето име<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Играч" value="${esc(me.name)}"></label>
+      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>
       ${sv && sv.G ? `<button class="btn main" data-do="resume">Продължи играта (${+sv.G.sc[0]} : ${+sv.G.sc[1]})</button>` : ''}
       <button class="btn ${sv ? '' : 'main'}" data-do="solo">Играй с ботове</button>
       <button class="btn" data-do="open">Направи маса за приятели</button>
@@ -243,7 +243,7 @@
   const invite = () => `<section class="home"><div class="poster"><div class="top"><a class="link" href="#" style="margin-right:auto">Всички игри</a><button class="link" data-do="rules">Правила</button></div>
       <div style="text-align:center"><h1>Белот</h1><p style="margin-top:22px;font-weight:700;font-size:19px">Канят те на маса</p><p class="code">${esc(joinCode)}</p></div></div>
       <div class="panel">${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
-      <label>Твоето име<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Играч" value="${esc(me.name)}"></label>
+      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>
       <button class="btn main" data-do="accept">Седни на масата</button><button class="btn ghost" data-do="decline">Към белота</button></div></section>`;
   const backs = () => `<div class="backs" role="group" aria-label="Гръб на картите">${Backs.LIST.map(b => `<button type="button" data-do="back" data-x="${b.id}" aria-pressed="${b.id === me.back}"><i class="bk-${b.id}"></i>${b.name}</button>`).join('')}</div>`;
   const wait = () => `<section class="home"><div class="poster"><div><h1>Белот</h1><p style="text-align:center;margin-top:24px;font-weight:700" role="status">${esc(S.t)}</p></div></div><div class="panel"><button class="btn" data-do="leave">Отказ</button></div></section>`;
@@ -471,7 +471,7 @@
     voice() { Fx.on.voice = me.voice = !me.voice; store.set('voice', me.voice); menu(); setTimeout(() => Fx.say('belot'), 50); },
     score: scoreSheet, last: lastTrick,
     open: () => openTable(), join: () => join(document.getElementById('code').value), table: x => join(x),
-    resume() { const s = store.get('save', null); if (!s) return draw(); if (s.multi) return openTable(s); host = new Host(false, s.seats, s.G, ''); S = { at: 'game' }; host.changed(); },
+    resume() { const s = store.get('save', null); if (!s) return draw(); Hub.rename(s.seats); if (s.multi) return openTable(s); host = new Host(false, s.seats, s.G, ''); S = { at: 'game' }; host.changed(); },
     level(x) { me.level = x; store.set('level', x); draw(); },
     seat: x => send({ k: 'seat', x: +x }), start: () => host.start(151), again: () => { dlgFor = ''; dlg.close(); host.start(151); },
     bid: x => send({ k: 'bid', x: /\d/.test(x) ? +x : x, v: view.G.v }), play: x => send({ k: 'play', x: +x, v: view.G.v }),

@@ -34,7 +34,21 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), id);
     await p.click('text=Всички игри'); await p.waitForSelector('.tiles');
   }
-  console.log('превключване ок'); await c.close();
+  console.log('превключване ок');
+  // Един прякор за всички игри: от главната влиза в игрите, от игра се връща на главната, пази се след презареждане.
+  await p.fill('#nick', 'Котарака'); await shot(p, 'nick');
+  for (const id of IDS) { await p.click(`a[href="#${id}"].game-tile`); await p.waitForSelector('#name'); assert.equal(await p.inputValue('#name'), 'Котарака', id); await p.fill('#name', 'Дядо ' + id); await p.click('text=Всички игри'); await p.waitForSelector('.tiles'); assert.equal(await p.inputValue('#nick'), 'Дядо ' + id); await p.fill('#nick', 'Котарака'); }
+  await p.fill('#nick', '"><b>х'); await p.reload(); assert.equal(await p.inputValue('#nick'), '"><b>х');
+  await p.evaluate(() => { localStorage.removeItem('gamehub.nick'); localStorage.setItem('shah.name', '"Стар"'); }); await p.reload(); assert.equal(await p.inputValue('#nick'), 'Стар');
+  await c.close();
+  // Двама с един и същ прякор: вторият получава номер, а след презареждане пак е същият.
+  for (const id of IDS) {
+    const a = await page(await ctx(phone), '#' + id), b = await page(await ctx(phone), ''); await a.waitForSelector('#name'); await a.fill('#name', 'Вълчо'); await a.click('[data-do=open]'); await a.waitForSelector('.code'); const code = (await a.innerText('.code')).trim();
+    await b.goto('http://localhost:8127/#' + id + '-' + code); await b.waitForSelector('[data-do=accept]'); await b.fill('#name', 'Вълчо'); await b.click('[data-do=accept]'); await a.getByText('Вълчо 2').first().waitFor();
+    await b.reload(); await b.waitForSelector('[data-do=accept]'); await b.click('[data-do=accept]'); await b.getByText('Вълчо 2').first().waitFor(); await a.waitForTimeout(500); assert.equal(await a.getByText('Вълчо 3').count(), 0);
+    await a.context().close(); await b.context().close();
+  }
+  console.log('прякори ок');
   // Домакинът затваря масата, преди да е почнала играта: гостът разбира.
   const NOP2P = () => { window.BELOT_PEER = { host: '127.0.0.1', port: 9127, path: '/', config: { iceServers: [], iceTransportPolicy: 'relay' } }; window.NET_RELAY = ['ws://127.0.0.1:9128']; };
   for (const [how, init] of [['директно', undefined], ['през сървър', NOP2P]]) for (const id of IDS) {
