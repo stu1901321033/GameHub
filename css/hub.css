@@ -53,3 +53,14 @@ input:focus::placeholder{opacity:0!important}
   .big{grid-column:3;grid-row:1}.big .win{width:100%;gap:6px}.big .win>svg:not(.candle){width:76%}.big h2{font-size:84px}
   .game-tile h2{white-space:nowrap}.game-tile:not(.big) h2{font-size:clamp(36px,4vw,46px)}.candle{width:36px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Фрази и чат */
+.talkb{position:relative;flex:none;width:40px;min-height:44px;display:grid;place-items:center;background:none;border-radius:4px;color:inherit}
+.talk-new .talkb::after{content:"";position:absolute;top:8px;right:4px;width:11px;height:11px;border-radius:50%;background:#e0142f;box-shadow:0 0 0 2px #17121b}
+.talk-phr{display:grid;grid-template-columns:1fr 1fr;gap:8px}dialog .talk-phr .btn{margin:0;padding:6px 8px;min-height:46px;font-size:16px;line-height:1.15}
+.talk-row{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:8px}.talk-row input{min-height:48px;background:#fff;color:#17121b;border:1px solid #17121b66;border-radius:4px;padding:0 12px;font:600 17px/1 "Sofia Sans",system-ui,sans-serif;width:100%}dialog .talk-row .btn{margin:0;width:auto;padding:6px 16px}
+.talk-log{height:min(24vh,190px);overflow:auto;background:#17121b14;border-radius:4px;padding:8px 12px;display:flex;flex-direction:column;gap:5px}.talk-log p,dialog .talk-log p+p{margin:0;font-size:16px;line-height:1.3;overflow-wrap:anywhere}.talk-log .me b{color:#9e1128}.talk-log .none{color:#17121b99}.talk-log>:first-child{margin-top:auto}
+.talk-w{min-height:22px;margin:4px 0!important;font-size:15px;font-weight:700;color:#9e1128;text-align:center}
+.talk-feed{position:fixed;z-index:30;left:50%;top:calc(env(safe-area-inset-top) + 74px);translate:-50% 0;width:max-content;max-width:min(420px,calc(100vw - 28px));display:grid;gap:6px;justify-items:center;pointer-events:none}
+.talk-feed p{margin:0;background:#ece2d0;color:#17121b;border-radius:4px;padding:8px 14px;font:600 17px/1.25 "Sofia Sans",system-ui,sans-serif;box-shadow:0 4px 18px #000a,inset 0 0 0 2px #dba84a;overflow-wrap:anywhere;animation:talk-in .2s}.talk-feed b{margin-right:4px}
+@keyframes talk-in{from{opacity:0;transform:translateY(-10px)}}

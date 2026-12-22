@@ -18,7 +18,8 @@
   const CON = ['Спатия', 'Каро', 'Купа', 'Пика', 'Без коз', 'Всичко коз'], MUL = { 1: '', 2: ' · Контра', 4: ' · Реконтра' };
   const bidName = b => b === 'p' ? 'Пас' : b === 'k' ? 'Контра' : b === 'r' ? 'Реконтра' : CON[b];
   const annName = a => a === 'c' ? 'Каре' : a === 3 ? 'Терца' : a === 4 ? 'Кварта' : 'Квинта';
-  const SAY = ['Браво, партньоре!', 'Добра игра!', 'Хайде де, играй!', 'Ех, тази карта…', 'Голям късмет!', 'Наздраве!', 'Момент, идвам', 'Искаш ли още една?'];
+  const SAY = ['Браво, партньоре!', 'Добра игра!', 'Хайде де, играй!', 'Ех, тази карта…', 'Голям късмет!', 'Наздраве!', 'Момент, идвам', 'Искаш ли още една?',
+    'Здравейте!', 'Много сте добри!', 'Ау, как боли!', 'Стига с този късмет!', 'Бързай малко!', 'Ха-ха-ха!', 'Извинявай, партньоре!', 'Благодаря!'];
   const GIRLS = ['Пенка', 'Стоянка', 'Радка'];
   const TURN = 60000, AWAY = 15000, NEXT = 25000, WARN = 20;      // време за ход онлайн; последните секунди се броят на екрана
   const pts = n => n === 1 ? '1 точка' : n + ' точки';
@@ -40,7 +41,7 @@
     }
     state(s) {
       const G = this.G, pub = {
-        code: this.code, multi: this.multi, ready: [...this.ready],
+        talk: Talk.list(this), code: this.code, multi: this.multi, ready: [...this.ready],
         seats: this.seats.map(x => ({ n: x.n, k: x.k, f: x.k === 'me' ? Hub.face() : x.k === 'bot' ? GIRLS.includes(x.n) ? 'f' : 'm' : x.f, on: x.k !== 'net' || !!x.on, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined, say: x.say, w: x.w })),
         t: G && this.slowV === G.v ? Date.now() - this.slowT : 0, lim: G && this.seats[G.turn].away ? AWAY : TURN
       };
@@ -93,14 +94,12 @@
       }
     }
     act(s, a) {
+      if (Talk.act(this, s, a, SAY, (i, x) => {
+        // Фразата стои до играча няколко секунди и се чува; написаното излиза като съобщение.
+        const p = this.seats[i]; if (x !== null) { p.say = x; clearTimeout(p.quiet); p.quiet = setTimeout(() => { p.say = undefined; this.push(); }, 4000); }
+        this.push();
+      })) return;
       const G = this.G; if (!G || !a) return;
-      if (a.k === 'say') {
-        const p = this.seats[s], now = Date.now();
-        if (!this.multi || !SAY[a.x] || now - (p.said || 0) < 1500) return;
-        p.said = now; p.say = a.x; clearTimeout(p.quiet);
-        p.quiet = setTimeout(() => { p.say = undefined; this.push(); }, 4000);
-        return this.push();
-      }
       if (a.k === 'next') {
         if (G.ph !== 'result' || a.no !== G.no) return;
         this.ready.add(s); return this.checkReady();
@@ -255,7 +254,7 @@
   const cloths = () => `<div class="cloths" role="group" aria-label="Цвят на масата">${CLOTH.map(([x, n]) => `<button type="button" data-do="cloth" data-x="${x}" aria-pressed="${x === me.cloth}"><i data-cloth="${x}"></i>${n}</button>`).join('')}</div>`;
   // Бързи бутони до чата: звуците и гласовете се спират поотделно.
   const quick = (k, on, name, icon) => `<button class="ic q" data-do="q${k}" aria-pressed="${!!on}" aria-label="${name}" title="${name}: ${on ? 'включени' : 'изключени'}">${icon}</button>`;
-  const quicks = chat => `<span class="qs">${quick('sound', me.sound, 'Звуци', '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v6h4l6 5V5l-6 5zM18 9.500q2.500 3.500 0 7M20.500 6.500q5 6.500 0 13"/><path class="x" d="M4 4l18 18"/></svg>')}${quick('voice', me.voice, 'Гласове', '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><rect x="9.500" y="3" width="7" height="12" rx="3.500"/><path d="M5.500 12a7.500 7.500 0 0 0 15 0M13 19.500V23M9 23h8"/><path class="x" d="M4 4l18 18"/></svg>')}${chat ? '<button class="ic" data-do="chat" aria-label="Кажи нещо"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linejoin="round"><path d="M4 5h18v13H12l-5 4v-4H4z"/></svg></button>' : ''}</span>`;
+  const quicks = () => `<span class="qs">${quick('sound', me.sound, 'Звуци', '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v6h4l6 5V5l-6 5zM18 9.500q2.500 3.500 0 7M20.500 6.500q5 6.500 0 13"/><path class="x" d="M4 4l18 18"/></svg>')}${quick('voice', me.voice, 'Гласове', '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><rect x="9.500" y="3" width="7" height="12" rx="3.500"/><path d="M5.500 12a7.500 7.500 0 0 0 15 0M13 19.500V23M9 23h8"/><path class="x" d="M4 4l18 18"/></svg>')}${Talk.btn}</span>`;
   const wait = () => `<section class="home"><div class="poster"><div><h1>Белот</h1><p style="text-align:center;margin-top:24px;font-weight:700" role="status">${esc(S.t)}</p></div></div><div class="panel"><button class="btn" data-do="leave">Отказ</button></div></section>`;
   const mySeat = v => v.seats.findIndex(s => host ? s.k === 'me' : s.u === uid);
 
@@ -287,7 +286,7 @@
     const can = G.ph === 'play' && mine ? B.legal(hand, trick, G.con.t, my) : [];
     const say = i => {
       if (G.belSay === i) return 'Белот!';
-      if (SAY[v.seats[i].say]) return SAY[v.seats[i].say];
+      if (SAY[v.seats[i].say] && (i === my || !Talk.muted())) return SAY[v.seats[i].say];
       if (G.ph === 'bid' || G.ph === 'passed') { const b = G.bids.filter(x => x.s === i).pop(); return b ? (typeof b.b === 'number' && b.b < 4 ? K.suitSvg(b.b) + ' ' : '') + bidName(b.b) : ''; }
       if (hand.length >= 7 && G.tk[0] + G.tk[1] === 0 && G.ann[i].length) return G.ann[i].map(annName).join(' + ');
       return '';
@@ -312,7 +311,7 @@
     return `<section class="game"><header class="bar">${Hub.back}<button class="sc" data-do="score" aria-label="Резултат: ние ${G.sc[us]}, вие ${G.sc[1 - us]}"><span>Ние</span><b>${G.sc[us]}</b><span>Вие</span><b>${G.sc[1 - us]}</b></button>
       <div class="con">${G.con ? `<span>${conHtml(G.con)}</span><small>${G.con.s === my ? 'обявена от теб' : 'обяви ' + esc(name(G.con.s))}</small>` : '<span>Обявяване</span>'}${G.hang ? `<small>висят ${G.hang}</small>` : ''}</div>
       ${G.last ? '<button class="ic" data-do="last" aria-label="Последна ръка"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200"><rect x="3" y="7" width="11" height="16" rx="2"/><path d="M9 4l10 2.500-3 14"/></svg></button>' : ''}
-      ${quicks(v.multi)}
+      ${quicks()}
       <button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>
       <div class="table">${[0, 1, 2, 3].map(seat).join('')}
       ${trick.map((x, i) => `<div class="tr t${p(x.s)} ${i === w ? 'win' : ''}" data-c="${x.c}" style="rotate:${x.c * 37 % 9 - 4}deg" role="img" aria-label="${esc(name(x.s))}: ${K.label(x.c)}"><div class="card">${K.svg(x.c)}</div></div>`).join('')}
@@ -331,6 +330,7 @@
     // Последната ръка се прибира, преди да излезе резултатът.
     if (live && (P.ph === 'trick' || P.ph === 'down') && (G.ph === 'result' || G.ph === 'over')) { hold = true; setTimeout(() => { hold = false; if (!active || !view || !view.G || view.G.no !== G.no) return; results(); finale(view); }, 950); }
     draw(); tick(); if (live && mySeat(v) >= 0) react(v, P, was);
+    if (active) Talk.show(v.code || 'belot', v.talk, host ? 'me' : uid, true);
   }
   /** Последните секунди за ход, само онлайн и само когато на ход е човек. */
   function tick() {
@@ -366,7 +366,7 @@
   /** Сравнява предишното и новото състояние и показва какво се е случило. */
   function react(v, P, was) {
     const G = v.G, my = mySeat(v), p = i => (i - my + 4) & 3, us = my & 1, box = was.table, who = i => i === my ? 'Ти' : esc(clean(v.seats[i].n)), at = q => app.querySelector(`.p${q} .say`), table = app.querySelector('.table');
-    v.seats.forEach((s, i) => { if (SAY[s.say] && prev.seats[i].say !== s.say) { Fx.play('pop'); Fx.say('s' + s.say, tuneOf(v, i)); Fx.pop(at(p(i))); } });
+    v.seats.forEach((s, i) => { if (SAY[s.say] && prev.seats[i].say !== s.say && (i === my || !Talk.muted())) { Fx.play('pop'); Fx.say('s' + s.say, tuneOf(v, i)); Fx.pop(at(p(i))); } });
     if (!P || G.v === P.v || !Array.isArray(P.hands[my])) return;
     const myTurn = g => g.turn === my && (g.ph === 'bid' || g.ph === 'play');
     if (G.no !== P.no) { dealing(G, my, was); if (myTurn(G)) setTimeout(() => Fx.play('turn'), 1300); return; }
@@ -480,16 +480,15 @@
     <h3>Записване</h3><p>Обявилият отбор трябва да има повече точки от другия, иначе е вътре и всичко отива при противника. При равенство играта е висяща: точките му чакат победителя в следващото раздаване. Капо (всички ръце) носи 90, но с капо не се излиза.</p>
     <button class="btn main" data-do="close">Затвори</button>`);
   const pick = () => open(`<h2>Изглед</h2><h3>Маса</h3>${cloths()}<h3>Гръб на картите</h3>${backs()}<button class="btn main" data-do="close">Готово</button>`);
-  const chat = () => open(`<h2>Кажи на масата</h2><div class="phr">${SAY.map((t, i) => `<button class="btn" data-do="say" data-x="${i}">${t}</button>`).join('')}</div><button class="btn ghost" data-do="close">Затвори</button>`);
   function toast(t) { document.querySelector('.toast')?.remove(); const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 2500); }
 
   const url = () => location.href.split('#')[0] + '#belot-' + view.code;
   const DO = {
-    solo, rules, leave, menu, chat, pick,
+    solo, rules, leave, menu, pick,
     cloth(x) { cloth(x); store.set('cloth', me.cloth); if (dlg.open) pick(); else draw(); },
     back(x) { me.back = x; Backs.set(x); if (dlg.open) pick(); else draw(); },
     no: x => send({ k: 'no', x: +x }), regroup: () => { dlgFor = ''; dlg.close(); host.regroup(); },
-    say(x) { DO.close(); send({ k: 'say', x: +x }); },
+    talk: () => Talk.open({ open: h => open(h), close: () => DO.close(), send, phr: SAY, text: Talk.real(view.seats) }),
     qsound() { Fx.on.sound = me.sound = !me.sound; store.set('sound', me.sound); Fx.play('turn'); draw(); },
     qvoice() { Fx.on.voice = me.voice = !me.voice; store.set('voice', me.voice); if (me.voice) Fx.say('belot'); else Fx.hush(); draw(); },
     sound() { DO.qsound(); menu(); }, voice() { DO.qvoice(); menu(); },

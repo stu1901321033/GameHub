@@ -28,7 +28,7 @@
     constructor(multi, seats, G, code, opt) { Object.assign(this, { multi, seats, G, code, opt, ready: new Set(), seen: {}, net: null, dead: false }); }
     state() {
       const pub = {
-        code: this.code, multi: this.multi, ready: [...this.ready], opt: this.opt, t: this.G && this.slowV === this.G.v ? Date.now() - this.slowT : 0,
+        talk: Talk.list(this), code: this.code, multi: this.multi, ready: [...this.ready], opt: this.opt, t: this.G && this.slowV === this.G.v ? Date.now() - this.slowT : 0,
         seats: this.seats.map(x => ({ n: x.n, k: x.k, f: x.k === 'me' ? Hub.face() : x.k === 'bot' ? undefined : x.f, on: x.k !== 'net' || !!x.on, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined }))
       };
       // В таблата няма тайни, но старите позиции за връщане са излишни.
@@ -66,6 +66,7 @@
       }
     }
     act(s, a) {
+      if (Talk.act(this, s, a, Talk.PHR, () => this.changed())) return;
       const G = this.G; if (!G || !a) return;
       if (a.k === 'next') { if (G.ph !== 'result' || a.no !== G.no) return; this.ready.add(s); return this.checkReady(); }
       if (a.v !== G.v) return;
@@ -266,7 +267,7 @@
     const who = (s, cls) => `<div class="who ${cls} ${G.turn === s && (G.ph === 'roll' || G.ph === 'move') ? 'on' : ''} ${v.seats[s].on ? '' : 'gone'}"><i class="ck c${s}"></i><b>${!duo && v.seats[s].f ? Hub.faceSvg(v.seats[s].f) : ''}${esc(nm(s))}</b><span>${v.seats[s].on ? `още ${T.pips(G.b, s)}` : 'няма връзка'}</span><strong aria-label="Точки: ${G.sc[s]}">${G.sc[s]}</strong></div>`;
     const undo = `<button class="btn ghost" data-do="undo" ${mine && G.ph === 'move' && G.un ? '' : 'disabled'}>Върни</button>`;
     const act = mine && G.ph === 'roll' ? '<button class="btn main" data-do="roll">Хвърли</button>' : `<button class="btn main" data-do="done" ${mine && G.stuck && G.steps.length && G.ph === 'move' ? '' : 'disabled'}>Готово</button>`;
-    return `<section class="game"><header class="bar0">${Hub.back}<p><b>${T.NAMES[t]}</b> ${G.mode === 'three' ? `игра ${G.no}, ` : ''}до ${pts(G.target)}</p><button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>
+    return `<section class="game"><header class="bar0">${Hub.back}<p><b>${T.NAMES[t]}</b> ${G.mode === 'three' ? `игра ${G.no}, ` : ''}до ${pts(G.target)}</p>${duo ? '' : Talk.btn}<button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>
       ${who(him, 'him')}<div class="hold"><div class="board" data-board>${Array.from({ length: 12 }, (_, i) => point(13 + i)).join('')}${bar(him, 1)}${off(him, 1)}${Array.from({ length: 12 }, (_, i) => point(12 - i)).join('')}${bar(my, 0)}${off(my, 0)}${dice}</div></div>${who(my, 'mee')}
       <footer class="foot"><p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}<span id="tick"></span></p><div class="acts">${undo}${act}</div></footer></section>`;
   }
@@ -311,7 +312,7 @@
   const spots = () => { const o = {}; app.querySelectorAll('[data-id]').forEach(e => { const c = e.lastElementChild || e; o[e.dataset.id] = c.getBoundingClientRect(); }); return o; };
 
   let turnV = -1, turnAt = 0, beat = 0;
-  function show(v) { prev = view; view = v; if (v.G && v.G.v !== turnV) { turnV = v.G.v; turnAt = Date.now() - (+v.t || 0); } draw(true); if (active && S.at === 'game' && prev && prev.G && v.G) effects(prev.G, v.G); prev = v; tick(); }
+  function show(v) { prev = view; view = v; if (v.G && v.G.v !== turnV) { turnV = v.G.v; turnAt = Date.now() - (+v.t || 0); } draw(true); if (active && S.at === 'game' && prev && prev.G && v.G) effects(prev.G, v.G); prev = v; tick(); if (active) Talk.show(v.code || 'tabla', v.talk, host ? 'me' : uid); }
   /** Последните секунди за ход, само онлайн. */
   function tick() {
     const e = document.getElementById('tick'), G = view && view.G; if (!e || !G) return;
@@ -425,6 +426,7 @@
     close() { shut(); draw(); },
     reset: () => open(`<h2>Отначало?</h2><p>Точките се нулират и пуловете се нареждат наново.${view.multi ? ' Това важи за всички на масата.' : ''}</p><button class="btn main" data-do="close">Не, играй нататък</button><button class="btn ghost" data-do="reset2">Да, отначало</button>`),
     reset2() { Fx.clear(); DO.again(); },
+    talk: () => Talk.open({ open: h => open(h), close: () => DO.close(), send, phr: Talk.PHR, text: Talk.real(view.seats) }),
     ask: () => open(`<h2>Да излезеш ли?</h2><p>${host ? view.multi ? 'Ти си домакин, затова играта ще свърши и за двамата.' : 'Играта няма да се запази.' : 'Бот ще играе вместо теб. Можеш да се върнеш със същия код.'}</p><button class="btn main" data-do="close">Остани</button><button class="btn ghost" data-do="leave">Излез</button>`),
     async copy() { try { await navigator.clipboard.writeText(url()); toast('Линкът е копиран. Прати го на приятеля си.'); } catch { toast(url()); } }
   };

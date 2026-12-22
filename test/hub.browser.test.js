@@ -46,6 +46,14 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
     const a = await page(await ctx(phone), '#' + id), b = await page(await ctx(phone), ''); await a.waitForSelector('#name'); await a.fill('#name', 'Вълчо'); await a.click('[data-do=open]'); await a.waitForSelector('.code'); const code = (await a.innerText('.code')).trim();
     await b.goto('http://localhost:8127/#' + id + '-' + code); await b.waitForSelector('[data-do=accept]'); await b.fill('#name', 'Вълчо'); await b.click('[data-do=accept]'); await a.getByText('Вълчо 2').first().waitFor();
     await b.reload(); await b.waitForSelector('[data-do=accept]'); await b.click('[data-do=accept]'); await b.getByText('Вълчо 2').first().waitFor(); await a.waitForTimeout(500); assert.equal(await a.getByText('Вълчо 3').count(), 0);
+    // Чат и фрази между двама души; спамът се спира и при домакина, а HTML остава текст.
+    if (id !== 'varkolak') {
+      await a.click('[data-do=start]'); await b.waitForSelector('.talkb'); await b.waitForTimeout(400); await b.evaluate(() => document.querySelector('dialog[open] [data-do=close]')?.click());
+      await b.click('.talkb'); await b.fill('#talk-in', 'Здрасти <b>x'); await b.press('#talk-in', 'Enter'); await a.locator('.talk-feed p', { hasText: 'Здрасти' }).waitFor({ timeout: 6000 }); assert.equal(await a.locator('.talk-feed b').count(), 1); await shot(a, id + '-chat'); await shot(b, id + '-chat-dlg');
+      await b.fill('#talk-in', 'второ'); await b.press('#talk-in', 'Enter'); await b.getByText('Не толкова бързо').waitFor(); assert.equal(await b.inputValue('#talk-in'), 'второ');
+      await a.waitForSelector('.talk-new'); await b.waitForTimeout(2300); await b.click('[data-talk=phr][data-x="1"]'); await a.click('.talkb'); await a.locator('#talk-log', { hasText: 'Добра игра!' }).waitFor({ timeout: 6000 }); await a.click('[data-talk=close]');
+      assert.deepEqual(await a.evaluate(() => { const m = {}, r = []; for (let i = 0; i < 9; i++) r.push(Talk.gate(m, 'т' + i, 1e6 + i * 2100) > 0 ? 0 : 1); return r; }), [1, 1, 1, 1, 1, 0, 0, 0, 0]);
+    }
     await a.context().close(); await b.context().close();
   }
   console.log('прякори ок');

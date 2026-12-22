@@ -48,7 +48,7 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
     await b.click('.seat.free'); await shot(a, tag + '-lobby');
     await a.click('[data-do=start]'); await b.waitForSelector('.game'); await shot(b, tag + '-desk');
     // Реплика от госта стига до домакина.
-    await b.click('[data-do=chat]'); await shot(b, tag + '-chat'); await b.click('[data-do=say][data-x="5"]');
+    await b.click('[data-do=talk]'); await shot(b, tag + '-chat'); await b.click('[data-talk=phr][data-x="5"]');
     await a.locator('.say.chat', { hasText: 'Наздраве!' }).waitFor({ timeout: 4000 }); await shot(a, tag + '-say');
     if (!init) {
       // Никой не играе: броячът се появява, после ходът се изиграва сам.

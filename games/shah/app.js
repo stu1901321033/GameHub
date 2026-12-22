@@ -98,7 +98,7 @@
     settle() { const t = Date.now(), d = t - this.t0; this.t0 = t; if (this.runs()) E.spend(this.G, d); }
     state() {
       this.settle();
-      return { code: this.code, kind: this.kind, tc: this.tc, want: this.want || undefined, run: this.runs() || undefined, G: this.G, seats: this.seats.map(x => ({ n: x.n, k: x.k, f: x.k === 'me' ? Hub.face() : x.k === 'bot' ? undefined : x.f, on: x.k !== 'net' || !!x.on, sub: x.sub || undefined, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined })) };
+      return { talk: Talk.list(this), code: this.code, kind: this.kind, tc: this.tc, want: this.want || undefined, run: this.runs() || undefined, G: this.G, seats: this.seats.map(x => ({ n: x.n, k: x.k, f: x.k === 'me' ? Hub.face() : x.k === 'bot' ? undefined : x.f, on: x.k !== 'net' || !!x.on, sub: x.sub || undefined, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined })) };
     }
     save() { if (this.G) store.set('save', this.G.ph === 'play' && (this.kind === 'net' || this.G.m) ? { kind: this.kind, code: this.code, G: this.G, seats: this.seats.map(x => ({ ...x, on: false, pid: null })) } : null); }
     changed() {
@@ -125,6 +125,7 @@
       }, Math.max(0, 650 - (Date.now() - t0))));
     }
     act(s, a) {
+      if (Talk.act(this, s, a, Talk.PHR, () => this.changed())) return;
       const G = this.G; if (!G || !a) return;
       if (a.k === 'want') { if (G.ph === 'over' && a.v === G.v && !this.want) { this.want = true; this.changed(); } return; }
       this.settle(); if (G.ph === 'over') return this.changed();
@@ -303,7 +304,7 @@
       const lab = `${E.sqName(s)}${x ? ', ' + PIECE[Math.abs(x)][x > 0 ? 0 : 1] : ''}${to.has(s) ? ', възможен ход' : ''}${s === ch ? ', под шах' : ''}`;
       return `<button class="sq ${c} ${last && ((last.m & 63) === s || (last.m >> 6 & 63) === s) ? 'last' : ''} ${s === sel ? 'sel' : ''} ${to.has(s) ? x || (s === p.e && Math.abs(p.b[sel]) === 1) ? 'hit' : 'to' : ''} ${s === ch ? 'chk' : ''} ${own ? 'own' : ''}" data-do="sq" data-x="${s}" tabindex="${s === foc ? 0 : -1}" aria-label="${lab}" ${s === sel ? 'aria-pressed="true"' : ''}>${n % 8 === 0 ? `<i class="rk">${8 - (s >> 3)}</i>` : ''}${n > 55 ? `<i class="fl">${'abcdefgh'[s & 7]}</i>` : ''}${x ? s === fell ? svg(x).replace('class="', 'class="fell ') : svg(x) : ''}</button>`;
     }).join('');
-    const strip = (i, cls) => { const s = v.seats[i], on = G.ph === 'play' && t === i; return `<div class="who ${cls} ${on ? 'on' : ''}">${cls === 'up' ? Hub.back : ''}<span class="dot ${i ? 'b' : 'w'}" role="img" aria-label="${i ? 'Черни' : 'Бели'}"></span><b>${v.kind !== 'local' && s.f ? Hub.faceSvg(s.f) : ''}${esc(name(i))}</b>${s.k === 'net' && !s.on ? `<small>${s.sub ? 'играе бот' : 'няма връзка'}</small>` : ''}<span class="cap-l" role="img" aria-label="Взети фигури: ${cap.took[i].length}">${[...new Set(cap.took[i])].map(x => { const n = cap.took[i].filter(y => y === x).length; return `${svg(x)}${n > 1 ? `<small>${n}</small>` : ''}`; }).join('')}${cap.lead[i] ? `<em>+${cap.lead[i]}</em>` : ''}</span>${G.tc ? `<time class="clk" data-s="${i}"></time>` : ''}</div>`; };
+    const strip = (i, cls) => { const s = v.seats[i], on = G.ph === 'play' && t === i; return `<div class="who ${cls} ${on ? 'on' : ''}">${cls === 'up' ? Hub.back + (v.kind === 'local' ? '' : Talk.btn) : ''}<span class="dot ${i ? 'b' : 'w'}" role="img" aria-label="${i ? 'Черни' : 'Бели'}"></span><b>${v.kind !== 'local' && s.f ? Hub.faceSvg(s.f) : ''}${esc(name(i))}</b>${s.k === 'net' && !s.on ? `<small>${s.sub ? 'играе бот' : 'няма връзка'}</small>` : ''}<span class="cap-l" role="img" aria-label="Взети фигури: ${cap.took[i].length}">${[...new Set(cap.took[i])].map(x => { const n = cap.took[i].filter(y => y === x).length; return `${svg(x)}${n > 1 ? `<small>${n}</small>` : ''}`; }).join('')}${cap.lead[i] ? `<em>+${cap.lead[i]}</em>` : ''}</span>${G.tc ? `<time class="clk" data-s="${i}"></time>` : ''}</div>`; };
     const gone = v.seats.find(s => s.k === 'net' && !s.on), net = v.kind === 'net', offered = net && G.offer === 1 - my;
     let msg, you = false;
     if (lost) msg = 'Връзката с домакина прекъсна. Свързвам пак…';
@@ -344,6 +345,7 @@
     const was = view, a = was && was.G, b = v.G;
     if (a && b && (a.m !== b.m || (a.ph === 'play' && b.ph === 'over'))) look = null;
     v.at = Date.now(); view = v; draw();
+    if (active) Talk.show(v.code || 'shah', v.talk, host ? 'me' : uid);
     if (!b || mySeat(v) < 0) return;
     // Звук за всичко, което не е ход; ходовете се озвучават в slide, когато фигурата кацне.
     if (!b.m && b.ph === 'play' && (a ? a.m || a.ph === 'over' : was || v.kind !== 'net')) Fx.play('start');
@@ -519,6 +521,7 @@
     seat: () => send({ k: 'seat' }), start: () => host.start(), again() { shut(); sel = -1; look = null; host.start(); }, sub: () => host.sub(),
     sq: x => tap(+x), promo(x) { shut(); move(+x); }, back() { sel = -1; send({ k: 'back' }); }, draw: () => send({ k: 'draw' }), refuse: () => send({ k: 'refuse' }),
     turn() { flipped = !flipped; close(); },
+    talk: () => Talk.open({ open: h => open(h, 'talk'), close: () => DO.close(), send, phr: Talk.PHR, text: Talk.real(view.seats) }),
     reset: () => open(`<h2>Отначало?</h2><p>Фигурите се нареждат наново.${view.kind === 'net' ? ' Това важи за всички на масата.' : ''}</p><button class="btn main" data-do="close">Не, играй нататък</button><button class="btn ghost" data-do="reset2">Да, отначало</button>`),
     reset2() { shut(); sel = -1; look = null; Fx.clear(); host.start(true); },
     askres: () => open(`<h2>Да се предадеш ли?</h2><p>Играта свършва със загуба.</p><button class="btn main" data-do="close">Играй нататък</button><button class="btn ghost" data-do="resign">Предай се</button>`),
