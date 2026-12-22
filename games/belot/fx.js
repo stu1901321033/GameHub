@@ -7,8 +7,7 @@
   // ================= звук =================
   let ac, out, words, clips, busyTill = 0;
   // Откъде започва и колко трае всяка обява във voice.mp3, в секунди.
-  const CUE = { p: [.1, .55], 0: [.9, .735], 1: [1.884, .415], 2: [2.549, .517], 3: [3.317, .466], 4: [4.033, .96], 5: [5.242, 1.034], k: [6.526, .696], r: [7.472, .837], t3: [8.559, .558], t4: [9.366, .631], t5: [10.247, .613], c: [11.111, .465], belot: [11.826, .729], kapo: [12.805, .488], inside: [13.543, .609], hang: [14.402, .956], made: [15.607, .744], win: [16.601, .536], lose: [17.387, .729],
-    s0: [18.366, 1.279], s1: [19.895, .752], s2: [20.897, 1.302], s3: [22.449, 1.255], s4: [23.954, 1.064], s5: [25.267, .727], s6: [26.244, 1.009], s7: [27.503, 1.178] };
+  const CUE = { p: [0.1, 0.485], 0: [0.835, 0.667], 1: [1.753, 0.369], 2: [2.372, 0.476], 3: [3.098, 0.418], 4: [3.765, 0.869], 5: [4.884, 0.941], k: [6.075, 0.623], r: [6.948, 0.755], t3: [7.954, 0.502], t4: [8.706, 0.576], t5: [9.532, 0.553], c: [10.335, 0.411], belot: [10.996, 0.664], kapo: [11.91, 0.438], inside: [12.598, 0.547], hang: [13.395, 0.87], made: [14.515, 0.672], win: [15.436, 0.478], lose: [16.164, 0.66], s0: [17.074, 1.165], s1: [18.489, 0.688], s2: [19.427, 1.184], s3: [20.861, 1.151], s4: [22.262, 0.972], s5: [23.484, 0.664], s6: [24.398, 0.917], s7: [25.564, 1.07] };
   // Същото за звуците в cards.mp3.
   const CLIP = { card: [0.12, 0.204], sweep: [0.524, 0.317], deal: [1.041, 0.215], turn: [1.456, 0.277], tick: [1.933, 0.018], pop: [2.151, 0.04], bid: [2.39, 0.016], seal: [2.606, 0.422], kontra: [3.229, 0.26], ann: [3.689, 0.444], belot: [4.332, 0.498], made: [5.03, 0.491], lost: [5.721, 0.447], inside: [6.368, 0.595], kapo: [7.163, 0.459], win: [7.821, 3.254], lose: [11.275, 0.939] };
   const load = f => fetch('games/belot/audio/' + f).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null), files = [load('voice.mp3'), load('cards.mp3')];
@@ -39,12 +38,15 @@
     rekontra() { clip('kontra', 0, 1); clip('kontra', .2, .88); }
   };
   const play = (k, ...a) => { if (on.sound && ready() && clips) try { SOUND[k] ? SOUND[k](...a) : clip(k, 0, 1); } catch {} };
+  const saying = new Set();
+  /** Спира веднага започнатите обяви. */
+  const hush = () => { saying.forEach(s => { try { s.stop(); } catch {} }); saying.clear(); busyTill = 0; };
   /** Казва обява на глас. rate мени гласа, за да се различават играчите. */
   function say(k, rate = 1, wait = 0) {
-    const c = CUE[k]; if (!c || !on.sound || !on.voice || !words || !ready()) return;
+    const c = CUE[k]; if (!c || !on.voice || !words || !ready()) return;
     const now = ac.currentTime, t = Math.max(now + wait, busyTill); if (t - now > 1.6) return; // закъсняла обява само пречи
-    const s = ac.createBufferSource(), g = ac.createGain(); rate *= 1.045; s.buffer = words; s.playbackRate.value = rate; g.gain.value = .95;
-    s.connect(g); g.connect(out); s.start(t, Math.max(0, c[0] - .02), c[1] + .12); busyTill = t + c[1] / rate + .06;
+    const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = words; s.playbackRate.value = rate; g.gain.value = .95;
+    s.connect(g); g.connect(out); s.start(t, Math.max(0, c[0] - .02), c[1] + .12); busyTill = t + c[1] / rate + .06; saying.add(s); s.onended = () => saying.delete(s);
   }
 
   // ================= движение =================
@@ -95,5 +97,5 @@
   }
   const pop = el => { if (el && !still()) el.animate([{ scale: .3, opacity: 0 }, { scale: 1.18, opacity: 1, offset: .6 }, { scale: 1 }], { duration: 280, easing: 'ease-out' }); };
 
-  window.BelotFx = { on, unlock, play, say, fly, cover, late, sweep, banner, shake, flash, embers, pop, clear, still, state: () => ({ ctx: ac ? ac.state : 'няма', words: !!words, clips: !!clips }) };
+  window.BelotFx = { on, unlock, play, say, hush, fly, cover, late, sweep, banner, shake, flash, embers, pop, clear, still, state: () => ({ ctx: ac ? ac.state : 'няма', words: !!words, clips: !!clips }) };
 })();

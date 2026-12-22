@@ -131,6 +131,9 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
   // Звук, глас и движение: събитията стигат до ефектите, слоят се изчиства сам, а при намалено движение нищо не лети.
   await p.click('dialog [data-do=sound]'); await p.getByText('Звук: включен').waitFor(); await p.getByText('Гласове: включени').waitFor(); await p.waitForFunction(() => BelotFx.state().ctx === 'running' && BelotFx.state().words && BelotFx.state().clips, null, { timeout: 8000 });
   await p.evaluate(() => { window.heard = []; for (const k of ['play', 'say', 'sweep', 'banner']) { const f = BelotFx[k]; BelotFx[k] = (...a) => { heard.push(k + ':' + (typeof a[0] === 'string' || typeof a[0] === 'number' ? String(a[0]).slice(0, 12) : '')); return f(...a); }; } });
+  // Бързите бутони спират поотделно звуците и гласовете.
+  await p.click('dialog [data-do=close]'); for (const k of ['sound', 'voice']) { const q = p.locator(`[data-do=q${k}]`), on = () => p.evaluate(k => BelotFx.on[k], k); await q.click(); assert.equal(await q.getAttribute('aria-pressed'), 'false'); assert.equal(await on(), false); assert.equal(await p.evaluate(k => localStorage.getItem('belot.' + k), k), 'false'); await q.click(); assert.equal(await on(), true); }
+  await p.click('[data-do=menu]');
   // Цветът на масата се сменя веднага и се помни.
   await p.click('dialog [data-do=pick]'); const lit = () => p.evaluate(() => getComputedStyle(document.querySelector('.table')).backgroundImage), red = await lit(); await p.click('dialog [data-do=cloth][data-x=green]'); assert.notEqual(await lit(), red); assert.equal(await p.evaluate(() => localStorage.getItem('belot.cloth')), '"green"');
   await p.click('dialog [data-do=close]'); await auto([p], async () => p.evaluate(() => heard.some(k => k.startsWith('sweep')))); 

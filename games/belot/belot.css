@@ -69,6 +69,9 @@ legend{float:left;font-weight:600;margin-right:4px}
 .con small{font-weight:500;font-size:13px;color:var(--soft)}
 .con .su{background:var(--linen);border-radius:4px;padding:2px;width:1.3em;height:1.3em;vertical-align:-.3em}
 .ic{width:44px;min-height:44px;background:none;border-radius:4px;font-size:26px;font-weight:700;display:grid;place-items:center}
+.qs{display:flex;align-items:center}.q .x{display:none}.q[aria-pressed=false]{color:#ff8a94}.q[aria-pressed=false] .x{display:block}
+/* На тесен телефон горната лента е пълна, затова бутоните са точно под нея. */
+.bar{position:relative;z-index:4}@media(max-width:699px){.qs{position:absolute;right:4px;top:calc(100% + 18px)}.q svg{width:24px;filter:drop-shadow(0 0 3px #000)}}
 .table{position:relative;background:var(--grain),radial-gradient(circle at 50% 50%,var(--lit),var(--rim) 65%);min-height:0}
 .table::before{content:"";position:absolute;inset:0 0 auto;height:16px;background:var(--band) center/16px}
 .pl{position:absolute;display:grid;justify-items:center;gap:4px;width:98px;text-align:center}

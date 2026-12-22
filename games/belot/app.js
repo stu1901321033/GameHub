@@ -22,7 +22,7 @@
   const TURN = 60000, AWAY = 15000, NEXT = 25000, WARN = 20;      // време за ход онлайн; последните секунди се броят на екрана
   const pts = n => n === 1 ? '1 точка' : n + ' точки';
 
-  const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); }, level: store.get('level', 'hard'), sound: store.get('sound', true), voice: store.get('voice', true), back: Backs.get() };
+  const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); }, level: store.get('level', 'hard'), sound: store.get('sound', true), voice: store.get('voice', store.get('sound', true)), back: Backs.get() };
   // Цвят на масата: всеки си го избира на своето устройство. Цветовете са в belot.css.
   const CLOTH = [['red', 'Червена'], ['green', 'Зелена'], ['blue', 'Синя'], ['violet', 'Лилава'], ['wood', 'Дърво']];
   const cloth = x => { me.cloth = CLOTH.some(c => c[0] === x) ? x : 'red'; document.body.dataset.cloth = me.cloth; document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--deep').trim(); };
@@ -250,6 +250,9 @@
       <button class="btn main" data-do="accept">Седни на масата</button><button class="btn ghost" data-do="decline">Към белота</button></div></section>`;
   const backs = () => `<div class="backs" role="group" aria-label="Гръб на картите">${Backs.LIST.map(b => `<button type="button" data-do="back" data-x="${b.id}" aria-pressed="${b.id === me.back}"><i class="bk-${b.id}"></i>${b.name}</button>`).join('')}</div>`;
   const cloths = () => `<div class="cloths" role="group" aria-label="Цвят на масата">${CLOTH.map(([x, n]) => `<button type="button" data-do="cloth" data-x="${x}" aria-pressed="${x === me.cloth}"><i data-cloth="${x}"></i>${n}</button>`).join('')}</div>`;
+  // Бързи бутони до чата: звуците и гласовете се спират поотделно.
+  const quick = (k, on, name, icon) => `<button class="ic q" data-do="q${k}" aria-pressed="${!!on}" aria-label="${name}" title="${name}: ${on ? 'включени' : 'изключени'}">${icon}</button>`;
+  const quicks = () => `<span class="qs">${quick('sound', me.sound, 'Звуци', '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v6h4l6 5V5l-6 5zM18 9.500q2.500 3.500 0 7M20.500 6.500q5 6.500 0 13"/><path class="x" d="M4 4l18 18"/></svg>')}${quick('voice', me.voice, 'Гласове', '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><rect x="9.500" y="3" width="7" height="12" rx="3.500"/><path d="M5.500 12a7.500 7.500 0 0 0 15 0M13 19.500V23M9 23h8"/><path class="x" d="M4 4l18 18"/></svg>')}</span>`;
   const wait = () => `<section class="home"><div class="poster"><div><h1>Белот</h1><p style="text-align:center;margin-top:24px;font-weight:700" role="status">${esc(S.t)}</p></div></div><div class="panel"><button class="btn" data-do="leave">Отказ</button></div></section>`;
   const mySeat = v => v.seats.findIndex(s => host ? s.k === 'me' : s.u === uid);
 
@@ -305,7 +308,7 @@
     return `<section class="game"><header class="bar"><button class="sc" data-do="score" aria-label="Резултат: ние ${G.sc[us]}, вие ${G.sc[1 - us]}"><span>Ние</span><b>${G.sc[us]}</b><span>Вие</span><b>${G.sc[1 - us]}</b></button>
       <div class="con">${G.con ? `<span>${conHtml(G.con)}</span><small>${G.con.s === my ? 'обявена от теб' : 'обяви ' + esc(name(G.con.s))}</small>` : '<span>Обявяване</span>'}${G.hang ? `<small>висят ${G.hang}</small>` : ''}</div>
       ${G.last ? '<button class="ic" data-do="last" aria-label="Последна ръка"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200"><rect x="3" y="7" width="11" height="16" rx="2"/><path d="M9 4l10 2.500-3 14"/></svg></button>' : ''}
-      ${v.multi ? '<button class="ic" data-do="chat" aria-label="Кажи нещо"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linejoin="round"><path d="M4 5h18v13H12l-5 4v-4H4z"/></svg></button>' : ''}
+      ${quicks()}${v.multi ? '<button class="ic" data-do="chat" aria-label="Кажи нещо"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linejoin="round"><path d="M4 5h18v13H12l-5 4v-4H4z"/></svg></button>' : ''}
       <button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>
       <div class="table">${[0, 1, 2, 3].map(seat).join('')}
       ${trick.map((x, i) => `<div class="tr t${p(x.s)} ${i === w ? 'win' : ''}" data-c="${x.c}" style="rotate:${x.c * 37 % 9 - 4}deg" role="img" aria-label="${esc(name(x.s))}: ${K.label(x.c)}"><div class="card">${K.svg(x.c)}</div></div>`).join('')}
@@ -340,7 +343,7 @@
       trick: [...app.querySelectorAll('.tr')].map(e => ({ c: e.dataset.c, r: r(e), node: e.firstElementChild.cloneNode(true) })), table: r(app.querySelector('.table')) };
   }
   const GIRLS = ['Пенка', 'Стоянка', 'Радка'];
-  const tuneOf = (v, i) => v.seats[i].k === 'bot' && GIRLS.includes(v.seats[i].n) ? 1.2 : [1, .93, 1.07, .88][i];
+  const tuneOf = (v, i) => v.seats[i].k === 'bot' && GIRLS.includes(v.seats[i].n) ? 1.16 : [1, .97, 1.08, 1.04][i];
   /** Раздаване: на пакети от раздаващия към всеки, както на истинска маса. */
   function dealing(G, my, was, old) {
     const from = was.seats[(G.dealer - my + 4) & 3], first = !old, packs = first ? [[0, 3], [3, 5]] : [[5, 8]]; if (!from) return;
@@ -451,11 +454,11 @@
     open(`<h2>Резултат до ${G.target}</h2>${G.hist.length ? `<table><thead><tr><th>Договор</th><th>Ние</th><th>Вие</th></tr></thead><tbody>${G.hist.map(h => `<tr><td>${conHtml({ t: h[2], m: h[4] })}${h[5] ? ` (висят ${h[5]})` : ''}</td><td>${h[us]}</td><td>${h[1 - us]}</td></tr>`).join('')}<tr class="sum"><td>Общо</td><td>${G.sc[us]}</td><td>${G.sc[1 - us]}</td></tr></tbody></table>` : '<p>Още няма завършено раздаване.</p>'}<button class="btn" data-do="close">Затвори</button>`);
   }
   const lastTrick = () => { const L = view.G.last; if (L) open(`<h2>Последна ръка</h2><div class="last">${L.cards.map(x => `<div><div class="card" role="img" aria-label="${K.label(x.c)}">${K.svg(x.c)}</div>${x.s === L.w ? '<b>' : ''}${esc(clean(view.seats[x.s].n))}${x.s === L.w ? '</b>' : ''}</div>`).join('')}</div><button class="btn" data-do="close">Затвори</button>`); };
-  const menu = () => open(`<h2>Меню</h2>${view.multi ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="rules">Правила</button><button class="btn" data-do="score">Резултат по раздавания</button><button class="btn" data-do="pick">Маса и гръб на картите</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button>${me.sound ? `<button class="btn" data-do="voice" aria-pressed="${me.voice}">Гласове: ${me.voice ? 'включени' : 'изключени'}</button>` : ''}<button class="btn" data-do="ask">Излез от играта</button><button class="btn main" data-do="close">Обратно към играта</button>`);
+  const menu = () => open(`<h2>Меню</h2>${view.multi ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn" data-do="rules">Правила</button><button class="btn" data-do="score">Резултат по раздавания</button><button class="btn" data-do="pick">Маса и гръб на картите</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button><button class="btn" data-do="voice" aria-pressed="${me.voice}">Гласове: ${me.voice ? 'включени' : 'изключени'}</button><button class="btn" data-do="ask">Излез от играта</button><button class="btn main" data-do="close">Обратно към играта</button>`);
   const rules = () => open(`<h2>Правила</h2>
     <p>Играят два отбора по двама, партньорите седят един срещу друг. Раздават се 5 карти, следва обявяване и още 3 карти. Печели отборът, който пръв стигне 151.</p>
     <h3>Обявяване</h3><p>Във възходящ ред: спатия, каро, купа, пика, без коз, всичко коз. Противникът може да каже контра (×2), а обявилите да отговорят с реконтра (×4). Тогава победителят взема всичко.</p>
-    <h3>Сила и точки</h3><table><thead><tr><th>Коз</th><th>Без коз</th></tr></thead><tbody>${[['В 20', 'А 11'], ['9 14', '10 10'], ['А 11', 'К 4'], ['10 10', 'Д 3'], ['К 4', 'В 2'], ['Д 3', '9 0'], ['8 0', '8 0'], ['7 0', '7 0']].map(([a, b]) => { const f = x => { const [r, n] = x.split(' '); return `<b>${r}</b> – ${n}`; }; return `<tr><td>${f(a)}</td><td>${f(b)}</td></tr>`; }).join('')}</tbody></table>
+    <h3>Сила и точки</h3><table><thead><tr><th>Коз</th><th>Без коз</th></tr></thead><tbody>${[['J 20', 'A 11'], ['9 14', '10 10'], ['A 11', 'K 4'], ['10 10', 'Q 3'], ['K 4', 'J 2'], ['Q 3', '9 0'], ['8 0', '8 0'], ['7 0', '7 0']].map(([a, b]) => { const f = x => { const [r, n] = x.split(' '); return `<b>${r}</b> – ${n}`; }; return `<tr><td>${f(a)}</td><td>${f(b)}</td></tr>`; }).join('')}</tbody></table>
     <p>Последната ръка носи още 10. При без коз точките се удвояват.</p>
     <h3>Игра</h3><p>Отговаря се на исканата боя. Нямаш ли я и противник държи ръката, цакаш, а ако вече е цакано, надцакваш. Не можеш ли да надцакаш, играеш каквото искаш. На коз и при всичко коз се качва, ако може. Непозволените карти са затъмнени.</p>
     <h3>Анонси</h3><p>Обявяват се сами с първата ти карта: терца 20, кварта 50, квинта 100, каре 100, каре деветки 150, каре валета 200. При поредните и при каретата точките взема отборът с по-силния анонс. Белот (поп и дама коз) е 20. При без коз няма анонси.</p>
@@ -472,8 +475,9 @@
     back(x) { me.back = x; Backs.set(x); if (dlg.open) pick(); else draw(); },
     no: x => send({ k: 'no', x: +x }), regroup: () => { dlgFor = ''; dlg.close(); host.regroup(); },
     say(x) { DO.close(); send({ k: 'say', x: +x }); },
-    sound() { Fx.on.sound = me.sound = !me.sound; store.set('sound', me.sound); Fx.unlock(); Fx.play('turn'); menu(); },
-    voice() { Fx.on.voice = me.voice = !me.voice; store.set('voice', me.voice); menu(); setTimeout(() => Fx.say('belot'), 50); },
+    qsound() { Fx.on.sound = me.sound = !me.sound; store.set('sound', me.sound); Fx.play('turn'); draw(); },
+    qvoice() { Fx.on.voice = me.voice = !me.voice; store.set('voice', me.voice); if (me.voice) Fx.say('belot'); else Fx.hush(); draw(); },
+    sound() { DO.qsound(); menu(); }, voice() { DO.qvoice(); menu(); },
     score: scoreSheet, last: lastTrick,
     open: () => openTable(), join: () => join(document.getElementById('code').value), table: x => join(x),
     resume() { const s = store.get('save', null); if (!s) return draw(); Hub.rename(s.seats); if (s.multi) return openTable(s); host = new Host(false, s.seats, s.G, ''); S = { at: 'game' }; host.changed(); },
