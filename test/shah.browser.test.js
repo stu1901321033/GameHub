@@ -31,7 +31,8 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
   // ---------- бот ----------
   const c = await ctx(phone), p = await page(c, ''); await shot(p, 'hub'); await p.click('a[href="#shah"].game-tile'); await p.waitForSelector('#name'); await shot(p, 'home');
   await p.setViewportSize({ width: 360, height: 640 }); await fits(p); await p.setViewportSize(phone);
-  await p.fill('#name', 'Иван'); await p.click('[data-do=level][data-x=top]'); await p.click('[data-do=solo]'); await p.waitForSelector('.board');
+  await p.fill('#name', 'Иван'); assert.deepEqual(await p.locator('[data-do=level]').allInnerTexts(), ['400', '600', '800', '1000', '1200', '1400', '1600', '1800']);
+  await p.click('[data-do=level][data-x="1800"]'); await p.getByText('Бот: Бай Ганчо, сила 1800 Elo').waitFor(); await shot(p, 'elo'); await p.click('[data-do=solo]'); await p.waitForSelector('.board'); assert.equal(await p.innerText('.who.up b'), 'Бай Ганчо 1800');
   await sq(p, 'e2').click(); assert.equal(await p.locator('.sq.to').count(), 2); await shot(p, 'select'); await sq(p, 'e4').click(); await sync([p], 2);
   await drag(p, 'g1f3'); await sync([p], 4); await shot(p, 'bot');
   for (const [w, h] of [[360, 640], [390, 664], [844, 390], [768, 1024], [1280, 800]]) { await p.setViewportSize({ width: w, height: h }); await fits(p); await shot(p, 'w' + w + 'x' + h); }

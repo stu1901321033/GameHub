@@ -11,7 +11,7 @@
   // Самоличност за този раздел: след презареждане играчът си връща мястото.
   const uid = (() => { const n = Math.random().toString(36).slice(2, 12); try { return sessionStorage.shah ||= n; } catch { return n; } })();
   const clean = n => String(n ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 14);
-  const BOTS = { easy: 'Пенка', mid: 'Митко', hard: 'Стоянка', top: 'Бай Ганчо' }, LEVELS = [['easy', 'Лесен'], ['mid', 'Среден'], ['hard', 'Силен'], ['top', 'Майстор']];
+  const BOTS = { 400: 'Гошко', 600: 'Пенка', 800: 'Митко', 1000: 'Стоянка', 1200: 'Васко', 1400: 'Деспина', 1600: 'Дядо Иван', 1800: 'Бай Ганчо' }, LEVELS = Object.keys(BOTS).map(x => [x, x]);
   // Време: минути + добавени секунди след всеки ход. Видът се определя както в Lichess: колко трае игра от 40 хода.
   const TIMES = [['Булет', ['1+0', '1+1', '2+1']], ['Блиц', ['3+0', '3+2', '5+0', '5+3']], ['Ускорен', ['10+0', '10+5', '15+10']], ['Класически', ['30+0', '30+20', '60+30']]];
   const MINS = [.5, 1, 1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 40, 45, 60, 75, 90, 120, 150, 180], INCS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 45, 60];
@@ -25,7 +25,7 @@
   const WHY = { mate: 'Шах и мат', pat: 'Пат: няма позволен ход, а царят не е под шах', dead: 'Фигурите не стигат за мат', rep: 'Позицията се повтори три пъти', fifty: '50 хода без вземане и без ход с пешка', agree: 'Реми по съгласие', resign: 'Предаване', flag: 'Времето свърши', flagdraw: 'Времето свърши, но другият е останал само с цар' };
 
   const pick = (k, list, d) => { const v = store.get(k, d); return list.some(x => x[0] === v) ? v : d; };
-  const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); }, level: pick('level', LEVELS, 'mid'), side: pick('side', SIDES, '0'), time: tcOf(store.get('tc', store.get('time', '0') + '+0')).join('+'), sound: store.get('sound', true) !== false, fx: store.get('fx', true) !== false, ev: store.get('ev', false) === true };
+  const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); }, level: pick('level', LEVELS, { easy: '600', mid: '1600', hard: '1800', top: '1800' }[store.get('level', '')] || '800'), side: pick('side', SIDES, '0'), time: tcOf(store.get('tc', store.get('time', '0') + '+0')).join('+'), sound: store.get('sound', true) !== false, fx: store.get('fx', true) !== false, ev: store.get('ev', false) === true };
   Fx.set(me.sound, me.fx);
   let S = { at: 'home' };            // състояние на екрана
   let host = null, link = null;      // host: аз водя играта; link: връзка към домакин
@@ -50,7 +50,7 @@
   // ================= бот =================
   let wk, wkN = 0; const wait4 = new Map();
   function think(str, level) {
-    const here = () => new Promise(ok => setTimeout(() => ok(ShahBot.choose(str, level, level === 'top' ? 700 : 300)), 30));
+    const here = () => new Promise(ok => setTimeout(() => ok(ShahBot.choose(str, level, 600)), 30));
     if (wk === undefined) {
       try {
         wk = new Worker('games/shah/bot.js');
@@ -122,7 +122,7 @@
       const i = E.turn(G), s = this.seats[i]; if (s.k !== 'bot' && !(s.k === 'net' && !s.on && s.sub)) return;
       if (this.busy === G.v) return;
       const v = this.busy = G.v, t0 = Date.now();
-      think(G.m, s.level || 'mid').then(m => setTimeout(() => {
+      think(G.m, s.level || '1200').then(m => setTimeout(() => {
         // Докато ботът мисли, ходът може да е върнат или приятелят да се е върнал.
         if (this.busy === v) this.busy = 0;
         if (this.dead || this.G !== G) return;
@@ -195,7 +195,7 @@
   const myName = () => { me.name = clean(document.getElementById('name')?.value ?? me.name) || 'Играч'; return me.name; };
   const enter = () => { S = { at: 'game' }; view = null; sel = -1; flipped = false; hid = 0; look = null; ahead = null; shown = { m: '' }; evNow = { cp: 0 }; };
   function solo() {
-    const my = { k: 'me', n: myName() }, bot = { k: 'bot', n: BOTS[me.level], level: me.level }, black = me.side === 'r' ? Math.random() < .5 : me.side === '1';
+    const my = { k: 'me', n: myName() }, bot = { k: 'bot', n: `${BOTS[me.level]} ${me.level}`, level: me.level }, black = me.side === 'r' ? Math.random() < .5 : me.side === '1';
     enter(); host = new Host('solo', black ? [bot, my] : [my, bot], null, ''); host.start();
   }
   function local() { myName(); enter(); host = new Host('local', [{ k: 'me', n: 'Бели' }, { k: 'me', n: 'Черни' }], null, ''); host.start(); }
@@ -265,7 +265,7 @@
       <div class="panel">${invited ? invite() : `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
       <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>${Hub.faces()}
       ${sv ? `<button class="btn main" data-do="resume">Продължи играта (${vs(sv)})</button>` : ''}
-      <fieldset class="wide"><legend>Бот</legend>${seg('level', LEVELS, me.level)}</fieldset>
+      <fieldset class="wide elo"><legend>Бот: ${BOTS[me.level]}, сила ${me.level} Elo</legend>${seg('level', LEVELS, me.level)}</fieldset>
       <fieldset><legend>Играя с</legend>${seg('side', SIDES, me.side)}</fieldset>
       ${timeBtn(...tcOf(me.time))}
       <button class="btn ${sv ? '' : 'main'}" data-do="solo">Играй с бот</button>
@@ -538,6 +538,7 @@
     <p>Ан пасан: пешка, минала с две полета до твоя пешка, може да се вземе веднага, сякаш е минала с едно.</p><p>Стигне ли пешка последния ред, става дама, топ, офицер или кон.</p>
     <h3>Реми</h3><p>При пат, при съгласие, при трикратно повторена позиция, след 50 хода без вземане и без ход с пешка, и когато фигурите не стигат за мат.</p>
     <h3>Часовник</h3><p>5+3 значи 5 минути на играч и по 3 секунди отгоре след всеки ход. Часовникът тръгва, след като всеки направи по един ход. Свърши ли времето ти, губиш, освен ако другият е останал само с цар. Докато някой е без връзка, часовникът чака.</p>
+    <h3>Сила на ботовете</h3><p>Числото е приблизителната им сила по Elo: 400 е за начинаещи, 1200 за редовни любители, 1800 за силни клубни играчи. Ако печелиш всеки път, вземи следващия.</p>
     <h3>Оценка</h3><p>Бутонът с везните показва кой е по-добре. 1,0 е предимство колкото една пешка, а М3 значи мат в 3 хода. В игра с приятел се вижда чак след края.</p>
     <h3>Запис на ходовете</h3><p>Ц цар, Д дама, Т топ, О офицер, К кон, x вземане, + шах, # мат, 0-0 рокада.</p><button class="btn main" data-do="close">Затвори</button>`);
   function toast(t) { document.querySelector('.toast')?.remove(); const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 2500); }

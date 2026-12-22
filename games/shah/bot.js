@@ -138,17 +138,21 @@
     return c.length ? c[Math.floor(Math.random() * c.length)] : null;
   }
 
-  // noise: колко греши в преценката, в стотни от пешка. ms: най-дълго мислене.
-  const LEVEL = { easy: { depth: 1, noise: 170, ms: 400 }, mid: { depth: 3, noise: 30, ms: 900 }, hard: { depth: 4, noise: 0, ms: 1000 }, top: { depth: 30, noise: 0, ms: 1300 } };
+  // Сила по Elo: [дълбочина, грешка в преценката в стотни от пешка, вероятност да не забележи ход].
+  // Нагласени са с над 3000 игри помежду им и срещу Stockfish с ограничена сила (1320, 1500, 1700). Числата са приблизителни.
+  const ELO = { 400: [2, 176, .06], 600: [2, 148, .045], 800: [2, 108, .03], 1000: [2, 69, .012], 1200: [3, 82, .004], 1400: [3, 58, .002], 1600: [3, 33, 0], 1800: [3, 8, 0] };
+  const OLD = { easy: 600, mid: 1600, hard: 1800, top: 1800 };   // нива от запазени преди това игри
+  /** Настройките на ниво. Книгата с начала е за 1000 и нагоре. */
+  const levelOf = x => { if (typeof x === 'object') return x; const e = ELO[x] ? +x : OLD[x] || 1200, [depth, noise, miss] = ELO[e]; return { depth, noise, miss, book: e >= 1000, ms: 2500 }; };
   /** Избира ход за този, който е на ред. str = записът на играта; връща ход в същия запис. */
   function choose(str, level, ms) {
     const R = E.replay(str), p = E.fromFen(E.toFen(R.p));
-    if (level !== 'easy') { const b = book(R.list), m = b && legal(p).find(x => E.uci(x) === b); if (m) return E.enc(m); }
+    if (levelOf(level).book) { const b = book(R.list), m = b && legal(p).find(x => E.uci(x) === b); if (m) return E.enc(m); }
     const m = best(p, level, ms, R.zs.slice(0, -1)); return m === null ? null : E.enc(m);
   }
   /** Най-добрият ход в позиция p. zs = ключовете на предишните позиции, за да се виждат повторенията. */
   function best(p, level, ms, zs = []) {
-    const o = typeof level === 'object' ? level : LEVEL[level] || LEVEL.mid; let ls = legal(p);
+    const o = levelOf(level); let ls = legal(p);
     if (!ls.length) return null;
     if (ls.length === 1 && !o.on) return ls[0];
     path = zs.concat(p.z1); kill = []; hist.fill(0); nodes = 0; stop = now() + (ms || o.ms);
@@ -160,6 +164,7 @@
         for (const m of order(p, ls, 0, 0)) {
           const u = make(p, m); let s; path.push(p.z1);
           try { s = -search(p, o.depth - 1, -MATE * 2, MATE * 2, 1, true); } finally { path.pop(); undo(p, u); }
+          if (o.miss && Math.random() < o.miss) s -= 5000;
           if (Math.abs(s) < MATE - 200) s += (Math.random() + Math.random() - 1) * 2 * o.noise;
           if (s > top) { top = s; pick = m; }
         }

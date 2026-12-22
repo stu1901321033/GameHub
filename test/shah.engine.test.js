@@ -52,8 +52,8 @@ test('връщане на ходове', () => {
 });
 test('ботът вижда мат и не подарява дама', () => {
   const G = run('e2e4 e7e5 f1c4 b8c6 d1h5 g8f6');
-  for (const l of ['easy', 'mid', 'hard', 'top']) { const H = structuredClone(G); assert.ok(E.play(H, 0, Bot.choose(H.m, l))); assert.equal(H.res?.why, 'mate', l); }
-  const Q = run('e2e4 d7d5 e4d5 d8d5 b1c3'), m = Bot.choose(Q.m, 'top'); assert.equal(E.sqName('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'.indexOf(m[0])), 'd5');
+  for (const l of ['400', '600', '800', '1000', '1200', '1400', '1600', '1800', 'top', undefined]) { const H = structuredClone(G); assert.ok(E.play(H, 0, Bot.choose(H.m, l))); assert.equal(H.res?.why, 'mate', l); }
+  const Q = run('e2e4 d7d5 e4d5 d8d5 b1c3'), m = Bot.choose(Q.m, '1800'); assert.equal(E.sqName('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'.indexOf(m[0])), 'd5');
 });
 test('часовник', () => {
   const G = E.create(0, 3), go = u => assert.ok(E.play(G, E.turn(G), code(G, u)));
@@ -75,7 +75,7 @@ test('разглеждане на стара позиция не променя 
 test('ботът довежда до мат с дама и с топ', () => {
   for (const f of ['8/8/8/3k4/8/8/8/KQ6 w - - 0 1', '8/8/8/3k4/8/8/8/KR6 w - - 0 1']) {
     const p = E.fromFen(f), zs = []; let n = 0;
-    while (E.legal(p).length && p.h < 100 && !E.dead(p)) { zs.push(p.z1); E.make(p, Bot.best(p, 'top', 120, zs.slice(0, -1))); n++; }
+    while (E.legal(p).length && p.h < 100 && !E.dead(p)) { zs.push(p.z1); E.make(p, Bot.best(p, { depth: 30, noise: 0, ms: 120 }, 0, zs.slice(0, -1))); n++; }
     assert.ok(E.inCheck(p) && !E.legal(p).length, `${f}: няма мат след ${n}`);
   }
 });
@@ -88,11 +88,11 @@ test('оценката е от страната на белите и вижда 
   assert.deepEqual(at(run('e2e4 e7e5 f1c4 b8c6 d1h5 g8f6')), { mate: 1, w: 1 });
   const m = Q.m; at(Q); assert.equal(E.replay(m).list.length, 7);
 });
-test('цели игри между ботове: свършват, силният бие лесния', () => {
+test('цели игри между ботове: свършват, 1800 бие 600', () => {
   let pts = 0; const why = {};
   for (let g = 0; g < 6; g++) {
     const G = E.create(), strong = g & 1;
-    while (G.ph === 'play') { const s = E.turn(G); assert.ok(E.play(G, s, Bot.choose(G.m, s === strong ? 'top' : 'easy', 40))); assert.ok(E.plies(G) < 1200); assert.ok(JSON.stringify(G).length < 3000); }
+    while (G.ph === 'play') { const s = E.turn(G); assert.ok(E.play(G, s, Bot.choose(G.m, s === strong ? '1800' : '600'))); assert.ok(E.plies(G) < 1200); assert.ok(JSON.stringify(G).length < 3000); }
     pts += G.res.w === strong ? 1 : G.res.w < 0 ? .5 : 0; why[G.res.why] = (why[G.res.why] || 0) + 1;
   }
   assert.ok(pts >= 5, `силният взе ${pts} от 6 ${JSON.stringify(why)}`);
