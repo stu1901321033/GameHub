@@ -29,7 +29,7 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
       for (const p of ps) await p.evaluate(() => {
         const d = document.querySelector('dialog[open] [data-do=next]'); if (d) return d.click();
         const b = document.querySelector('.bids'); if (b) return (b.querySelector('[data-do=bid]:not(:disabled)[data-x="5"]') || b.querySelector('.pass')).click();
-        document.querySelector('.cards .can')?.click();
+        (document.querySelector('[data-do=bel]') || document.querySelector('.cards .can'))?.click();
       }).catch(() => {});
       await ps[0].waitForTimeout(120);
     }

@@ -105,7 +105,7 @@
         this.ready.add(s); return this.checkReady();
       }
       if (a.v !== G.v) return;
-      const ok = a.k === 'bid' ? B.bid(G, s, a.x) : a.k === 'play' ? B.play(G, s, a.x) : a.k === 'down' ? B.down(G, s, Bot.sure(G, s)) : false;
+      const ok = a.k === 'bid' ? B.bid(G, s, a.x) : a.k === 'play' ? B.play(G, s, a.x, { ann: Array.isArray(a.ann) ? a.ann : undefined, bel: a.bel }) : a.k === 'down' ? B.down(G, s, Bot.sure(G, s)) : false;
       if (ok) { this.seats[s].away = undefined; this.changed(); }
     }
     checkReady() {
@@ -273,6 +273,13 @@
       <div class="two" style="display:grid;grid-template-columns:1fr 1fr"><button class="btn ghost" data-do="leave">Излез</button>${host ? '<button class="btn main" data-do="start">Започни</button>' : '<p class="hint" role="status" style="align-self:center">Домакинът ще започне играта.</p>'}</div></section>`;
   }
 
+  // Анонсите и белотът са по желание: кое премълчавам в това раздаване и коя карта чака отговор за белот.
+  let mum = { no: -1, off: [] }, askBel = null;
+  /** Моите анонси, докато още не съм играл първата си карта. */
+  const myAnn = (G, my) => G.ph === 'play' && G.con && G.con.t !== 4 && Array.isArray(G.hands[my]) && G.hands[my].length === 8 ? B.declarations(G.hands[my]) : [];
+  const annCards = d => d.k === 'c' ? [0, 1, 2, 3].map(x => x * 8 + d.r) : Array.from({ length: d.len }, (_, i) => d.s * 8 + d.top - d.len + 1 + i);
+  const little = cs => cs.map(c => `<span>${K.RANK[c & 7]}${K.suitSvg(c >> 3)}</span>`).join('');
+  const kindOf = cs => cs[0] >> 3 !== cs[1] >> 3 ? ['Каре', { 2: 150, 4: 200 }[cs[0] & 7] || 100] : cs.length === 3 ? ['Терца', 20] : cs.length === 4 ? ['Кварта', 50] : ['Квинта', 100];
   const conHtml = c => (c.t < 4 ? K.suitSvg(c.t) + ' ' : '') + CON[c.t] + (MUL[c.m] || '');
   const ORDER = [0, 1, 3, 2];
   function sorted(h, t) {
@@ -316,6 +323,8 @@
       <div class="table">${[0, 1, 2, 3].map(seat).join('')}
       ${trick.map((x, i) => `<div class="tr t${p(x.s)} ${i === w ? 'win' : ''}" data-c="${x.c}" style="rotate:${x.c * 37 % 9 - 4}deg" role="img" aria-label="${esc(name(x.s))}: ${K.label(x.c)}"><div class="card">${K.svg(x.c)}</div></div>`).join('')}
       ${G.down ? `<div class="down"><b>Свалям картите!</b><div class="df">${G.down.cards.map((c, i, a) => `<div class="card" style="--i:${i};--r:${((i - (a.length - 1) / 2) * 5).toFixed(1)}deg" role="img" aria-label="${K.label(c)}">${K.svg(c)}</div>`).join('')}</div><small>${G.down.s === my ? 'Ти' : esc(name(G.down.s))}${G.down.bel.length ? ` · Белот: ${G.down.bel.map(i => i === my ? 'ти' : esc(name(i))).join(', ')}` : ''}</small></div>` : ''}
+      ${askBel && askBel.v === G.v && mine ? `<div class="annp" role="group" aria-label="Белот"><p>Имаш белот. Казваш ли го?</p><div><button class="btn main" data-do="bel" data-x="1">Белот! +20</button><button class="btn" data-do="bel" data-x="0">Премълчавам</button></div></div>`
+        : (l => l.length ? `<div class="annp" role="group" aria-label="Анонси"><p>${l.length > 1 ? 'Твоите анонси' : 'Твоят анонс'}: докосни, за да премълчиш</p><div>${l.map((d, i) => { const off = mum.no === G.no && mum.off.includes(i), [n, p] = kindOf(annCards(d)); return `<button class="btn" data-do="mum" data-x="${i}" aria-pressed="${!off}">${off ? 'Премълчаваш: ' : 'Казваш: '}<b>${n} ${p}</b> ${little(annCards(d))}</button>`; }).join('')}</div></div>` : '')(myAnn(G, my))}
       ${G.sure && mine && G.ph === 'play' && !trick.length ? '<button class="btn main downb" data-do="down">Свалям картите!</button>' : ''}
       ${bids ? `<div class="bids">${[0, 1, 2, 3].map(b => bb(b, '', K.suitSvg(b))).join('')}${bb(4, 'w', 'Без коз')}${bb(5, 'w', 'Всичко коз')}${bids.includes('k') ? bb('k', 'dbl', 'Контра') : ''}${bids.includes('r') ? bb('r', 'dbl', 'Реконтра') : ''}${bb('p', 'pass', 'Пас')}</div>` : ''}</div>
       <footer class="hand"><p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}<span id="tick"></span></p><div class="cards">${sorted(hand, G.con?.t).map((c, i) => `<div class="slot" style="--i:${i}"><button class="card ${G.ph === 'play' && mine ? can.includes(c) ? 'can' : 'no' : ''}" data-do="play" data-x="${c}" ${can.includes(c) ? '' : 'disabled'} aria-label="${K.label(c)}">${K.svg(c)}</button></div>`).join('')}</div></footer></section>`;
@@ -457,7 +466,8 @@
       <table><thead><tr><th></th><th>Ние</th><th>Вие</th></tr></thead><tbody>${cell(G.con.t === 4 ? 'Карти (×2)' : 'Карти', r.raw.map(x => x * (G.con.t === 4 ? 2 : 1)))}
       ${r.decl[0] + r.decl[1] ? cell('Анонси', r.decl) : ''}${r.bel[0] + r.bel[1] ? cell('Белот', r.bel) : ''}${r.valat >= 0 ? cell('Капо', val) : ''}
       ${cell('<b>Записани</b>', r.add)}<tr class="sum"><td>Общо</td><td>${G.sc[us]}</td><td>${G.sc[1 - us]}</td></tr></tbody></table>
-      ${(r.shown || []).map(d => `<p class="ann"><b>${esc(clean(view.seats[d.s].n))}</b> ${d.c.map(c => `<span>${K.RANK[c & 7]}${K.suitSvg(c >> 3)}</span>`).join('')}</p>`).join('')}
+      ${(r.shown || []).map(d => `<p class="ann"><b>${esc(clean(view.seats[d.s].n))}</b> <b>${kindOf(d.c).join(' ')}</b> ${little(d.c)}</p>`).join('')}
+      ${(r.belWho || []).map(d => `<p class="ann"><b>${esc(clean(view.seats[d.s].n))}</b> <b>Белот 20</b> ${little([(d.c & 24) + 5, (d.c & 24) + 6])}</p>`).join('')}
       ${r.kind === 'hang' ? `<p>Висят ${pts(r.left)} за победителя в следващото раздаване.</p>` : r.was ? `<p>Включени са и ${pts(r.was)} от висяща игра.</p>` : ''}
       ${!over && Math.max(...G.sc) >= G.target ? `<p>${r.valat >= 0 ? 'С капо не се излиза: играе се още едно раздаване.' : 'Равенство: играе се още едно раздаване.'}</p>` : ''}
       ${over ? `${host ? '<button class="btn main" data-do="again">Нова игра</button>' + (view.multi ? '<button class="btn" data-do="regroup">Смени отборите</button>' : '') : '<p>Домакинът може да започне нова игра.</p>'}<button class="btn ghost" data-do="leave">Излез</button>`
@@ -475,7 +485,7 @@
     <h3>Сила и точки</h3><table><thead><tr><th>Коз</th><th>Без коз</th></tr></thead><tbody>${[['J 20', 'A 11'], ['9 14', '10 10'], ['A 11', 'K 4'], ['10 10', 'Q 3'], ['K 4', 'J 2'], ['Q 3', '9 0'], ['8 0', '8 0'], ['7 0', '7 0']].map(([a, b]) => { const f = x => { const [r, n] = x.split(' '); return `<b>${r}</b> – ${n}`; }; return `<tr><td>${f(a)}</td><td>${f(b)}</td></tr>`; }).join('')}</tbody></table>
     <p>Последната ръка носи още 10. При без коз точките се удвояват.</p>
     <h3>Игра</h3><p>Отговаря се на исканата боя. Нямаш ли я и противник държи ръката, цакаш, а ако вече е цакано, надцакваш. Не можеш ли да надцакаш, играеш каквото искаш. На коз и при всичко коз се качва, ако може. Непозволените карти са затъмнени.</p>
-    <h3>Анонси</h3><p>Обявяват се сами с първата ти карта: терца 20, кварта 50, квинта 100, каре 100, каре деветки 150, каре валета 200. При поредните и при каретата точките взема отборът с по-силния анонс. Белот (поп и дама коз) е 20. При без коз няма анонси.</p>
+    <h3>Анонси</h3><p>Терца (3 поредни) 20, кварта (4) 50, квинта (5 и повече) 100, каре 100, каре деветки 150, каре валета 200. Казват се с първата ти карта. Преди да я играеш, виждаш своите и с докосване можеш да премълчиш някой. При поредните и при каретата точките взема отборът с по-силния анонс. Белот (поп и дама коз) е 20 и се пита, когато играеш едната от двете карти. Белотът и терцата се броят поотделно, дори да са с едни и същи карти. При без коз няма анонси.</p>
     <h3>Свалям картите</h3><p>Ако си на ход и никой не може да ти вземе повече ръка, излиза бутон „Свалям картите!“. Всички останали ръце стават твои наведнъж. Белот, който още е в нечия ръка, пак се брои.</p>
     <h3>Записване</h3><p>Обявилият отбор трябва да има повече точки от другия, иначе е вътре и всичко отива при противника. При равенство играта е висяща: точките му чакат победителя в следващото раздаване. Капо (всички ръце) носи 90, но с капо не се излиза.</p>
     <button class="btn main" data-do="close">Затвори</button>`);
@@ -497,7 +507,13 @@
     resume() { const s = store.get('save', null); if (!s) return draw(); Hub.rename(s.seats); if (s.multi) return openTable(s); host = new Host(false, s.seats, s.G, ''); S = { at: 'game' }; host.changed(); },
     level(x) { me.level = x; store.set('level', x); draw(); },
     seat: x => send({ k: 'seat', x: +x }), start: () => host.start(151), again: () => { dlgFor = ''; dlg.close(); host.start(151); },
-    bid: x => send({ k: 'bid', x: /\d/.test(x) ? +x : x, v: view.G.v }), play: x => send({ k: 'play', x: +x, v: view.G.v }),
+    bid: x => send({ k: 'bid', x: /\d/.test(x) ? +x : x, v: view.G.v }), play(x) {
+      const G = view.G, my = mySeat(view); if (B.isBelot(G.hands[my], G.trick, G.con.t, +x)) { askBel = { c: +x, v: G.v }; return draw(); }
+      DO.put(+x);
+    },
+    put(c, bel) { const G = view.G, l = myAnn(G, mySeat(view)); askBel = null; send({ k: 'play', x: c, v: G.v, bel, ann: l.length && mum.no === G.no ? l.map((_, i) => i).filter(i => !mum.off.includes(i)) : undefined }); },
+    bel(x) { if (askBel) DO.put(askBel.c, x === '1'); },
+    mum(x) { const no = view.G.no, i = +x; if (mum.no !== no) mum = { no, off: [] }; mum.off = mum.off.includes(i) ? mum.off.filter(y => y !== i) : [...mum.off, i]; draw(); },
     reset: () => open(`<h2>Отначало?</h2><p>Резултатът се нулира и картите се раздават наново.${view.multi ? ' Това важи за всички на масата.' : ''}</p><button class="btn main" data-do="close">Не, играй нататък</button><button class="btn ghost" data-do="reset2">Да, отначало</button>`),
     reset2() { DO.again(); Fx.clear(); },
     down: () => send({ k: 'down', v: view.G.v }),

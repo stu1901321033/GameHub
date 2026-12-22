@@ -130,7 +130,7 @@
     Object.assign(G, {
       ph: 'bid', no: G.no + 1, v: G.v + 1, turn: (G.dealer + 1) & 3, hands: [0, 1, 2, 3].map(i => d.slice(i * 5, i * 5 + 5)),
       rest: d.slice(20), bids: [], con: null, trick: [], last: null, raw: [0, 0], tk: [0, 0], decl: [[], [], [], []],
-      ann: [[], [], [], []], bel: [0, 0], belSay: null, down: null, log: [], res: null
+      ann: [[], [], [], []], bel: [0, 0], belWho: [], belSay: null, down: null, log: [], res: null
     });
     return G;
   }
@@ -166,11 +166,13 @@
     if (t === 5 && trick.length && suit(trick[0].c) !== s) return false;
     return hand.includes(s * 8 + (11 - r));
   }
-  function play(G, s, c) {
+  /** o.ann: номерата на анонсите, които играчът казва с първата си карта (без него: всички); o.bel === false: премълчава белота. */
+  function play(G, s, c, o = {}) {
     if (G.ph !== 'play' || G.turn !== s || !G.hands[s].includes(c)) return false;
     if (!legal(G.hands[s], G.trick, G.con.t, s).includes(c)) return false;
     G.belSay = null;
-    if (isBelot(G.hands[s], G.trick, G.con.t, c)) { G.bel[team(s)] += 20; G.belSay = s; }
+    if (o.bel !== false && isBelot(G.hands[s], G.trick, G.con.t, c)) { G.bel[team(s)] += 20; G.belSay = s; (G.belWho ||= []).push({ s, c }); }
+    if (G.hands[s].length === 8 && Array.isArray(o.ann)) G.decl[s] = G.decl[s].filter((_, i) => o.ann.includes(i));
     if (G.hands[s].length === 8) G.ann[s] = G.decl[s].map(d => d.k === 'c' ? 'c' : d.len);
     G.hands[s] = G.hands[s].filter(x => x !== c);
     G.trick.push({ s, c }); G.log.push({ s, c }); G.v++;
@@ -191,7 +193,7 @@
   function finish(G, t) {
     G.raw[t] += 10;
     const dp = declPoints(G.decl), r = score(G.con, G.raw, G.tk, dp, G.bel, G.hang);
-    G.res = { ...r, raw: G.raw.slice(), decl: dp, shown: declShown(G.decl), bel: G.bel.slice(), was: G.hang };
+    G.res = { ...r, raw: G.raw.slice(), decl: dp, shown: declShown(G.decl), bel: G.bel.slice(), belWho: G.belWho || [], was: G.hang };
     G.hang = r.left; G.sc = G.sc.map((x, i) => x + r.add[i]);
     G.hist.push([r.add[0], r.add[1], G.con.t, G.con.s, G.con.m, r.kind === 'hang' ? r.left : 0]);
     const top = Math.max(...G.sc);
@@ -203,7 +205,7 @@
   function down(G, s, order) {
     if (G.ph !== 'play' || G.turn !== s || G.trick.length || !order || order.length !== G.hands[s].length) return false;
     const bel = [], t = G.con.t;
-    G.hands.forEach((h, i) => { for (let x = 0; x < 4; x++) if (t !== 4 && isTrump(x, t) && h.includes(x * 8 + 5) && h.includes(x * 8 + 6)) { bel.push(i); G.bel[team(i)] += 20; } });
+    G.hands.forEach((h, i) => { for (let x = 0; x < 4; x++) if (t !== 4 && isTrump(x, t) && h.includes(x * 8 + 5) && h.includes(x * 8 + 6)) { bel.push(i); G.bel[team(i)] += 20; (G.belWho ||= []).push({ s: i, c: x * 8 + 5 }); } });
     if (!G.log.length) G.ann = G.decl.map(ds => ds.map(d => d.k === 'c' ? 'c' : d.len));
     G.down = { s, cards: order, bel }; G.belSay = null; G.ph = 'down'; G.v++;
     G.raw[team(s)] += G.hands.flat().reduce((a, c) => a + value(c, t), 0); G.tk[team(s)] += order.length;

@@ -97,3 +97,13 @@ test('свалям картите: само когато наистина ник
   }
   assert.ok(n > 60, 'случаи: ' + n);
 });
+
+test('анонсите и белотът са по желание и се броят поотделно', () => {
+  const E = require('../games/belot/engine.js'), H = [[13, 14, 15, 0, 1, 8, 16, 24], [2, 3, 4, 9, 10, 17, 18, 25], [5, 6, 11, 12, 19, 20, 26, 27], [7, 21, 22, 23, 28, 29, 30, 31]];
+  const mk = () => { const G = E.create(151); Object.assign(G, { ph: 'play', con: { t: 1, s: 0, m: 1 }, turn: 0, hands: H.map(h => h.slice()), rest: [], decl: H.map(E.declarations) }); return G; };
+  assert.deepEqual(mk().decl[0].map(d => [d.len, d.v]), [[3, 20]]);
+  let G = mk(); E.play(G, 0, 13); assert.deepEqual([G.ann[0], G.bel, G.decl[0].length], [[3], [20, 0], 1]); assert.deepEqual(G.belWho, [{ s: 0, c: 13 }]);
+  G = mk(); E.play(G, 0, 13, { ann: [], bel: false }); assert.deepEqual([G.ann[0], G.bel, G.decl[0].length, G.belSay], [[], [0, 0], 0, null]);
+  const v = h => E.declarations(h).map(d => d.v).sort((a, b) => a - b);
+  assert.deepEqual([v([0, 1, 2]), v([0, 1, 2, 3]), v([0, 1, 2, 3, 4]), v([0, 1, 2, 3, 4, 5]), v([7, 15, 23, 31]), v([2, 10, 18, 26]), v([4, 12, 20, 28]), v([0, 8, 16, 24]), v([0, 1, 2, 3, 4, 5, 6, 7])], [[20], [50], [100], [100], [100], [150], [200], [], [20, 100]]);
+});
