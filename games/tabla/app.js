@@ -29,7 +29,7 @@
     state() {
       const pub = {
         code: this.code, multi: this.multi, ready: [...this.ready], opt: this.opt, t: this.G && this.slowV === this.G.v ? Date.now() - this.slowT : 0,
-        seats: this.seats.map(x => ({ n: x.n, k: x.k, on: x.k !== 'net' || !!x.on, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined }))
+        seats: this.seats.map(x => ({ n: x.n, k: x.k, f: x.k === 'me' ? Hub.face() : x.k === 'bot' ? undefined : x.f, on: x.k !== 'net' || !!x.on, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined }))
       };
       // В таблата няма тайни, но старите позиции за връщане са излишни.
       if (this.G) { const { undo, ...g } = this.G; pub.G = { ...g, un: undo.length }; }
@@ -83,7 +83,7 @@
     }
     onMsg(pid, m) {
       if (!m || typeof m !== 'object') return;
-      const u = String(m.u || '').slice(0, 20), n = clean(m.n) || 'Играч'; if (!u) return;
+      const u = String(m.u || '').slice(0, 20), n = clean(m.n) || 'Играч', f = m.f === 'f' ? 'f' : 'm'; if (!u) return;
       let i = this.seats.findIndex(x => x.k === 'net' && x.u === u), dirty = false;
       if (i < 0) {
         i = this.seats.findIndex(x => x.k === 'net' && !x.on && (x.raw ?? x.n) === n);
@@ -92,7 +92,7 @@
         this.seats[i] = { k: 'net', u, n, pid, on: true }; dirty = true;
       }
       const s = this.seats[i];
-      if (!s.on || s.pid !== pid || s.raw !== n) { Object.assign(s, { on: true, pid, raw: n, n: Hub.unique(n, this.seats.filter(x => x !== s)) }); dirty = true; }
+      if (!s.on || s.pid !== pid || s.raw !== n || s.f !== f) { Object.assign(s, { on: true, pid, f, raw: n, n: Hub.unique(n, this.seats.filter(x => x !== s)) }); dirty = true; }
       if (dirty) this.changed();
       const a = m.a;
       if (a && typeof a === 'object' && a.id !== this.seen[u]) { this.seen[u] = a.id; this.act(i, a); }
@@ -113,7 +113,7 @@
   let actN = 0;
   function send(a) {
     if (host) return host.act(host.seats[1].k === 'loc' && a.k !== 'next' ? host.G.turn : 0, a);
-    if (link) link.publish({ u: uid, n: me.name, a: { ...a, id: uid + Date.now().toString(36) + ++actN } });
+    if (link) link.publish({ u: uid, f: Hub.face(), n: me.name, a: { ...a, id: uid + Date.now().toString(36) + ++actN } });
   }
   const myName = () => { me.name = clean(document.getElementById('name')?.value ?? me.name) || 'Играч'; return me.name; };
   const opt = () => ({ mode: me.mode, target: me.target });
@@ -140,7 +140,7 @@
         onClosed: () => { leave(); S = { at: 'home', err: 'Домакинът затвори масата.' }; draw(); } });
       if (S !== my) return l.close();
       link = l; lost = false; S = { at: 'game' }; view = null; Hub.setHash('tabla-' + code);
-      link.publish({ u: uid, n: me.name });
+      link.publish({ u: uid, f: Hub.face(), n: me.name });
       if (early) { show(early); early = null; } else draw();
       wake();
     } catch (e) { fail(e, my); }
@@ -174,7 +174,7 @@
   })();
   /** Отворен е линк за покана: само прякорът и един бутон. */
   const invite = () => `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}<p class="inv">Канят те на маса</p><p class="code">${esc(joinCode)}</p>
-      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>
+      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>${Hub.faces()}
       <button class="btn main" data-do="accept">Седни на масата</button><button class="btn ghost" data-do="decline">Към началото</button>`;
   function home() {
     const sv = store.get('save', null);
@@ -183,7 +183,7 @@
       ${sv && sv.G ? `<button class="btn main" data-do="resume">Продължи играта (${+sv.G.sc[0]} : ${+sv.G.sc[1]})</button>` : ''}
       <h2 class="lab">Вид табла</h2>${seg('mode', ['tabla', 'gul', 'tapa', 'three'].map(k => [k, T.NAMES[k], ABOUT[k]]), me.mode, 'modes')}
       <div class="opts"><div><h2 class="lab">Игра до</h2>${seg('target', T.TARGETS.map(n => [n, n]), me.target)}</div><div><h2 class="lab">Бот</h2>${seg('level', [['easy', 'Лесен'], ['hard', 'Силен']], me.level)}</div></div>
-      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>
+      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>${Hub.faces()}
       <button class="btn ${sv ? '' : 'main'}" data-do="solo">Играй с бот</button>
       <button class="btn" data-do="two">Двама на това устройство</button>
       <button class="btn" data-do="open">Направи маса за приятел</button>
@@ -263,7 +263,7 @@
     else if (G.stuck && !G.steps.length) msg = mine && !duo ? 'Нямаш ход' : `${nm(G.turn)} няма ход`;
     else if (mine) { you = true; msg = G.stuck ? G.left.length ? 'Няма повече ходове' : 'Готов ли си?' : (G.xfer ? `Доиграваш чифта на ${nm(1 - a)}. ` : '') + (sel === null ? 'Избери пул' : 'Избери къде'); }
     else msg = G.xfer ? `${nm(G.turn)} доиграва чифта` : `На ход е ${nm(G.turn)}`;
-    const who = (s, cls) => `<div class="who ${cls} ${G.turn === s && (G.ph === 'roll' || G.ph === 'move') ? 'on' : ''} ${v.seats[s].on ? '' : 'gone'}"><i class="ck c${s}"></i><b>${esc(nm(s))}</b><span>${v.seats[s].on ? `още ${T.pips(G.b, s)}` : 'няма връзка'}</span><strong aria-label="Точки: ${G.sc[s]}">${G.sc[s]}</strong></div>`;
+    const who = (s, cls) => `<div class="who ${cls} ${G.turn === s && (G.ph === 'roll' || G.ph === 'move') ? 'on' : ''} ${v.seats[s].on ? '' : 'gone'}"><i class="ck c${s}"></i><b>${!duo && v.seats[s].f ? Hub.faceSvg(v.seats[s].f) : ''}${esc(nm(s))}</b><span>${v.seats[s].on ? `още ${T.pips(G.b, s)}` : 'няма връзка'}</span><strong aria-label="Точки: ${G.sc[s]}">${G.sc[s]}</strong></div>`;
     const undo = `<button class="btn ghost" data-do="undo" ${mine && G.ph === 'move' && G.un ? '' : 'disabled'}>Върни</button>`;
     const act = mine && G.ph === 'roll' ? '<button class="btn main" data-do="roll">Хвърли</button>' : `<button class="btn main" data-do="done" ${mine && G.stuck && G.steps.length && G.ph === 'move' ? '' : 'disabled'}>Готово</button>`;
     return `<section class="game"><header class="bar0"><p><b>${T.NAMES[t]}</b> ${G.mode === 'three' ? `игра ${G.no}, ` : ''}до ${pts(G.target)}</p><button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>

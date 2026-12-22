@@ -5,12 +5,14 @@
   const still = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 
   // ================= звук =================
-  let ac, out, words, clips, busyTill = 0;
+  let ac, out, words, wordsF, clips, busyTill = 0;
   // Откъде започва и колко трае всяка обява във voice.mp3, в секунди.
   const CUE = { p: [0.1, 0.485], 0: [0.835, 0.667], 1: [1.753, 0.369], 2: [2.372, 0.476], 3: [3.098, 0.418], 4: [3.765, 0.869], 5: [4.884, 0.941], k: [6.075, 0.623], r: [6.948, 0.755], t3: [7.954, 0.502], t4: [8.706, 0.576], t5: [9.532, 0.553], c: [10.335, 0.411], belot: [10.996, 0.664], kapo: [11.91, 0.438], inside: [12.598, 0.547], hang: [13.395, 0.87], made: [14.515, 0.672], win: [15.436, 0.478], lose: [16.164, 0.66], s0: [17.074, 1.165], s1: [18.489, 0.688], s2: [19.427, 1.184], s3: [20.861, 1.151], s4: [22.262, 0.972], s5: [23.484, 0.664], s6: [24.398, 0.917], s7: [25.564, 1.07] };
+  // Женският глас, voice-f.mp3.
+  const CUEF = { p: [0.1, 0.536], 0: [0.886, 0.672], 1: [1.807, 0.382], 2: [2.439, 0.491], 3: [3.18, 0.452], 4: [3.883, 0.925], 5: [5.057, 0.982], k: [6.289, 0.65], r: [7.189, 0.778], t3: [8.217, 0.526], t4: [8.994, 0.603], t5: [9.847, 0.563], c: [10.66, 0.434], belot: [11.344, 0.693], kapo: [12.286, 0.474], inside: [13.01, 0.582], hang: [13.842, 0.889], made: [14.981, 0.701], win: [15.933, 0.503], lose: [16.686, 0.704], s0: [17.64, 1.198], s1: [19.088, 0.701], s2: [20.039, 1.212], s3: [21.501, 1.171], s4: [22.922, 1.014], s5: [24.186, 0.684], s6: [25.12, 0.954], s7: [26.324, 1.102] };
   // Същото за звуците в cards.mp3.
   const CLIP = { card: [0.12, 0.204], sweep: [0.524, 0.317], deal: [1.041, 0.215], turn: [1.456, 0.277], tick: [1.933, 0.018], pop: [2.151, 0.04], bid: [2.39, 0.016], seal: [2.606, 0.422], kontra: [3.229, 0.26], ann: [3.689, 0.444], belot: [4.332, 0.498], made: [5.03, 0.491], lost: [5.721, 0.447], inside: [6.368, 0.595], kapo: [7.163, 0.459], win: [7.821, 3.254], lose: [11.275, 0.939] };
-  const load = f => fetch('games/belot/audio/' + f).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null), files = [load('voice.mp3'), load('cards.mp3')];
+  const load = f => fetch('games/belot/audio/' + f).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null), files = [load('voice.mp3'), load('cards.mp3'), load('voice-f.mp3')];
 
   /** Вика се при докосване: телефоните не пускат звук преди това. */
   function unlock() {
@@ -19,7 +21,7 @@
         ac = new (window.AudioContext || window.webkitAudioContext)();
         const lim = ac.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 6; lim.connect(ac.destination);
         out = ac.createGain(); out.gain.value = .9; out.connect(lim);
-        files.forEach((f, i) => f.then(b => b && ac.decodeAudioData(b, x => { if (i) clips = x; else words = x; }, () => {})));
+        files.forEach((f, i) => f.then(b => b && ac.decodeAudioData(b, x => { if (i === 2) wordsF = x; else if (i) clips = x; else words = x; }, () => {})));
       }
       if (ac.state !== 'running') ac.resume();
     } catch {}
@@ -42,10 +44,12 @@
   /** Спира веднага започнатите обяви. */
   const hush = () => { saying.forEach(s => { try { s.stop(); } catch {} }); saying.clear(); busyTill = 0; };
   /** Казва обява на глас. rate мени гласа, за да се различават играчите. */
-  function say(k, rate = 1, wait = 0) {
-    const c = CUE[k]; if (!c || !on.voice || !words || !ready()) return;
+  function say(k, tune = 1, wait = 0) {
+    // Без посочен играч говори гласът на този, който държи устройството.
+    const fem = !!wordsF && (tune.f ?? Hub.face() === 'f'), CUES = fem ? CUEF : CUE; let rate = tune.rate || 1;
+    const c = CUES[k]; if (!c || !on.voice || !words || !ready()) return;
     const now = ac.currentTime, t = Math.max(now + wait, busyTill); if (t - now > 1.6) return; // закъсняла обява само пречи
-    const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = words; s.playbackRate.value = rate; g.gain.value = .95;
+    const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = fem ? wordsF : words; s.playbackRate.value = rate; g.gain.value = .95;
     s.connect(g); g.connect(out); s.start(t, Math.max(0, c[0] - .02), c[1] + .12); busyTill = t + c[1] / rate + .06; saying.add(s); s.onended = () => saying.delete(s);
   }
 

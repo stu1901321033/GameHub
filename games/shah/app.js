@@ -98,7 +98,7 @@
     settle() { const t = Date.now(), d = t - this.t0; this.t0 = t; if (this.runs()) E.spend(this.G, d); }
     state() {
       this.settle();
-      return { code: this.code, kind: this.kind, tc: this.tc, want: this.want || undefined, run: this.runs() || undefined, G: this.G, seats: this.seats.map(x => ({ n: x.n, k: x.k, on: x.k !== 'net' || !!x.on, sub: x.sub || undefined, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined })) };
+      return { code: this.code, kind: this.kind, tc: this.tc, want: this.want || undefined, run: this.runs() || undefined, G: this.G, seats: this.seats.map(x => ({ n: x.n, k: x.k, f: x.k === 'me' ? Hub.face() : x.k === 'bot' ? undefined : x.f, on: x.k !== 'net' || !!x.on, sub: x.sub || undefined, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined })) };
     }
     save() { if (this.G) store.set('save', this.G.ph === 'play' && (this.kind === 'net' || this.G.m) ? { kind: this.kind, code: this.code, G: this.G, seats: this.seats.map(x => ({ ...x, on: false, pid: null })) } : null); }
     changed() {
@@ -135,7 +135,7 @@
     }
     onMsg(pid, m) {
       if (!m || typeof m !== 'object') return;
-      const u = String(m.u || '').slice(0, 20), n = clean(m.n) || 'Играч';
+      const u = String(m.u || '').slice(0, 20), n = clean(m.n) || 'Играч', f = m.f === 'f' ? 'f' : 'm';
       if (!u) return;
       let i = this.seats.findIndex(x => x.k === 'net' && x.u === u), dirty = false;
       if (i < 0) {
@@ -146,7 +146,7 @@
         this.seats[i] = { k: 'net', u, n, pid, on: true }; dirty = true;
       }
       const s = this.seats[i];
-      if (!s.on || s.pid !== pid || s.raw !== n) { this.settle(); Object.assign(s, { on: true, sub: false, pid, raw: n, n: Hub.unique(n, this.seats.filter(x => x !== s)) }); dirty = true; }
+      if (!s.on || s.pid !== pid || s.raw !== n || s.f !== f) { this.settle(); Object.assign(s, { on: true, sub: false, pid, f, raw: n, n: Hub.unique(n, this.seats.filter(x => x !== s)) }); dirty = true; }
       if (dirty) this.changed();
       const a = m.a;
       if (a && typeof a === 'object' && a.id !== this.seen[u]) { this.seen[u] = a.id; if (a.k === 'seat') this.swap(); else this.act(this.seats.indexOf(s), a); }
@@ -181,7 +181,7 @@
       if (E.play(G, s, a.x)) { ahead = { v: G.v, t: Date.now() }; const w = view; queueMicrotask(() => { if (view === w) show({ ...w, G }); }); }
     }
     if (host) return a.k === 'seat' ? host.swap() : host.act(mySeat(view), a);
-    if (link) link.publish({ u: uid, n: me.name, a: { ...a, id: uid + Date.now().toString(36) + ++actN } });
+    if (link) link.publish({ u: uid, f: Hub.face(), n: me.name, a: { ...a, id: uid + Date.now().toString(36) + ++actN } });
   }
   const myName = () => { me.name = clean(document.getElementById('name')?.value ?? me.name) || 'Играч'; return me.name; };
   const enter = () => { S = { at: 'game' }; view = null; sel = -1; flipped = false; hid = 0; look = null; ahead = null; shown = { m: '' }; evNow = { cp: 0 }; };
@@ -217,7 +217,7 @@
         onClosed: () => { if (S === at || (mine && link === mine)) { leave(); S = { at: 'home', err: 'Домакинът затвори масата.' }; draw(); } }
       });
       if (S !== at) return l.close();
-      link = mine = l; lost = false; enter(); Hub.setHash('shah-' + code); link.publish({ u: uid, n: me.name });
+      link = mine = l; lost = false; enter(); Hub.setHash('shah-' + code); link.publish({ u: uid, f: Hub.face(), n: me.name });
       if (early) { show(early); early = null; } else draw();
       wake();
     } catch (e) { fail(e, at); }
@@ -246,14 +246,14 @@
   const vs = sv => sv.kind === 'local' ? 'двама тук' : 'срещу ' + esc(clean(sv.seats.find(x => x.k !== 'me')?.n || 'приятел'));
   /** Отворен е линк за покана: само прякорът и един бутон. */
   const invite = () => `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}<p class="inv">Канят те на маса</p><p class="code">${esc(joinCode)}</p>
-      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>
+      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>${Hub.faces()}
       <button class="btn main" data-do="accept">Седни на масата</button><button class="btn ghost" data-do="decline">Към началото</button>`;
   function home() {
     const sv = saved();
     return `<section class="home"><div class="poster"><div class="top"><a class="link" href="#" style="margin-right:auto">Всички игри</a><button class="link" data-do="rules">Правила</button><claude-share></claude-share></div>
       <div><h1>Шах</h1><div class="trio" aria-hidden="true">${[4, -2, 6, -5, 3].map(svg).join('')}</div></div></div>
       <div class="panel">${invited ? invite() : `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
-      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>
+      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>${Hub.faces()}
       ${sv ? `<button class="btn main" data-do="resume">Продължи играта (${vs(sv)})</button>` : ''}
       <fieldset class="wide"><legend>Бот</legend>${seg('level', LEVELS, me.level)}</fieldset>
       <fieldset><legend>Играя с</legend>${seg('side', SIDES, me.side)}</fieldset>
@@ -302,7 +302,7 @@
       const lab = `${E.sqName(s)}${x ? ', ' + PIECE[Math.abs(x)][x > 0 ? 0 : 1] : ''}${to.has(s) ? ', възможен ход' : ''}${s === ch ? ', под шах' : ''}`;
       return `<button class="sq ${c} ${last && ((last.m & 63) === s || (last.m >> 6 & 63) === s) ? 'last' : ''} ${s === sel ? 'sel' : ''} ${to.has(s) ? x || (s === p.e && Math.abs(p.b[sel]) === 1) ? 'hit' : 'to' : ''} ${s === ch ? 'chk' : ''} ${own ? 'own' : ''}" data-do="sq" data-x="${s}" tabindex="${s === foc ? 0 : -1}" aria-label="${lab}" ${s === sel ? 'aria-pressed="true"' : ''}>${n % 8 === 0 ? `<i class="rk">${8 - (s >> 3)}</i>` : ''}${n > 55 ? `<i class="fl">${'abcdefgh'[s & 7]}</i>` : ''}${x ? s === fell ? svg(x).replace('class="', 'class="fell ') : svg(x) : ''}</button>`;
     }).join('');
-    const strip = (i, cls) => { const s = v.seats[i], on = G.ph === 'play' && t === i; return `<div class="who ${cls} ${on ? 'on' : ''}"><span class="dot ${i ? 'b' : 'w'}" role="img" aria-label="${i ? 'Черни' : 'Бели'}"></span><b>${esc(name(i))}</b>${s.k === 'net' && !s.on ? `<small>${s.sub ? 'играе бот' : 'няма връзка'}</small>` : ''}<span class="cap-l" role="img" aria-label="Взети фигури: ${cap.took[i].length}">${[...new Set(cap.took[i])].map(x => { const n = cap.took[i].filter(y => y === x).length; return `${svg(x)}${n > 1 ? `<small>${n}</small>` : ''}`; }).join('')}${cap.lead[i] ? `<em>+${cap.lead[i]}</em>` : ''}</span>${G.tc ? `<time class="clk" data-s="${i}"></time>` : ''}</div>`; };
+    const strip = (i, cls) => { const s = v.seats[i], on = G.ph === 'play' && t === i; return `<div class="who ${cls} ${on ? 'on' : ''}"><span class="dot ${i ? 'b' : 'w'}" role="img" aria-label="${i ? 'Черни' : 'Бели'}"></span><b>${v.kind !== 'local' && s.f ? Hub.faceSvg(s.f) : ''}${esc(name(i))}</b>${s.k === 'net' && !s.on ? `<small>${s.sub ? 'играе бот' : 'няма връзка'}</small>` : ''}<span class="cap-l" role="img" aria-label="Взети фигури: ${cap.took[i].length}">${[...new Set(cap.took[i])].map(x => { const n = cap.took[i].filter(y => y === x).length; return `${svg(x)}${n > 1 ? `<small>${n}</small>` : ''}`; }).join('')}${cap.lead[i] ? `<em>+${cap.lead[i]}</em>` : ''}</span>${G.tc ? `<time class="clk" data-s="${i}"></time>` : ''}</div>`; };
     const gone = v.seats.find(s => s.k === 'net' && !s.on), net = v.kind === 'net', offered = net && G.offer === 1 - my;
     let msg, you = false;
     if (lost) msg = 'Връзката с домакина прекъсна. Свързвам пак…';

@@ -23,7 +23,7 @@
     state(s) {
       const G = this.G, pub = {
         code: this.code, multi: this.multi, ready: [...this.ready], t: G && this.slowV === G.v ? Date.now() - this.slowT : 0,
-        seats: this.seats.map(x => ({ n: x.n, k: x.k, on: x.k !== 'net' || !!x.on, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined }))
+        seats: this.seats.map(x => ({ n: x.n, k: x.k, f: x.k === 'me' ? Hub.face() : x.k === 'bot' ? undefined : x.f, on: x.k !== 'net' || !!x.on, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined }))
       };
       if (G) {
         const { log, seen, known, talon, ...g } = G;
@@ -68,7 +68,7 @@
     }
     onMsg(pid, m) {
       if (!m || typeof m !== 'object') return;
-      const u = String(m.u || '').slice(0, 20), n = clean(m.n) || 'Играч'; if (!u) return;
+      const u = String(m.u || '').slice(0, 20), n = clean(m.n) || 'Играч', f = m.f === 'f' ? 'f' : 'm'; if (!u) return;
       let i = this.seats.findIndex(x => x.k === 'net' && x.u === u), dirty = false;
       if (i < 0) {
         i = this.seats.findIndex(x => x.k === 'net' && !x.on && (x.raw ?? x.n) === n);
@@ -77,7 +77,7 @@
         this.seats[i] = { k: 'net', u, n, pid, on: true }; dirty = true;
       }
       const s = this.seats[i];
-      if (!s.on || s.pid !== pid || s.raw !== n) { Object.assign(s, { on: true, pid, raw: n, n: Hub.unique(n, this.seats.filter(x => x !== s)) }); dirty = true; }
+      if (!s.on || s.pid !== pid || s.raw !== n || s.f !== f) { Object.assign(s, { on: true, pid, f, raw: n, n: Hub.unique(n, this.seats.filter(x => x !== s)) }); dirty = true; }
       if (dirty) this.changed();
       if (m.a && typeof m.a === 'object' && m.a.id !== this.seen[u]) { this.seen[u] = m.a.id; this.act(i, m.a); }
     }
@@ -97,7 +97,7 @@
   let actN = 0;
   function send(a) {
     if (host) return host.act(host.seats.findIndex(x => x.k === 'me'), a);
-    if (link) link.publish({ u: uid, n: me.name, a: { ...a, id: uid + Date.now().toString(36) + ++actN } });
+    if (link) link.publish({ u: uid, f: Hub.face(), n: me.name, a: { ...a, id: uid + Date.now().toString(36) + ++actN } });
   }
   const myName = () => { me.name = clean(document.getElementById('name')?.value ?? me.name) || 'Играч'; return me.name; };
   function solo() { host = new Host(false, [{ k: 'me', n: myName() }, { k: 'free' }], null, ''); S = { at: 'game' }; host.start(); }
@@ -124,7 +124,7 @@
         onWait: () => { if (S === my) { S.t = `Търся маса ${code}. Домакинът трябва да е отворил играта…`; draw(); } }
       });
       if (S !== my) return l.close();
-      link = l; lost = false; S = { at: 'game' }; view = null; Hub.setHash('santase-' + code); link.publish({ u: uid, n: me.name });
+      link = l; lost = false; S = { at: 'game' }; view = null; Hub.setHash('santase-' + code); link.publish({ u: uid, f: Hub.face(), n: me.name });
       if (early) { show(early); early = null; } else draw();
       wake();
     } catch (e) { fail(e, my); }
@@ -147,7 +147,7 @@
   const seg = (k, opts, v) => `<span class="seg">${opts.map(([x, t]) => `<button type="button" data-do="${k}" data-x="${x}" aria-pressed="${x === v}">${t}</button>`).join('')}</span>`;
   const backs = () => `<div class="backs" role="group" aria-label="Гръб на картите">${Backs.LIST.map(b => `<button type="button" data-do="back" data-x="${b.id}" aria-pressed="${b.id === Backs.get()}"><i class="bk-${b.id}"></i>${b.name}</button>`).join('')}</div>`;
   const poster = x => `<div class="poster"><div class="top"><a class="link" href="#">Всички игри</a><button class="link" data-do="rules">Правила</button></div><h1>Сантасе</h1>${x}</div>`;
-  const nameBox = () => `<label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>`;
+  const nameBox = () => `<label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>${Hub.faces()}`;
   const err = () => S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : '';
   function home() {
     if (invited) return `<section class="home">${poster(`<p style="margin-top:22px;font-weight:700;font-size:19px">Канят те на маса</p><p class="code">${esc(joinCode)}</p>`)}<div class="panel">${err()}${nameBox()}<button class="btn main" data-do="accept">Седни на масата</button><button class="btn ghost" data-do="decline">Към сантасето</button></div></section>`;
@@ -194,10 +194,10 @@
       <div class="t">Коз ${K.suitSvg(G.trump)}</div>
       ${G.last ? '<button class="ic" data-do="last" aria-label="Последна ръка"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200"><rect x="3" y="7" width="11" height="16" rx="2"/><path d="M9 4l10 2.500-3 14"/></svg></button>' : ''}
       <button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>
-      <div class="who ${on(him)}"><span class="nm">${esc(name(v, him))}</span><span class="pt">${v.seats[him].on ? `<b>${G.pts[him]}</b>` : 'няма връзка'}</span><span class="fanb" aria-hidden="true">${'<i class="bk"></i>'.repeat(n)}</span>${say(him)}</div>
+      <div class="who ${on(him)}"><span class="nm">${v.seats[him].f ? Hub.faceSvg(v.seats[him].f) : ''}${esc(name(v, him))}</span><span class="pt">${v.seats[him].on ? `<b>${G.pts[him]}</b>` : 'няма връзка'}</span><span class="fanb" aria-hidden="true">${'<i class="bk"></i>'.repeat(n)}</span>${say(him)}</div>
       <div class="felt"><div class="tal ${G.closed !== null ? 'shut' : ''}">${G.left ? `${G.left > 1 ? '<i class="bk"></i>' : ''}${G.closed !== null ? '<i class="bk up"></i>' : `<div class="card up" role="img" aria-label="Открит коз: ${K.label(G.up)}">${K.svg(G.up)}</div>`}${G.closed === null ? `<span class="n" aria-label="Карти в талона">${G.left}</span>` : ''}` : ''}<p>${G.closed !== null ? `Затворил: ${G.closed === my ? 'ти' : esc(name(v, G.closed))}` : G.left ? '' : 'Талонът свърши'}</p></div>
       ${G.trick.map(x => `<div class="tr ${x.s === my ? 'i' : 'o'} ${win(x) ? 'win' : ''} ${old && old.trick.some(y => y.c === x.c) ? '' : 'new'}" role="img" aria-label="${esc(name(v, x.s))}: ${K.label(x.c)}"><div class="card">${K.svg(x.c)}</div></div>`).join('')}</div>
-      <footer class="foot"><div class="who ${on(my)}"><span class="nm">Ти</span><span class="pt"><b>${G.pts[my]}</b></span>${say(my)}<span class="acts">${swap ? '<button data-do="swap">Смени деветката</button>' : ''}${close ? '<button data-do="close66">Затвори</button>' : ''}</span></div>
+      <footer class="foot"><div class="who ${on(my)}"><span class="nm">${Hub.faceSvg(Hub.face())}Ти</span><span class="pt"><b>${G.pts[my]}</b></span>${say(my)}<span class="acts">${swap ? '<button data-do="swap">Смени деветката</button>' : ''}${close ? '<button data-do="close66">Затвори</button>' : ''}</span></div>
       <p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}<span id="tick"></span></p>
       <div class="cards ${old ? '' : 'in'}">${sorted.map((c, i) => { const m = mine && led === undefined ? E.marriage(hand, c, G.trump, G.n) : 0; return `<div class="slot ${oldHand && !oldHand.includes(c) ? 'nw' : ''}" style="--i:${i}">${m ? `<em>${m}</em>` : ''}<button class="card ${mine ? can.includes(c) ? 'can' : 'no' : ''}" data-do="play" data-x="${c}" ${can.includes(c) ? '' : 'disabled'} aria-label="${K.label(c)}${m ? ', обява ' + m : ''}">${K.svg(c)}</button></div>`; }).join('')}</div></footer></section>`;
   }

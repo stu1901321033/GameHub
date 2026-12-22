@@ -16,6 +16,19 @@
     else if (nick === null) { nick = ''; let own = null; try { own = localStorage.getItem(NICK); } catch {} nick = own !== null ? load(NICK) : GAMES.map(g => load(g.id + '.name')).find(x => x && x !== 'Играч') || ''; }
     return nick;
   }
+  // ---------- лице: мъж или жена, общо за всички игри ----------
+  const FACE = 'gamehub.face'; let face = load(FACE) === 'f' ? 'f' : 'm';
+  const FACES = {
+    m: '<circle cx="20" cy="20" r="20" fill="#3a5a72"/><path d="M4 38q2-12 16-12t16 12v2H4z" fill="#17121b"/><path d="M16 23h8v6l-4 3-4-3z" fill="#c99f86"/><ellipse cx="20" cy="17" rx="7.500" ry="9" fill="#e4c3ab"/><path d="M12 17q-2-12 8-12.500Q30 5 28 17q-1-6-4-7.500-5 2-9 .5-2 2-3 7z" fill="#2b2027"/><path d="M12.700 18q.3 9 7.300 9t7.300-9q-2 3.500-7.300 3.500T12.700 18z" fill="#2b2027"/>',
+    f: '<circle cx="20" cy="20" r="20" fill="#8a3550"/><path d="M10 33Q6 4 20 4t10 29z" fill="#4a2118"/><path d="M4 38q2-10 16-10t16 10v2H4z" fill="#17121b"/><path d="M16.500 23h7v6l-3.500 3-3.500-3z" fill="#d8ab92"/><ellipse cx="20" cy="17.500" rx="6.800" ry="8.500" fill="#f0d0ba"/><path d="M12.500 19q-.5-10 6-11.500 1 5 9 6.500V19q2-13-7.500-13.500T12.500 19z" fill="#4a2118"/><path d="M17.500 22q2.500 2 5 0-2.500-1-5 0z" fill="#9e1128"/>' };
+  const faceSvg = f => `<svg class="face" viewBox="0 0 40 40" aria-hidden="true">${FACES[f === 'f' ? 'f' : 'm']}</svg>`;
+  const faces = () => `<div class="faces" role="group" aria-label="Мъж или жена">${[['m', 'Мъж'], ['f', 'Жена']].map(([k, n]) => `<button type="button" data-face="${k}" aria-pressed="${k === face}">${faceSvg(k)}${n}</button>`).join('')}</div>`;
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-face]'); if (!b) return;
+    face = b.dataset.face === 'f' ? 'f' : 'm'; try { localStorage.setItem(FACE, JSON.stringify(face)); } catch {}
+    document.querySelectorAll('[data-face]').forEach(x => x.setAttribute('aria-pressed', x.dataset.face === face));
+  });
+
   // Пази се още при писане, за да не се загуби, ако човек смени играта.
   document.addEventListener('input', e => { if (e.target.id === 'nick' || e.target.id === 'name') nickname(e.target.value); });
   document.addEventListener('keydown', e => { if (e.target.id === 'nick' && e.key === 'Enter') e.target.blur(); });
@@ -62,7 +75,7 @@
   }
   function shelf() {
     document.body.className = 'hub'; document.title = 'GameHub'; theme.content = '#0b090f';
-    app.innerHTML = `<div class="shelf"><header>${rose}${bats}<claude-share></claude-share><h1>GameHub</h1></header><label class="nick">Твоят прякор<input type="text" id="nick" maxlength="14" autocomplete="nickname" enterkeyhint="done" placeholder="Измисли си прякор" value="${esc(nickname())}"></label><div class="tiles">${GAMES.map(tile).join('')}</div></div>`;
+    app.innerHTML = `<div class="shelf"><header>${rose}${bats}<claude-share></claude-share><h1>GameHub</h1></header><label class="nick">Твоят прякор<input type="text" id="nick" maxlength="14" autocomplete="nickname" enterkeyhint="done" placeholder="Измисли си прякор" value="${esc(nickname())}"></label>${faces()}<div class="tiles">${GAMES.map(tile).join('')}</div></div>`;
   }
   const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(); }; document.body.append(s); });
   const style = g => links[g.id] ? Promise.resolve() : new Promise((ok, no) => {
@@ -97,6 +110,8 @@
     setHash,
     /** Прякорът на играча, общ за всички игри: nick() го чете ('' = няма), nick(n) го сменя. */
     nick: nickname,
+    /** Лицето на играча: 'm' или 'f'. faces() е изборът до прякора, faceSvg(f) е иконата. */
+    face: () => face, faces, faceSvg,
     /** Прякор, който никой от seats няма: вторият „Иван“ на масата става „Иван 2“. */
     unique(n, seats) { let r = n; for (let k = 2; seats.some(x => x.n && x.n.toLowerCase() === r.toLowerCase()); k++) r = n.slice(0, 11).trim() + ' ' + k; return r; },
     /** Запазена игра продължава с новия прякор, освен ако двама играят на едно устройство. */

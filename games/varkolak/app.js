@@ -32,7 +32,7 @@
     constructor(multi, seats, G, code, conf) { Object.assign(this, { multi, seats, G, code, conf, gid: Date.now(), net: null, dead: false, pt: -1, end: 0, keys: null, shared: new Map(), pub: 0 }); }
     seatOf(pid) { return this.seats.findIndex(x => x.pid === pid); }
     pubState() {
-      const s = { code: this.code, multi: this.multi, gid: this.gid, seats: this.seats.map(x => ({ n: x.n, k: x.k, ...(x.k === 'net' ? { u: x.u, on: x.on ? 1 : 0 } : {}) })) };
+      const s = { code: this.code, multi: this.multi, gid: this.gid, seats: this.seats.map(x => ({ n: x.n, k: x.k, f: x.k === 'me' ? Hub.face() : x.k === 'bot' ? undefined : x.f, ...(x.k === 'net' ? { u: x.u, on: x.on ? 1 : 0 } : {}) })) };
       if (this.G) { s.G = V.view(this.G); s.left = this.end ? Math.max(0, Math.round((this.end - Date.now()) / 1000)) : 0; }
       else { const { own, ...c } = this.conf; s.conf = c; if (c.deck === 'own') s.conf.own = own; }
       return s;
@@ -89,7 +89,7 @@
     }
     async onMsg(pid, m) {
       if (!m || typeof m !== 'object') return;
-      const u = String(m.u || '').slice(0, 20), n = clean(m.n) || 'Играч', key = String(m.k || '').slice(0, 120);
+      const u = String(m.u || '').slice(0, 20), n = clean(m.n) || 'Играч', f = m.f === 'f' ? 'f' : 'm', key = String(m.k || '').slice(0, 120);
       if (!u) return;
       let i = this.seats.findIndex(x => x.k === 'net' && x.u === u), dirty = false;
       if (i >= 0 && Net.inClaude && this.seats[i].key !== key) return; // чужд ключ: някой се представя за този играч
@@ -105,7 +105,7 @@
         dirty = true;
       }
       const s = this.seats[i];
-      if (!s.on || s.pid !== pid || s.raw !== n) { Object.assign(s, { on: true, pid, raw: n, n: Hub.unique(n, this.seats.filter(x => x !== s)) }); dirty = true; }
+      if (!s.on || s.pid !== pid || s.raw !== n || s.f !== f) { Object.assign(s, { on: true, pid, f, raw: n, n: Hub.unique(n, this.seats.filter(x => x !== s)) }); dirty = true; }
       if (dirty) this.changed();
       let acts = m.a;
       if (Net.inClaude) { if (!m.e) return; try { acts = await T.open(await this.key(s), String(m.e)); } catch { return; } }
@@ -134,7 +134,7 @@
   // ================= връзка =================
   let out = [], hk = '', skey = null, seq = 0;
   async function flush() {
-    if (!link) return; const m = { u: uid, n: me.name }, my = link;
+    if (!link) return; const m = { u: uid, f: Hub.face(), n: me.name }, my = link;
     if (Net.inClaude) { m.k = (await myPair()).pub; if (skey && out.length) m.e = await T.seal(await skey, out); } else m.a = out;
     if (link === my) link.publish(m);
   }
@@ -200,13 +200,13 @@
   const scene = x => `<div class="poster"><i class="moon"></i>${A.sky}<div class="wolf" aria-hidden="true"><svg viewBox="0 0 200 142"><path d="M62 142l5-34-12-46 25 17q9-6 20-6t20 6l25-17-12 46 5 34z" fill="#050409"/><path d="M61 69l5 21 10-12zM139 69l-5 21-10-12z" fill="#4b1430"/><path d="M78 96l14 5-12 4zM122 96l-14 5 12 4z" fill="#e0142f"/><path d="M91 119q9-5 18 0l-9 9z" fill="#4b5396"/><path d="M84 131l4 6 4-6 4 6 4-6 4 6 4-6 4 6 4-6" fill="none" stroke="#fff8ec" stroke-width="2.500" stroke-linejoin="round"/></svg></div><div class="street" aria-hidden="true">${row}</div>${x}</div>`;
   /** Отворен е линк за покана: само прякорът и един бутон. */
   const invite = () => `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}<p class="inv">Канят те на маса</p><p class="code">${esc(joinCode)}</p>
-      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>
+      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>${Hub.faces()}
       <button class="btn main" data-do="accept">Седни на масата</button><button class="btn ghost" data-do="decline">Към началото</button>`;
   function home() {
     const sv = store.get('save', null);
     return `<section class="home">${scene(`<div class="top"><a class="link" href="#">Всички игри</a><button class="link" data-do="roles">Роли</button><button class="link" data-do="rules">Правила</button></div><h1>Върколак</h1>`)}
       <div class="panel">${invited ? invite() : `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
-      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>
+      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>${Hub.faces()}
       ${sv ? `<button class="btn main" data-do="resume">Продължи играта (${sv.G.n ? 'нощ ' + sv.G.n : 'начало'})</button>` : ''}
       <button class="btn ${sv ? '' : 'main'}" data-do="solo">Играй с ботове</button>
       <button class="btn" data-do="open">Направи маса за приятели</button>

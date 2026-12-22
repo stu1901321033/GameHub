@@ -19,6 +19,7 @@
   const bidName = b => b === 'p' ? 'Пас' : b === 'k' ? 'Контра' : b === 'r' ? 'Реконтра' : CON[b];
   const annName = a => a === 'c' ? 'Каре' : a === 3 ? 'Терца' : a === 4 ? 'Кварта' : 'Квинта';
   const SAY = ['Браво, партньоре!', 'Добра игра!', 'Хайде де, играй!', 'Ех, тази карта…', 'Голям късмет!', 'Наздраве!', 'Момент, идвам', 'Искаш ли още една?'];
+  const GIRLS = ['Пенка', 'Стоянка', 'Радка'];
   const TURN = 60000, AWAY = 15000, NEXT = 25000, WARN = 20;      // време за ход онлайн; последните секунди се броят на екрана
   const pts = n => n === 1 ? '1 точка' : n + ' точки';
 
@@ -40,7 +41,7 @@
     state(s) {
       const G = this.G, pub = {
         code: this.code, multi: this.multi, ready: [...this.ready],
-        seats: this.seats.map(x => ({ n: x.n, k: x.k, on: x.k !== 'net' || !!x.on, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined, say: x.say, w: x.w })),
+        seats: this.seats.map(x => ({ n: x.n, k: x.k, f: x.k === 'me' ? Hub.face() : x.k === 'bot' ? GIRLS.includes(x.n) ? 'f' : 'm' : x.f, on: x.k !== 'net' || !!x.on, u: x.k === 'net' ? x.u : undefined, h: x.k === 'me' || undefined, say: x.say, w: x.w })),
         t: G && this.slowV === G.v ? Date.now() - this.slowT : 0, lim: G && this.seats[G.turn].away ? AWAY : TURN
       };
       if (G) {
@@ -113,7 +114,7 @@
     }
     onMsg(pid, m) {
       if (!m || typeof m !== 'object') return;
-      const u = String(m.u || '').slice(0, 20), n = clean(m.n) || 'Играч';
+      const u = String(m.u || '').slice(0, 20), n = clean(m.n) || 'Играч', f = m.f === 'f' ? 'f' : 'm';
       if (!u) return;
       let i = this.seats.findIndex(x => x.k === 'net' && x.u === u), dirty = false;
       if (i < 0) {
@@ -124,7 +125,7 @@
         this.seats[i] = { k: 'net', u, n, pid, on: true }; dirty = true;
       }
       const s = this.seats[i];
-      if (!s.on || s.pid !== pid || s.raw !== n) { Object.assign(s, { on: true, pid, raw: n, n: Hub.unique(n, this.seats.filter(x => x !== s)) }); dirty = true; }
+      if (!s.on || s.pid !== pid || s.raw !== n || s.f !== f) { Object.assign(s, { on: true, pid, f, raw: n, n: Hub.unique(n, this.seats.filter(x => x !== s)) }); dirty = true; }
       if (dirty) this.changed();
       const a = m.a;
       if (a && a.id !== this.seen[u]) {
@@ -169,7 +170,7 @@
       const s = host.seats.findIndex(x => x.k === 'me');
       return a.k === 'seat' ? host.move(s, a.x) : a.k === 'no' ? host.refuse(s, a.x) : host.act(s, a);
     }
-    if (link) { lastAct = { ...a, id: uid + Date.now().toString(36) + ++actN }; link.publish({ u: uid, n: me.name, a: lastAct }); }
+    if (link) { lastAct = { ...a, id: uid + Date.now().toString(36) + ++actN }; link.publish({ u: uid, f: Hub.face(), n: me.name, a: lastAct }); }
   }
   const myName = () => {
     me.name = clean(document.getElementById('name')?.value ?? me.name) || 'Играч'; return me.name;
@@ -202,7 +203,7 @@
       });
       if (S !== my) return l.close();
       link = l; lost = false; S = { at: 'game' }; view = null; Hub.setHash('belot-' + code);
-      link.publish({ u: uid, n: me.name });
+      link.publish({ u: uid, f: Hub.face(), n: me.name });
       if (early) { show(early); early = null; } else draw();
       wake();
     } catch (e) { fail(e, my); }
@@ -235,7 +236,7 @@
     return `<section class="home"><div class="poster"><div class="top"><a class="link" href="#" style="margin-right:auto">Всички игри</a><button class="link" data-do="rules">Правила</button><claude-share></claude-share></div>
       <div><h1>Белот</h1><div class="fan" aria-hidden="true">${fan}</div></div></div>
       <div class="panel">${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
-      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>
+      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>${Hub.faces()}
       ${sv && sv.G ? `<button class="btn main" data-do="resume">Продължи играта (${+sv.G.sc[0]} : ${+sv.G.sc[1]})</button>` : ''}
       <button class="btn ${sv ? '' : 'main'}" data-do="solo">Играй с ботове</button>
       <button class="btn" data-do="open">Направи маса за приятели</button>
@@ -246,7 +247,7 @@
   const invite = () => `<section class="home"><div class="poster"><div class="top"><a class="link" href="#" style="margin-right:auto">Всички игри</a><button class="link" data-do="rules">Правила</button></div>
       <div style="text-align:center"><h1>Белот</h1><p style="margin-top:22px;font-weight:700;font-size:19px">Канят те на маса</p><p class="code">${esc(joinCode)}</p></div></div>
       <div class="panel">${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
-      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>
+      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>${Hub.faces()}
       <button class="btn main" data-do="accept">Седни на масата</button><button class="btn ghost" data-do="decline">Към белота</button></div></section>`;
   const backs = () => `<div class="backs" role="group" aria-label="Гръб на картите">${Backs.LIST.map(b => `<button type="button" data-do="back" data-x="${b.id}" aria-pressed="${b.id === me.back}"><i class="bk-${b.id}"></i>${b.name}</button>`).join('')}</div>`;
   const cloths = () => `<div class="cloths" role="group" aria-label="Цвят на масата">${CLOTH.map(([x, n]) => `<button type="button" data-do="cloth" data-x="${x}" aria-pressed="${x === me.cloth}"><i data-cloth="${x}"></i>${n}</button>`).join('')}</div>`;
@@ -260,8 +261,8 @@
     const my = mySeat(v), free = v.seats.filter(s => s.k === 'free').length;
     const seat = i => { const s = v.seats[i]; return s.k === 'free'
       ? `<button class="seat free" data-do="seat" data-x="${i}"><b>Свободно</b><small>Седни тук</small></button>`
-      : i === my ? `<div class="seat me"><b>${esc(clean(s.n))}</b><small>Ти</small></div>`
-      : `<button class="seat" data-do="seat" data-x="${i}"><b>${esc(clean(s.n))}</b><small>${v.seats[my].w === i ? 'Чакаш отговор. Откажи' : 'Предложи размяна'}</small></button>`; };
+      : i === my ? `<div class="seat me"><b>${Hub.faceSvg(s.f)}${esc(clean(s.n))}</b><small>Ти</small></div>`
+      : `<button class="seat" data-do="seat" data-x="${i}"><b>${Hub.faceSvg(s.f)}${esc(clean(s.n))}</b><small>${v.seats[my].w === i ? 'Чакаш отговор. Откажи' : 'Предложи размяна'}</small></button>`; };
     const asks = v.seats.map((s, i) => s.w === my && i !== my ? `<div class="ask" role="alert"><p><b>${esc(clean(s.n))}</b> иска да си смените местата${(i ^ my) & 1 ? ' и отборите' : ''}.</p><button class="btn main" data-do="seat" data-x="${i}">Смени</button><button class="btn ghost" data-do="no" data-x="${i}">Не</button></div>` : '').join('');
     return `<section class="lobby"><div class="edge"></div><div><p>Код на масата</p><p class="code">${esc(v.code)}</p>
       ${Net.inClaude ? '<p class="hint">Приятелите ти отварят същата страница и пишат кода. Трябва да имат профил в Claude и да са поканени от бутона за споделяне.</p><claude-share></claude-share>'
@@ -293,7 +294,7 @@
       const s = v.seats[i], q = p(i), chat = SAY[s.say] && G.belSay !== i ? 'chat' : '', n = Array.isArray(G.hands[i]) ? G.hands[i].length : G.hands[i], t = say(i);
       const act = (G.ph === 'bid' || G.ph === 'play') && G.turn === i;
       if (q === 0) return t && !(G.ph === 'bid' && mine) ? `<div class="pl p0"><span class="say ${chat}">${t}</span></div>` : '';
-      return `<div class="pl p${q} ${act ? 'on' : ''} ${s.on ? '' : 'off'}"><span class="nm">${esc(name(i))}</span>
+      return `<div class="pl p${q} ${act ? 'on' : ''} ${s.on ? '' : 'off'}"><span class="nm">${Hub.faceSvg(s.f)}${esc(name(i))}</span>${Hub.faceSvg(s.f)}
         <span class="mini" aria-hidden="true">${'<i></i>'.repeat(n)}</span><span class="dl">${s.on ? G.dealer === i ? 'раздава' : '' : 'няма връзка'}</span>${t ? `<span class="say ${chat}">${t}</span>` : ''}</div>`;
     };
     let msg = '', you = false;
@@ -342,8 +343,8 @@
     return { seats: seats.map((x, q) => x && x.width ? x : names[q]), hand: Object.fromEntries([...app.querySelectorAll('.cards .card')].map(e => [e.dataset.x, r(e)])),
       trick: [...app.querySelectorAll('.tr')].map(e => ({ c: e.dataset.c, r: r(e), node: e.firstElementChild.cloneNode(true) })), table: r(app.querySelector('.table')) };
   }
-  const GIRLS = ['Пенка', 'Стоянка', 'Радка'];
-  const tuneOf = (v, i) => v.seats[i].k === 'bot' && GIRLS.includes(v.seats[i].n) ? 1.16 : [1, .97, 1.08, 1.04][i];
+  /** Гласът на място i: мъжки или женски, и всеки с малко различна височина. */
+  const tuneOf = (v, i) => ({ f: v.seats[i].f === 'f', rate: [1, .97, 1.06, 1.03][i] });
   /** Раздаване: на пакети от раздаващия към всеки, както на истинска маса. */
   function dealing(G, my, was, old) {
     const from = was.seats[(G.dealer - my + 4) & 3], first = !old, packs = first ? [[0, 3], [3, 5]] : [[5, 8]]; if (!from) return;
