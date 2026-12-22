@@ -2,7 +2,7 @@
 // Пускане: node test/santase.browser.test.js (иска npm install и Chrome).
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
 const { PeerServer } = require('peer'); const root = path.join(__dirname, '..'), SHOTS = process.env.SHOTS;
-const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
+const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css', mp3: 'audio/mpeg' };
 const FF = path.join(root, 'node_modules/@fontsource-variable');
 (async () => {
   const web = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url.split('?')[0]); if (!fs.existsSync(f)) return r.writeHead(404).end(); r.setHeader('content-type', MIME[f.split('.').pop()] || 'text/plain'); r.end(fs.readFileSync(f)); }).listen(8126);
@@ -46,6 +46,9 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
       window.maxB = Math.max(window.maxB || 0, n); P.set(me, { ...P.get(me), presence: m }); say(); fire(); } };
     window.claude = { use: async n => n === 'room' ? room : null }; setTimeout(say);
   };
+  // Звуците се чуват и срещу бот: карта, взета ръка, моят ред.
+  { const c = await ctx(phone); await c.addInitScript(() => { window.HEARD = []; const f = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (t, o, d) { HEARD.push(+o.toFixed(2)); return f.call(this, t, o, d); }; });
+    const p = await page(c); await p.click('[data-do=solo]'); await auto([p], async () => p.evaluate(() => new Set(HEARD).size === 3)); assert.ok(await p.evaluate(() => HEARD.filter(x => x === .11).length > 1)); console.log('звуци ок'); await c.close(); }
   // С бот: цяла игра до 11, с презареждане по средата.
   const c = await ctx(phone), p = await page(c, ''); await p.click('a[href="#santase"]'); await p.waitForSelector('#name'); await shot(p, 'home');
   await p.fill('#name', 'Иван'); await p.click('[data-do=solo]'); await p.waitForSelector('.can', { timeout: 20000 }); await shot(p, 'start');

@@ -36,7 +36,7 @@
       const G = this.G;
       if (G && this.slowV !== G.v) { this.slowV = G.v; this.slowT = Date.now(); }
       store.set('save', G && G.ph !== 'over' ? { multi: this.multi, code: this.code, G, seats: this.seats.map(x => ({ ...x, on: false, pid: null })) } : null);
-      show(this.state(this.seats.findIndex(x => x.k === 'me')));
+      show(JSON.parse(JSON.stringify(this.state(this.seats.findIndex(x => x.k === 'me'))))); // копие: иначе предишното състояние се променя заедно с новото
       if (this.net) this.net.publish(pid => this.state(pid === null ? undefined : this.seats.findIndex(x => x.pid === pid)));
       this.plan();
     }
@@ -206,7 +206,7 @@
   function show(v) {
     prev = view; view = v; const G = v.G, P = prev && prev.G;
     if (G && G.v !== turnV) { turnV = G.v; turnAt = Date.now() - (+v.t || 0); }
-    if (G && P && G.v !== P.v && active) { const my = mySeat(v); if (G.trick.length > P.trick.length) sound('card'); if (G.ph === 'play' && G.turn === my && !(P.ph === 'play' && P.turn === my)) sound('turn'); }
+    if (G && P && G.v !== P.v && active) { const my = mySeat(v); const took = P.ph === 'trick' && G.ph !== 'trick'; if (G.trick.length > P.trick.length) sound('card'); if (took) sound('take'); if (G.ph === 'play' && G.turn === my && !(P.ph === 'play' && P.turn === my)) sound('turn', took ? .35 : .12); }
     draw(); tick();
   }
   function tick() {
@@ -215,14 +215,21 @@
     e.textContent = view.multi && !lost && s.k !== 'bot' && s.on && G.ph === 'play' && left <= WARN ? ` · ${Math.max(0, left)} сек` : '';
   }
   setInterval(() => { if (active) tick(); }, 500);
-  let audio;
-  function sound(k) {
-    if (!me.sound || !audio || audio.state !== 'running') return;
-    const t = audio.currentTime, note = (f, at, len, type, vol) => {
-      const o = audio.createOscillator(), g = audio.createGain(); o.type = type; o.frequency.setValueAtTime(f, t + at); if (k === 'card') o.frequency.exponentialRampToValueAtTime(70, t + at + len);
-      g.gain.setValueAtTime(vol, t + at); g.gain.exponentialRampToValueAtTime(.001, t + at + len); o.connect(g).connect(audio.destination); o.start(t + at); o.stop(t + at + len);
-    };
-    if (k === 'card') note(260, 0, .07, 'triangle', .25); else { note(587, .08, .16, 'sine', .12); note(784, .2, .22, 'sine', .12); }
+  // Записи в audio/cards.mp3: начало и дължина в секунди. Същите звуци като в белота.
+  const CLIP = { card: [0.12, 0.204], take: [0.524, 0.317], turn: [1.041, 0.277] };
+  const file = fetch('games/santase/audio/cards.mp3').then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+  let audio, clips;
+  /** Браузърът пуска звук чак след докосване. */
+  function unlock() {
+    try {
+      if (!audio) { audio = new (window.AudioContext || window.webkitAudioContext)(); file.then(b => b && audio.decodeAudioData(b, x => { clips = x; }, () => {})); }
+      if (audio.state !== 'running') audio.resume();
+    } catch {}
+  }
+  function sound(k, at = 0) {
+    if (!me.sound || !clips || audio.state !== 'running') return;
+    const c = CLIP[k], n = audio.createBufferSource(); n.buffer = clips; n.playbackRate.value = k === 'card' ? .94 + Math.random() * .12 : 1;
+    n.connect(audio.destination); n.start(audio.currentTime + at, Math.max(0, c[0] - .01), c[1] + .08);
   }
   function draw() {
     if (!active) return;
@@ -289,7 +296,7 @@
   };
   document.addEventListener('click', e => {
     if (!active) return;
-    if (me.sound) try { audio ||= new AudioContext(); if (audio.state !== 'running') audio.resume(); } catch {}
+    if (me.sound) unlock();
     const b = e.target.closest('[data-do]'); if (b && !b.disabled) DO[b.dataset.do](b.dataset.x);
   });
   document.addEventListener('keydown', e => { if (active && e.key === 'Enter' && e.target.id === 'code') DO.join(); });
