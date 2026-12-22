@@ -85,3 +85,11 @@ dialog .btn{width:100%;margin-top:12px}dialog .btn:not(.main,.ghost){background:
 @media(max-width:380px){.foot .who{gap:7px}.enough{padding:4px 10px;font-size:15px}.acts{gap:6px}.acts button{padding:4px 9px}}
 .foot .nm{flex:none;overflow:visible}.acts button{white-space:nowrap}
 @media(max-width:480px){.foot .who{gap:6px}.foot .nm{padding:4px 7px;font-size:15px}.enough{padding:4px 9px;font-size:14px}.acts{gap:6px}.acts button{padding:4px 8px;font-size:14px}}
+
+/* бързи копчета за звук и подобни */
+.tgs{display:flex;flex:none}
+.tg{width:44px;min-height:44px;flex:none;padding:0;background:none;border-radius:4px;display:grid;place-items:center;color:var(--gold)}
+.tg svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tg[aria-pressed=false]{color:inherit;opacity:.62}
+.tg .no{stroke-width:2.600}
+.felt{position:relative}.tg.corner{position:absolute;z-index:4;right:6px;bottom:6px}

@@ -77,5 +77,20 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
     console.log(tag, 'ок', code); await a.close(); await b.close();
   }
   await pair('webrtc'); await pair('room', room);
+  // ---------- бързи копчета върху играта: включват и изключват с едно докосване, без меню ----------
+  {
+    const qc = await ctx({ width: 360, height: 640 }), q = await page(qc); await q.click('[data-do=solo]'); await q.waitForSelector('.game'); await q.waitForTimeout(1500);
+    const on = k => q.getAttribute(`.game .tg[data-do=${k}]`, 'aria-pressed'), tap = k => q.click(`.game .tg[data-do=${k}]`);
+    for (const k of ['sound']) {
+      const was = await on(k); await tap(k); assert.notEqual(await on(k), was, k); assert.equal(await q.evaluate(k => localStorage['santase.' + k], k), String(was !== 'true'));
+      assert.equal(await q.locator('dialog[open]').count(), 0); await tap(k); assert.equal(await on(k), was);
+    }
+    for (const [w, h] of [[360, 640], [667, 375], [1280, 800]]) {
+      await q.setViewportSize({ width: w, height: h }); await q.waitForTimeout(100);
+      assert.deepEqual(await q.evaluate(() => [...document.querySelectorAll('.game .tg')].filter(b => { const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width < 44 || r.height < 44 || r.left < 0 || r.right > innerWidth || r.bottom > innerHeight || !b.contains(e); }).map(b => b.dataset.do)), [], `копчетата при ${w}`);
+      await shot(q, 'tog' + w);
+    }
+    await qc.close(); console.log('бързи копчета ок');
+  }
   assert.deepEqual(errs, []); console.log('без грешки в страницата'); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
