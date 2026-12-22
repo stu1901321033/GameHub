@@ -1,36 +1,42 @@
+/* Нощна катедрала: всяка игра е светещ витраж. */
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0}
-body.hub{color-scheme:light;background:#fff8ec;color:#1d1a22;font:17px/1.4 "Sofia Sans",system-ui,"Segoe UI",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
-.hub #app{height:100%}
-.shelf{min-height:100%;display:grid;grid-template-rows:auto 1fr}
-.shelf header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:max(12px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 12px max(18px,env(safe-area-inset-left))}
-.shelf h1,.game-tile h2{font-family:"Sofia Sans Extra Condensed","Sofia Sans",Impact,sans-serif;font-weight:900;margin:0;line-height:.95}
-.shelf h1{font-size:44px}
-.tiles{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto;grid-auto-rows:minmax(232px,1fr)}
-.game-tile{display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;color:#fff;text-decoration:none;background:var(--c)}
-.game-tile.dark{color:#1d1a22}
-.game-tile h2{font-size:clamp(38px,9vw,52px)}
-.game-tile p{margin:3px 0 9px;font-weight:600;font-size:15px;line-height:1.2}
-.art{position:relative;overflow:hidden}
-.art>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.cap{position:relative;padding:11px 16px 14px;background:var(--c);display:grid;justify-items:start;align-content:end}
-.soon{font-weight:700;font-size:14px;border-radius:8px;padding:3px 9px;box-shadow:inset 0 0 0 1.500px currentColor}
-.go{display:inline-grid;place-items:center;min-height:44px;padding:0 24px;border-radius:12px;background:#ffc22e;color:#1d1a22;font-weight:800;font-size:18px;box-shadow:0 3px 0 #0004}
-.dark .go{background:#1d1a22;color:#fff}
-.game-tile:active .go{transform:translateY(2px);box-shadow:0 1px 0 #0004}
-.game-tile:focus-visible{outline:4px solid #ffc22e;outline-offset:-6px}
-.big{grid-column:1/-1;position:relative;grid-template:minmax(250px,auto)/auto minmax(0,1fr);padding-bottom:16px;background:radial-gradient(circle at 74% 45%,#c92540,var(--c) 65%)}
-.big::after{content:"";position:absolute;inset:auto 0 0;height:16px;background:var(--band) center/16px}
-.big .art{order:1;overflow:visible}.big .cap{background:none;padding:20px 0 20px 18px;max-width:200px}
-.big h2{font-size:clamp(76px,21vw,116px);line-height:.8}.big p{margin:10px 0 14px;font-size:17px}.big .go{min-height:50px;font-size:19px;padding:0 30px}
-.fan2{position:absolute;left:50%;top:50%;width:clamp(78px,21vw,140px);aspect-ratio:2/3;transform:translate(-50%,-46%)}
-.pc{position:absolute;aspect-ratio:2/3;width:100%;background:#fff8ec;border-radius:9%/6%;box-shadow:0 3px 9px #2a000a66;font-family:"Sofia Sans",sans-serif;font-weight:800;overflow:hidden;transform-origin:50% 140%;transform:rotate(calc((var(--i) - 1)*17deg))}
-.pc svg{display:block;width:100%;height:100%}
-.duo{position:absolute;left:50%;top:16px;width:clamp(74px,19vw,112px);margin-left:calc(clamp(74px,19vw,112px)/-2)}
-.load{height:100%;display:grid;place-content:center;gap:14px;justify-items:center;text-align:center;padding:20px;font-weight:700}
+html:has(body.hub){background:#0b090f}
+body.hub{height:auto;min-height:100%;color-scheme:dark;background-color:#0b090f;background-image:linear-gradient(#0b090f00 60%,#0b090f),repeating-linear-gradient(#ffffff09 0 1px,#0000 1px 58px),repeating-linear-gradient(90deg,#ffffff07 0 1px,#0000 1px 116px),radial-gradient(120% 620px at 50% 0,#2b2140,#120e19 60%,#0b090f);background-size:auto,auto,auto,100% 900px;background-repeat:no-repeat,repeat,repeat,no-repeat;color:#e9dfcc;font:17px/1.4 "Sofia Sans",system-ui,"Segoe UI",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.hub #app{min-height:100%}
+.shelf{overflow-x:clip;max-width:1180px;margin:auto;padding:0 max(14px,env(safe-area-inset-right)) max(34px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.shelf header{position:relative;height:196px;display:grid;justify-items:center;align-items:end;overflow:clip;overflow-clip-margin:20px}
+.shelf h1{position:relative;margin:0 0 6px;font:400 clamp(74px,21vw,112px)/.86 "Pirata One","Ponomar",serif;letter-spacing:.01em;text-shadow:0 2px 0 #000,0 0 26px #000,0 0 60px #000}
+.shelf claude-share{position:absolute;top:12px;right:0;z-index:2;--claude-color:#e9dfcc}
+.rose{position:absolute;left:50%;top:-176px;width:350px;transform:translateX(-50%);-webkit-mask:linear-gradient(#000 52%,#0000 96%);mask:linear-gradient(#000 52%,#0000 96%)}
+.bat{position:absolute}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:30px 14px}
+.game-tile{position:relative;display:grid;justify-items:center;align-content:start;text-align:center;color:inherit;text-decoration:none}
+.win{position:relative;width:min(100%,220px);display:flex;justify-content:center;align-items:flex-end}
+.win>svg:not(.candle){position:relative;display:block;width:100%;height:auto}
+/* Светлината от стъклото върху камъка */
+.win::before{content:"";position:absolute;inset:-14% -22% -26%;background:radial-gradient(closest-side,var(--c),#0000);opacity:.42}
+.game-tile h2{position:relative;margin:10px 0 0;padding-bottom:.16em;font:400 clamp(38px,11vw,52px)/1.050 "Ponomar","Sofia Sans",serif;-webkit-text-stroke:.014em}
+.game-tile p{position:relative;margin:4px 0 12px;font-weight:600;font-size:15px;line-height:1.25;color:#c6bbb0;text-wrap:balance}
+.go,.soon{position:relative;margin-top:auto;display:inline-grid;place-items:center;min-height:46px;padding:0 24px;font-weight:800;font-size:17px}
+.go{background:#dba84a;color:#17121b;clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,10px 100%,0 50%)}
+.soon{color:#a8998a}
+.game-tile:active .go{translate:0 2px}
+.game-tile:focus-visible{outline:3px solid #dba84a;outline-offset:6px}
+@media(hover:hover){.game-tile .win::before{transition:opacity .3s}.game-tile:hover .win::before{opacity:.75}}
+.big{grid-column:1/-1}
+.big .win{width:min(100%,400px);gap:10px}.big .win>svg:not(.candle){width:min(64%,250px)}
+.big h2{font-size:clamp(68px,20vw,92px)}.big p{font-size:17px}.big .go{min-height:52px;font-size:20px;padding:0 40px}
+.candle{position:relative;flex:none;width:clamp(34px,10vw,46px)}
+.fl{transform-origin:20px 38px;transform-box:view-box;animation:fl 2.6s ease-in-out infinite alternate}.candle:last-child .fl{animation-duration:3.3s;animation-delay:-1s}
+@keyframes fl{0%{transform:scale(1)}30%{transform:scale(.96,1.05) rotate(-1.5deg)}55%{transform:scale(1.03,.95)}80%{transform:scale(.97,1.04) rotate(2deg)}100%{transform:scale(1.02,.98)}}
+.load{height:100dvh;display:grid;place-content:center;gap:14px;justify-items:center;text-align:center;padding:20px;font-weight:700}
 .load a{color:inherit}
-@media(min-width:760px){.tiles{grid-template-columns:1.25fr 1fr 1fr;grid-template-rows:none;grid-auto-rows:minmax(290px,1fr)}
-  .big{grid-column:1;grid-row:1/3;grid-template:minmax(0,1fr) auto/none}.big .art{order:0}.big .cap{max-width:none;padding:0 24px 28px}.big h2{font-size:clamp(100px,13vw,170px)}
-  .fan2{width:clamp(130px,15vw,200px)}.duo{width:120px;margin-left:-60px;top:22px}}
+@media(min-width:860px){
+  .shelf{overflow-clip-margin:300px}.game-tile:not(.big) p{min-height:2.500em}
+  .shelf header{height:216px}.shelf h1{font-size:128px}.rose{width:460px;top:-262px}
+  .tiles{grid-template-columns:1fr 1fr 1.7fr 1fr 1fr;gap:20px;align-items:end;padding-top:14px}
+  .big{grid-column:3;grid-row:1}.big .win{width:100%;gap:6px}.big .win>svg:not(.candle){width:76%}.big h2{font-size:84px}
+  .game-tile h2{white-space:nowrap}.game-tile:not(.big) h2{font-size:clamp(36px,4vw,46px)}.candle{width:36px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

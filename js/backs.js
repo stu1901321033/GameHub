@@ -22,12 +22,18 @@
     <path fill="#e8b04a" d="M47 55h6v34h-6z"/><path fill="#f6dc9c" d="M47 55h2.200v34H47z"/><g fill="#e8b04a"><ellipse cx="50" cy="64" rx="6.500" ry="4.500"/><circle cx="50" cy="77" r="7"/><path d="M42 87h16v5H42z"/></g><circle cx="47.500" cy="75" r="2" fill="#fff3cf"/>
     <path fill="#c02649" d="M43 92h14c0 10 15 16 15 31 0 9-6 14-10 14H38c-4 0-10-5-10-14 0-15 15-21 15-31z"/><path fill="#8d1434" d="M50 92h7c0 10 15 16 15 31 0 9-6 14-10 14H50z"/><path fill="#f3a5b4" opacity=".8" d="M36 113q-5 7-2 16l3-1q-2-8 3-14z"/>
     <path stroke="#e8b04a" stroke-width="2.400" fill="none" d="M31 114q19 7 38 0M29 125q21 7 42 0"/><path fill="#e8b04a" d="M36 136h28v4H36z"/>`;
+  // Розетка от катедрала.
+  const seg = (r1, r2, a, b) => { const q = (r, t) => `${(50 + r * Math.cos(t)).toFixed(1)} ${(75 + r * Math.sin(t)).toFixed(1)}`; return `M${q(r1, a)}L${q(r2, a)}A${r2} ${r2} 0 0 1 ${q(r2, b)}L${q(r1, b)}A${r1} ${r1} 0 0 0 ${q(r1, a)}z`; };
+  const ring = (n, r1, r2, off, cs) => Array.from({ length: n }, (_, i) => `<path fill="${cs[i % cs.length]}" d="${seg(r1, r2, (i + off) * 2 * Math.PI / n, (i + 1 + off) * 2 * Math.PI / n)}"/>`).join('');
+  const gotika = `<path fill="#120d17" d="M0 0h100v150H0z"/><path fill="none" stroke="#8f8794" stroke-width="1.600" d="M6 6h88v138H6zM10 10h80v130H10z"/><g fill="none" stroke="#5b5363" stroke-width="1.600">${[[50, 24], [50, 126]].map(([x, y]) => `<path d="M${x - 12} ${y}a12 12 0 0 1 12-12 12 12 0 0 1 12 12 12 12 0 0 1-12 12 12 12 0 0 1-12-12zM${x} ${y - 12}v24M${x - 12} ${y}h24"/>`).join('')}</g>
+    <circle cx="50" cy="75" r="38" fill="#0a070d"/><g stroke="#0a070d" stroke-width="1.800">${ring(16, 25, 36, 0, ['#5e0d1e', '#2a2142', '#9e1128', '#1d3b3c'])}${ring(8, 11, 25, .5, ['#9e1128', '#40305f'])}</g><circle cx="50" cy="75" r="10" fill="#dba84a"/><circle cx="50" cy="75" r="38" fill="none" stroke="#8f8794" stroke-width="1.600"/><path fill="#5e0d1e" d="M50 67l5 8-5 8-5-8z"/>`;
   const LIST = [
+    { id: 'gotika', name: 'Розетка', css: uri(gotika) },
     { id: 'shevitsa', name: 'Шевица', css: 'var(--back) center/50% auto' },
     { id: 'f1', name: 'Формула 1', css: uri(f1) },
     { id: 'nargile', name: 'Наргиле', css: uri(nargile) }
   ];
-  let now = 'shevitsa';
+  let now = 'gotika';
   try { now = JSON.parse(localStorage.getItem('cards.back') || localStorage.getItem('belot.back')) || now; } catch {}
   const use = id => { now = (LIST.find(b => b.id === id) || LIST[0]).id; document.documentElement.style.setProperty('--card-back', LIST.find(b => b.id === now).css); };
   use(now);

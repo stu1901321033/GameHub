@@ -166,10 +166,10 @@
   const zar = (n, cls = '') => `<svg class="zar ${cls}" viewBox="0 0 36 36" role="img" aria-label="${n}"><rect x="1" y="1" width="34" height="34" rx="7"/>${PIP[n].map(i => `<circle cx="${9 + i % 3 * 9}" cy="${9 + (i / 3 | 0) * 9}" r="3.600"/>`).join('')}</svg>`;
   const seg = (k, opts, v, cls = '') => `<div class="seg ${cls}">${opts.map(([x, t, d]) => `<button type="button" data-do="${k}" data-x="${x}" aria-pressed="${x === v}"><b>${t}</b>${d ? `<small>${d}</small>` : ''}</button>`).join('')}</div>`;
   const art = (() => {
-    const tri = (x, up, i) => `<path d="M${x} ${up ? 0 : 200}h40l-20 ${up ? 84 : -84}z" fill="${i % 2 ? '#fbe6c0' : '#8a4117'}"/>`;
-    const pul = (x, y, w) => `<ellipse cx="${x}" cy="${y + 4}" rx="17.500" ry="16.500" fill="#3b1604" opacity=".45"/><circle cx="${x}" cy="${y}" r="17" fill="${w ? '#fff8ec' : '#1d1a22'}"/><circle cx="${x}" cy="${y}" r="10" fill="none" stroke="${w ? '#d8c4a2' : '#6b6374'}" stroke-width="2.500"/>`;
+    const tri = (x, up, i) => `<path d="M${x} ${up ? 0 : 200}h40l-20 ${up ? 84 : -84}z" fill="${i % 2 ? '#b9a67f' : '#6d1020'}"/>`;
+    const pul = (x, y, w) => `<ellipse cx="${x}" cy="${y + 4}" rx="17.500" ry="16.500" fill="#3b1604" opacity=".45"/><circle cx="${x}" cy="${y}" r="17" fill="${w ? '#ece2d0' : '#120e16'}"/><circle cx="${x}" cy="${y}" r="10" fill="none" stroke="${w ? '#d8c4a2' : '#6b6374'}" stroke-width="2.500"/>`;
     const row = (i, n, up, w) => Array.from({ length: n }, (_, k) => pul(i * 40 + 20, up ? 19 + k * 33 : 181 - k * 33, w)).join('');
-    return `<svg viewBox="0 0 480 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M-400 0h1300v200H-400z" fill="#d99a55"/>${Array.from({ length: 32 }, (_, i) => tri((i - 10) * 40, 1, i) + tri((i - 10) * 40, 0, i + 1)).join('')}
+    return `<svg viewBox="0 0 480 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M-400 0h1300v200H-400z" fill="#2b1a13"/>${Array.from({ length: 32 }, (_, i) => tri((i - 10) * 40, 1, i) + tri((i - 10) * 40, 0, i + 1)).join('')}
       ${row(0, 3, 1, 1)}${row(4, 2, 1, 0)}${row(7, 1, 1, 1)}${row(11, 4, 1, 0)}${row(0, 4, 0, 0)}${row(3, 2, 0, 1)}${row(8, 1, 0, 0)}${row(11, 3, 0, 1)}</svg>`;
   })();
   /** Отворен е линк за покана: само името и един бутон. */

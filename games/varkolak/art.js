@@ -1,10 +1,10 @@
 /* Рисунки за „Върколак“: портрет за всяка роля и къщите на селото. Всичко е рисувано за сайта. */
 (function () {
   const P = (d, f, x = '') => `<path d="${d}" fill="${f}" ${x}/>`, C = (x, y, r, f) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`, L = (d, c, w = 3) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  const INK = '#0b0e29', GOLD = '#ffc22e', RED = '#c8102e', LIN = '#fff8ec';
+  const INK = '#07070f', GOLD = '#dba84a', RED = '#b3152f', LIN = '#ece2d0';
   // Тяло с риза и шевица, лице.
   const body = c => P('M12 120q0-34 26-40h24q26 6 26 40z', c) + P('M42 80h16l-3 40H45z', LIN) + [90, 100, 110].map(y => P(`M50 ${y - 4}l4 4-4 4-4-4z`, RED)).join('');
-  const face = (sk = '#f0c49a', eye = INK) => P('M43 66h14v18q-7 6-14 0z', '#d89d70') + `<ellipse cx="50" cy="54" rx="16" ry="19" fill="${sk}"/>` + C(44, 53, 1.9, eye) + C(56, 53, 1.9, eye) + L('M46 64q4 2.500 8 0', '#9c4a35', 1.8);
+  const face = (sk = '#e4d0bd', eye = INK) => P('M43 66h14v18q-7 6-14 0z', '#b3988a') + `<ellipse cx="50" cy="54" rx="16" ry="19" fill="${sk}"/>` + C(44, 53, 1.9, eye) + C(56, 53, 1.9, eye) + L('M46 64q4 2.500 8 0', '#9c4a35', 1.8);
   const wolf = (f, e = GOLD) => P('M28 62l3-42 14 14h10l14-14 3 42q-2 16-22 26-20-10-22-26z', f) + P('M35 31l1 11 6-5zM65 31l-1 11-6-5z', '#4a2c58') + P('M37 51l9 4-8 3zM63 51l-9 4 8 3z', e) + P('M43 68q7-4 14 0l-7 7z', INK) + L('M41 78l3 4 3-4 3 4 3-4 3 4 3-4', LIN, 2);
   const HAT = {
     none: P('M34 52q-2-20 16-20t16 20q-4-10-16-10t-16 10z', '#5a3820'),
@@ -49,18 +49,18 @@
     varkolak: ['#3a4377', 'w', '#6973b0', 'claw'], cheren: ['#2a1838', 'w', '#4a2f63', 'orb', '', '', '#d58bff'], ubiets: ['#17131b', 'hood', '#2b2430', 'knife', '', '#e0b48c'], alfa: ['#5a0f1c', 'w', '#8b93a7', 'claw', H('crown', GOLD).replace('M33 40', 'M33 30').replace('l-2-20', 'l-3-18'), '', '#ff4a3d'],
     vampir: ['#17131b', 'slick', '', 'bat', fangs, '#e9e3ee', RED], ikonom: ['#1d1a22', 'slick', '', 'tray', stache('#17131b')], mesar: ['#e6ddd0', 'kalpak', '#d9d0c2', 'cleaver', stache('#5a3820')], nosferatu: ['#2b2f2a', '', '', 'bat', fangs + P('M34 52L22 38l12 6zM66 52l12-14-12 6z', '#cdd3b8'), '#cdd3b8', RED], zhoker: ['#6a1fa0', 'jest', RED, 'card'], bard: ['#1f7f7a', 'kalpak', '#c8102e', 'gusla']
   };
-  const BG = { good: '#2f6f8f', wolf: '#7a1424', alfa: '#7a1424', vamp: '#4d1a52', nosf: '#3d4a2c', joker: '#b9791a', bard: '#b9791a' };
+  const BG = { good: '#1f474d', wolf: '#5e0d1e', alfa: '#5e0d1e', vamp: '#331440', nosf: '#2c3622', joker: '#7a4a14', bard: '#7a4a14' };
   function portrait(r) {
     const [coat, hat, hc, prop, x = '', sk, eye] = WHO[r];
     return `<svg class="por" viewBox="0 0 100 120" aria-hidden="true"><path d="M0 0h100v120H0z" fill="${BG[Varkolak.team(r)]}"/><circle cx="50" cy="54" r="38" fill="#fff" opacity=".13"/>${body(coat)}${hat === 'w' ? wolf(hc, eye || GOLD) + x : face(sk || undefined, eye || undefined) + (hat === 'hood' || hat === 'scarf' ? x + H(hat, hc) : (hat ? H(hat, hc) : '') + x)}${PROP[prop] || ''}</svg>`;
   }
   // Къща: четири покрива; лампата свети, докато играчът е жив.
-  const WALL = ['#f3e2c4', '#e8d0a8', '#f7ead2', '#dcc39c'], ROOF = ['#a3402b', '#8c2f3d', '#b5562f', '#7a3a24'];
+  const WALL = ['#8f8794', '#7f7785', '#9a92a0', '#746c7a'], ROOF = ['#2c1f2e', '#3a1622', '#26202f', '#331b1b'];
   function house(i, st) {
     const k = i & 3, r = [`M4 34L40 6l36 28z`, `M2 36L18 10h44l16 26z`, `M6 34L30 8h20l24 26z`, `M2 35Q40-6 78 35z`][k], up = (i >> 2) & 1;
     if (st === 'dead') return `<svg viewBox="0 0 80 70" aria-hidden="true">${P('M10 70V36h60v34z', '#39406f')}${P(r, '#262c57')}${P('M30 70V52h16v18z', '#1a1f45')}${L('M17 44l12 11M29 44L17 55M51 44l12 11M63 44L51 55', '#5d66a3', 3)}</svg>`;
-    const lamp = st === 'foe' ? '#ff4a3d' : st === 'day' ? '#5b7fa3' : GOLD;
-    return `<svg viewBox="0 0 80 70" aria-hidden="true">${up ? P('M56 6h9v20h-9z', '#6b4a3a') : ''}${P('M10 70V34h60v36z', WALL[(i + (i >> 2)) & 3])}${P(r, ROOF[(i * 3 + (i >> 2)) & 3])}${P('M8 64h64v6H8z', '#8b6a4a')}${P('M32 70V50q8-7 16 0v20z', '#5a2f18')}${C(45, 61, 1.4, GOLD)}<g class="lamp">${P('M16 42h12v13H16zM52 42h12v13H52z', lamp)}</g>${L('M22 42v13M16 48.500h12M58 42v13M52 48.500h12', '#5a2f18', 1.6)}</svg>`;
+    const lamp = st === 'foe' ? '#ff4a3d' : st === 'day' ? '#3c4658' : GOLD;
+    return `<svg viewBox="0 0 80 70" aria-hidden="true">${up ? P('M56 6h9v20h-9z', '#6b4a3a') : ''}${P('M10 70V34h60v36z', WALL[(i + (i >> 2)) & 3])}${P(r, ROOF[(i * 3 + (i >> 2)) & 3])}${P('M8 64h64v6H8z', '#4a4252')}${P('M32 70V50q8-7 16 0v20z', '#2a1a1c')}${C(45, 61, 1.4, GOLD)}<g class="lamp">${P('M16 42h12v13H16zM52 42h12v13H52z', lamp)}</g>${L('M22 42v13M16 48.500h12M58 42v13M52 48.500h12', '#2a1a1c', 1.6)}</svg>`;
   }
   const sky = `<svg class="hills" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true"><path class="h1" d="M0 60l50-26 44 22 60-40 58 34 70-30 54 28 64-24v96H0z"/><path class="h2" d="M0 84l40-14 60 18 70-26 66 24 74-20 90 22v32H0z"/></svg>`;
   window.VarkolakArt = { portrait, house, sky, WHO };

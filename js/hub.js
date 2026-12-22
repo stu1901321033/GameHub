@@ -5,15 +5,49 @@
   const app = document.getElementById('app'), theme = document.querySelector('meta[name=theme-color]'), mods = {}, links = {};
   let cur = null, going = 0, here = '';
 
+  // ---------- витражи ----------
+  const LEAD = '#07050a', ARCH = 'M10 262V122C10 64 58 28 100 6c42 22 90 58 90 116v140z';
+  /** Стъклени парчета в кръгове около (x, y), всяко със случаен, но винаги един и същ цвят. */
+  function panes(cs, x, y, seed) {
+    let r = seed; const rnd = () => (r = r * 16807 % 2147483647) / 2147483647, R = [0, 34, 72, 116, 170, 260]; let o = '';
+    for (let k = 1; k < R.length - 1; k++) {
+      const n = 8 + k * 3, off = k % 2 / 2;
+      for (let i = 0; i < n; i++) {
+        const q = (d, t) => `${(x + d * Math.cos(t)).toFixed(1)} ${(y + d * Math.sin(t)).toFixed(1)}`, a = (i + off) * 2 * Math.PI / n, b = (i + 1 + off) * 2 * Math.PI / n;
+        o += `<path d="M${q(R[k], a)}L${q(R[k + 1], a)} ${q(R[k + 1], b)} ${q(R[k], b)}z" fill="${cs[rnd() * cs.length | 0]}"/>`;
+      }
+    }
+    return `<g stroke="${LEAD}" stroke-width="2.400" stroke-linejoin="round">${o}</g>`;
+  }
+  /** Прозорец с остър връх. g.glass: цветове на стъклото; g.art: рисунката вътре, в поле 200×262. */
+  function windowSvg(g) {
+    const [x, y] = g.at || [100, 140], id = 'w-' + g.id;
+    return `<svg viewBox="0 0 200 268" aria-hidden="true"><defs><clipPath id="${id}"><path d="${ARCH}"/></clipPath><radialGradient id="${id}l" gradientUnits="userSpaceOnUse" cx="${x}" cy="${y}" r="150"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset=".45" stop-color="#fff" stop-opacity=".04"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></radialGradient></defs>
+      <g clip-path="url(#${id})"><path d="M0 0h200v268H0z" fill="${LEAD}"/>${g.glass ? panes(g.glass, x, y, g.id.length * 977 + g.id.charCodeAt(0)) : ''}<path d="M0 0h200v268H0z" fill="url(#${id}l)"/>${g.art}</g>
+      <path d="${ARCH}" fill="none" stroke="#1b1622" stroke-width="13"/><path d="${ARCH}" fill="none" stroke="#6a6175" stroke-width="2" transform="translate(100 134) scale(1.055 1.035) translate(-100 -134)"/><path d="${ARCH}" fill="none" stroke="#4a4254" stroke-width="2.500" transform="translate(100 134) scale(.945 .96) translate(-100 -134)"/><path d="M0 256h200v12H0z" fill="#2a2432"/><path d="M0 256h200v2.500H0z" fill="#6a6175"/></svg>`;
+  }
+  const candle = `<svg class="candle" viewBox="0 0 40 190" aria-hidden="true"><g class="fl"><ellipse cx="20" cy="30" rx="20" ry="28" fill="#dba84a" opacity=".16"/><path d="M20 4q12 18 7 28-3 7-7 7t-7-7Q8 22 20 4z" fill="#f0b95a"/><path d="M20 18q6 9 3 15-3 4-6 0-3-6 3-15z" fill="#fff3d2"/></g><path d="M19 38h2v8h-2z" fill="#17121b"/><path d="M12 46q8-4 16 0v64H12z" fill="#d9ccb4"/><path d="M20 44q5 0 8 2v64h-8z" fill="#a99c87"/><path d="M12 52q3 12 0 22l-3-3q2-10 3-19z" fill="#d9ccb4"/><path d="M4 108h32l-5 9H9zM17 117h6v46h-6zM12 134h16v5H12zM6 172q14-14 28 0v6H6z" fill="#2f2937"/><path d="M20 108h16l-5 9H20zM20 117h3v46h-3zM20 134h8v5h-8zM20 165q8 0 14 7v6H20z" fill="#1a1520"/></svg>`;
+  /** Розетката над заглавието. */
+  const rose = (() => {
+    const q = (r, t) => `${(200 + r * Math.cos(t)).toFixed(1)} ${(200 + r * Math.sin(t)).toFixed(1)}`, T = Math.PI * 2; let o = '';
+    for (let i = 0; i < 12; i++) {
+      const a = i * T / 12, m = a + T / 24, b = a + T / 12;
+      o += `<path d="M${q(58, a)}L${q(120, a)}Q${q(168, m)} ${q(120, b)}L${q(58, b)}z" fill="${['#5e0d1e', '#2a2142', '#1d3b3c'][i % 3]}"/><circle cx="${q(163, a).split(' ')[0]}" cy="${q(163, a).split(' ')[1]}" r="20" fill="${['#7a1226', '#3a2c5a'][i % 2]}"/><path d="M200 200L${q(58, a)} ${q(58, b)}z" fill="${i % 2 ? '#9e1128' : '#4b1430'}"/>`;
+    }
+    return `<svg class="rose" viewBox="0 0 400 400" aria-hidden="true"><circle cx="200" cy="200" r="196" fill="#15111b"/><g stroke="${LEAD}" stroke-width="5">${o}</g><circle cx="200" cy="200" r="20" fill="#dba84a" stroke="${LEAD}" stroke-width="5"/><g fill="none" stroke="#57505f" stroke-width="3"><circle cx="200" cy="200" r="195"/><circle cx="200" cy="200" r="186"/></g></svg>`;
+  })();
+  const bat = 'M50 20q-4-9-9-10l1 6q-4-3-9 1Q20 6 0 12q14 4 15 15 9-4 15 4 8-6 14 1l6 9 6-9q6-7 14-1 6-8 15-4 1-11 15-15Q80 6 67 17q-5-4-9-1l1-6q-5 1-9 10z';
+  const bats = [[8, 60, 34, -8], [80, 34, 46, 10], [86, 118, 24, -14]].map(([l, t, w, r]) => `<svg class="bat" style="left:${l}%;top:${t}px;width:${w}px;rotate:${r}deg" viewBox="0 0 100 44" aria-hidden="true"><path d="${bat}" fill="#050308"/></svg>`).join('');
+
   function tile(g) {
     let on = false; try { on = localStorage.getItem(g.id + '.save') !== null; } catch {}
-    const open = g.files && g.files.length, cls = `game-tile ${g.big ? 'big' : ''} ${g.dark ? 'dark' : ''}`;
-    const body = `<div class="art" aria-hidden="true">${g.art}</div><div class="cap"><h2>${g.name}</h2><p>${g.text}</p><span class="${open ? 'go' : 'soon'}">${!open ? 'Очаквай скоро' : on ? 'Продължи' : 'Играй'}</span></div>`;
+    const open = g.files && g.files.length, cls = `game-tile ${g.big ? 'big' : ''}`, side = g.big ? candle : '';
+    const body = `<div class="win">${side}${windowSvg(g)}${side}</div><h2>${g.name}</h2><p>${g.text}</p><span class="${open ? 'go' : 'soon'}">${!open ? 'Очаквай скоро' : on ? 'Продължи' : 'Играй'}</span>`;
     return open ? `<a class="${cls}" style="--c:${g.color}" href="#${g.id}">${body}</a>` : `<section class="${cls}" style="--c:${g.color}">${body}</section>`;
   }
   function shelf() {
-    document.body.className = 'hub'; document.title = 'Игротека'; theme.content = '#fff8ec';
-    app.innerHTML = `<div class="shelf"><header><h1>Игротека</h1><claude-share></claude-share></header><div class="tiles">${GAMES.map(tile).join('')}</div></div>`;
+    document.body.className = 'hub'; document.title = 'GameHub'; theme.content = '#0b090f';
+    app.innerHTML = `<div class="shelf"><header>${rose}${bats}<claude-share></claude-share><h1>GameHub</h1></header><div class="tiles">${GAMES.map(tile).join('')}</div></div>`;
   }
   const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(); }; document.body.append(s); });
   const style = g => links[g.id] ? Promise.resolve() : new Promise((ok, no) => {
@@ -46,9 +80,10 @@
     /** Готовата игра, вика се от нейния код. */
     register: (id, m) => { mods[id] = m; },
     setHash,
-    /** Помощници за рисунката на плаката. */
-    svg: x => `<svg viewBox="0 0 200 140" preserveAspectRatio="xMidYMax meet">${x}</svg>`,
-    card: (c, i) => `<div class="pc" style="--i:${i}">${Cards.svg(c)}</div>`,
+    /** Помощници за витража: боя и цяла карта. */
+    lead: LEAD,
+    suit: (s, x, y, w, f) => `<path transform="translate(${x} ${y}) scale(${w / 32}) translate(-16 -16)" d="${Cards.SUIT[s]}" fill="${f}"/>`,
+    card: (c, x, y, w, r) => `<g transform="translate(${x} ${y}) rotate(${r})"><rect x="${-w / 2 - 2}" y="${-w * .75 - 2}" width="${w + 4}" height="${w * 1.5 + 4}" rx="6" fill="${LEAD}"/><rect x="${-w / 2}" y="${-w * .75}" width="${w}" height="${w * 1.5}" rx="5" fill="#e4d8c0"/>${Cards.svg(c).replace('<svg ', `<svg x="${-w / 2}" y="${-w * .75}" width="${w}" height="${w * 1.5}" font-family="Sofia Sans,sans-serif" font-weight="800" `)}</g>`,
     start() {
       addEventListener('hashchange', route); route();
       // Веднъж заредени, игрите с ботове работят и без интернет.
