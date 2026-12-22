@@ -1,0 +1,72 @@
+const test = require('node:test'), assert = require('node:assert');
+const B = require('../games/belot/engine.js'), Bot = require('../games/belot/bot.js');
+const S = { c: 0, d: 1, h: 2, s: 3 }, R = { 7: 0, 8: 1, 9: 2, T: 3, J: 4, Q: 5, K: 6, A: 7 };
+const C = x => S[x[1]] * 8 + R[x[0]], H = s => s.split(' ').map(C);
+const T = (s, from = 0) => H(s).map((c, i) => ({ s: (from + i) % 4, c }));
+const same = (a, b) => assert.deepEqual([...a].sort((x, y) => x - y), H(b).sort((x, y) => x - y));
+
+test('сборът на точките е 162 / 130 / 258', () => {
+  const sum = t => [...Array(32).keys()].reduce((a, c) => a + B.value(c, t), 10);
+  assert.deepEqual([sum(2), sum(4), sum(5)], [162, 130, 258]);
+});
+test('отговаряне, цакане и надцакване', () => {
+  same(B.legal(H('7h 8h As'), T('Kh', 3), 3, 0), '7h 8h');           // отговаря на боя
+  same(B.legal(H('7s Ac'), T('Kh', 3), 3, 0), '7s');                 // противник държи: цака
+  same(B.legal(H('7s Js Ac'), T('Kh 9s', 2), 3, 0), 'Js');           // надцаква
+  same(B.legal(H('7s Ac'), T('Kh 9s', 2), 3, 0), '7s Ac');           // не може да надцака: свободен
+  same(B.legal(H('7s Ac'), T('Ah 7h', 2), 3, 0), '7s Ac');           // партньорът държи: свободен
+  same(B.legal(H('8s As Js 7h'), T('9s 7s', 2), 3, 0), 'Js');        // иска се коз: качва и над партньора
+  same(B.legal(H('8s As 7h'), T('9s 7s', 2), 3, 0), '8s As');        // не може да качи: пак отговаря
+});
+test('всичко коз: качва се в исканата боя, без цакане', () => {
+  same(B.legal(H('7h Jh As'), T('9h', 3), 5, 0), 'Jh');
+  same(B.legal(H('7c Jc As'), T('9h', 3), 5, 0), '7c Jc As');
+});
+test('анонси', () => {
+  const v = s => B.declarations(H(s)).map(d => d.v).sort((a, b) => a - b);
+  assert.deepEqual(v('7h 8h 9h As'), [20]);
+  assert.deepEqual(v('7h 8h 9h Th Jh Qh Kh Ah'), [20, 100]);
+  assert.deepEqual(v('7h 7d 7c 7s'), []);
+  assert.deepEqual(v('Jh Jd Jc Js Qh Kh'), [200]);
+  const d = B.declarations;
+  assert.deepEqual(B.declPoints([d(H('7h 8h 9h')), d(H('8d 9d Td')), d(H('7c 8c 9c')), []]), [0, 20]);
+  assert.deepEqual(B.declPoints([d(H('7h 8h 9h')), d(H('7d 8d 9d')), [], []]), [0, 0]);
+  assert.deepEqual(B.declPoints([d(H('7h 8h 9h')), d(H('Ah Ad Ac As')), [], []]), [20, 100]);
+});
+test('точкуване', () => {
+  const sc = (t, m, raw, tk = [4, 4], decl = [0, 0], hang = 0) => B.score({ t, s: 0, m }, raw, tk, decl, [0, 0], hang);
+  assert.deepEqual(sc(2, 1, [86, 76]).add, [8, 8]);
+  assert.deepEqual(sc(2, 1, [97, 65]).add, [10, 6]);
+  assert.deepEqual(sc(5, 1, [134, 124]).add, [13, 13]);
+  assert.deepEqual(sc(2, 1, [70, 92]).add, [0, 16]);
+  assert.deepEqual(sc(2, 2, [92, 70]).add, [32, 0]);
+  assert.deepEqual(sc(4, 1, [70, 60]).add, [14, 12]);
+  assert.deepEqual(sc(4, 1, [130, 0], [8, 0]).add, [35, 0]);          // капо при без коз не се удвоява
+  let h = sc(5, 1, [129, 129], [4, 4], [25, 25]);                     // 154-154
+  assert.deepEqual([h.add, h.left], [[0, 15], 16]);
+  h = sc(2, 1, [81, 81], [4, 4], [25, 25]);                           // 106-106
+  assert.deepEqual([h.add, h.left], [[0, 10], 11]);
+  assert.deepEqual(sc(2, 1, [97, 65], [4, 4], [0, 0], 11).add, [21, 6]);
+});
+test('цели игри между ботове; силният ниво бие лесното', () => {
+  let deals = 0, passed = 0, inside = 0, kontra = 0, wins = 0; const types = Array(6).fill(0), games = +process.env.GAMES || 12;
+  let slow = 0;
+  for (let g = 0; g < games; g++) {
+    const G = B.create();
+    for (let i = 0; G.ph !== 'over'; i++) {
+      assert.ok(i < 20000);
+      const lvl = G.turn & 1 ? 'easy' : 'hard', t0 = performance.now();
+      if (G.ph === 'bid') assert.ok(B.bid(G, G.turn, Bot.chooseBid(G, G.turn, lvl)));
+      else if (G.ph === 'play') assert.ok(B.play(G, G.turn, Bot.chooseCard(G, G.turn, lvl)));
+      else if (G.ph === 'trick') {
+        B.collect(G);
+        if (G.res) { deals++; types[G.con.t]++; if (G.res.kind === 'inside') inside++; if (G.con.m > 1) kontra++;
+          assert.equal(G.res.raw[0] + G.res.raw[1], G.con.t < 4 ? 162 : G.con.t === 4 ? 130 : 258); }
+      } else { if (G.ph === 'passed') passed++; B.next(G); }
+      slow = Math.max(slow, performance.now() - t0);
+    }
+    if (G.sc[0] > G.sc[1]) wins++;
+  }
+  console.log({ games, wins, deals, passed, inside, kontra, types, slowMs: Math.round(slow) });
+  assert.ok(wins > games / 2);
+});

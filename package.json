@@ -1,0 +1,16 @@
+{
+  "name": "gamehub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Игротека: български игри срещу ботове или онлайн с приятели",
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node --test test/*.engine.test.js",
+    "test:browser": "node test/belot.browser.test.js"
+  },
+  "devDependencies": {
+    "peer": "1.0.2",
+    "peerjs": "1.5.4",
+    "playwright": "1.63.0"
+  }
+}

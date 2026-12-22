@@ -1,0 +1,90 @@
+// Истински браузъри, истински WebRTC и местен PeerJS сървър: двама играчи и два бота.
+// Пускане: npm run test:browser (иска playwright и Chrome).
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
+const { PeerServer } = require('peer'); const root = path.join(__dirname, '..'), SHOTS = process.env.SHOTS;
+const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
+const FF = path.join(root, 'node_modules/@fontsource-variable');
+(async () => {
+  const web = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url.split('?')[0]); if (!fs.existsSync(f)) return r.writeHead(404).end(); r.setHeader('content-type', MIME[f.split('.').pop()] || 'text/plain'); r.end(fs.readFileSync(f)); }).listen(8123);
+  PeerServer({ port: 9123, host: '127.0.0.1', path: '/' });
+  const br = await chromium.launch({ executablePath: process.env.CHROME, args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
+  const errs = [];
+  const ctx = async (vp, init) => {
+    const c = await br.newContext({ viewport: vp, deviceScaleFactor: 1 });
+    await c.route('**/peerjs@1.5.4/**', r => r.fulfill({ path: path.join(root, 'node_modules/peerjs/dist/peerjs.min.js'), headers: { 'access-control-allow-origin': '*' }, contentType: 'text/javascript' }));
+    await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: !fs.existsSync(FF) ? '' : [['Sofia Sans', 'sofia-sans'], ['Sofia Sans Extra Condensed', 'sofia-sans-extra-condensed']].flatMap(([n, d]) => ['cyrillic', 'latin'].map(u => `@font-face{font-family:"${n}";font-weight:1 1000;src:url(data:font/woff2;base64,${fs.readFileSync(`${FF}/${d}/files/${d}-${u}-wght-normal.woff2`).toString('base64')});unicode-range:${u === 'latin' ? 'U+0-FF,U+2000-206F' : 'U+0400-04FF'}}`)).join('') }));
+    await c.addInitScript(() => { window.BELOT_PEER = { host: '127.0.0.1', port: 9123, path: '/', config: { iceServers: [] } }; });
+    if (init) await c.addInitScript(init);
+    return c;
+  };
+  const page = async (c, at = '#belot') => { const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); await p.goto('http://localhost:8123/' + at); if (at) await p.waitForSelector('#name'); return p; };
+  const shot = (p, n) => SHOTS && p.waitForTimeout(450).then(() => p.screenshot({ path: `${SHOTS}/${n}.png` }));
+  // Играе с първото позволено действие, докато стане условието.
+  const auto = async (ps, until, ms = 150000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (await until()) return;
+      for (const p of ps) await p.evaluate(() => {
+        const d = document.querySelector('dialog[open] [data-do=next]'); if (d) return d.click();
+        const b = document.querySelector('.bids'); if (b) return (b.querySelector('[data-do=bid]:not(:disabled)[data-x="5"]') || b.querySelector('.pass')).click();
+        document.querySelector('.cards .can')?.click();
+      }).catch(() => {});
+      await ps[0].waitForTimeout(120);
+    }
+    throw new Error('времето изтече');
+  };
+  const dlgOpen = p => p.locator('dialog[open] table').isVisible();
+  const phone = { width: 390, height: 780 };
+  async function pair(tag, init) {
+    const ca = await ctx(phone, init), cb = init ? ca : await ctx({ width: 1100, height: 720 });
+    const a = await page(ca), b = await page(cb);
+    await a.fill('#name', 'Иван'); await a.click('[data-do=open]'); await a.waitForSelector('.code');
+    const code = await a.innerText('.code');
+    await b.goto('http://localhost:8123/#belot-' + code); await b.waitForFunction(c => document.querySelector('#code')?.value === c, code);
+    await b.fill('#name', 'Мария'); await b.click('[data-do=join]');
+    await b.waitForSelector('.seat.me'); await a.getByText('Мария').waitFor();
+    await b.click('.seat.free'); await shot(a, tag + '-lobby');
+    await a.click('[data-do=start]'); await b.waitForSelector('.game'); await shot(b, tag + '-desk');
+    await auto([a, b], async () => await dlgOpen(a) && await dlgOpen(b));
+    await shot(a, tag + '-result');
+    const sum = p => p.locator('dialog .sum').innerText();
+    const [x, y] = [await sum(a), await sum(b)].map(s => s.match(/\d+/g).sort().join()); assert.equal(x, y);
+    // Гостът презарежда и се връща на мястото си; после домакинът презарежда и продължава играта.
+    await b.reload(); await b.waitForSelector('#name'); await b.fill('#code', code); await b.click('[data-do=join]'); await b.waitForSelector('.game');
+    await auto([a, b], async () => !(await dlgOpen(a)));
+    await a.reload(); await a.waitForSelector('#name'); await a.click('[data-do=resume]'); await a.waitForSelector('.game', { timeout: 60000 });
+    await a.waitForFunction(() => !document.querySelector('.pl.off'), null, { timeout: 60000 });
+    await auto([a, b], async () => await dlgOpen(a) && await dlgOpen(b));
+    console.log(tag, 'ок', code); await a.close(); await b.close();
+  }
+  // Един играч
+  const c = await ctx(phone), p = await page(c, ''); await shot(p, 'hub');
+  for (const [w, h] of [[360, 640], [720, 800], [1280, 800]]) { await p.setViewportSize({ width: w, height: h }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await shot(p, 'hub' + w); }
+  await p.setViewportSize(phone);
+  await p.click('a[href="#belot"].game-tile'); await p.waitForSelector('#name'); await shot(p, 'home');
+  await p.click('text=Всички игри'); await p.waitForSelector('.tiles'); await p.click('a[href="#belot"].game-tile'); await p.waitForSelector('#name');
+  await p.fill('#name', 'Иван'); await p.click('[data-do=solo]');
+  await p.waitForSelector('.game');
+  // Бутонът «назад» по време на игра пита, вместо да я прекъсне.
+  await p.goBack(); await p.getByText('Да излезеш ли?').waitFor(); assert.equal(new URL(p.url()).hash, '#belot'); await p.click('dialog [data-do=close]');
+  await p.waitForSelector('.bids', { timeout: 30000 }); await shot(p, 'bid');
+  await auto([p], async () => (await p.locator('.tr').count()) === 3 && (await p.locator('.can').count()) > 0); await shot(p, 'play');
+  for (const w of [360, 844]) { await p.setViewportSize(w === 844 ? { width: 844, height: 390 } : { width: 360, height: 640 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await shot(p, 'w' + w); }
+  await p.setViewportSize(phone);
+  await auto([p], () => dlgOpen(p)); await shot(p, 'result'); console.log('ботове ок');
+  await c.close();
+  await pair('webrtc');
+  // Имитация на «room» на Claude между два раздела.
+  await pair('room', () => {
+    const ch = new BroadcastChannel('room'), me = Math.random().toString(36).slice(2), P = new Map([[me, { peer: me, kind: 'viewer', sameTab: true, presence: {} }]]), L = [];
+    const fire = () => L.forEach(f => f({ peers: [...P.values()] })), say = () => ch.postMessage({ id: me, p: P.get(me).presence });
+    ch.onmessage = ({ data: d }) => { if (d.bye) P.delete(d.id); else { const nu = !P.has(d.id); P.set(d.id, { peer: d.id, kind: 'viewer', sameTab: false, presence: d.p }); if (nu) say(); } fire(); };
+    addEventListener('pagehide', () => ch.postMessage({ id: me, bye: 1 }));
+    const room = { onPeers(f) { L.push(f); setTimeout(fire); return () => L.splice(L.indexOf(f), 1); }, async presence(x) {
+      const m = JSON.parse(JSON.stringify({ ...P.get(me).presence, ...x })); for (const k in m) if (m[k] === null) delete m[k];
+      const n = new TextEncoder().encode(JSON.stringify(m)).length; if (n > 4096) throw setTimeout(() => { throw new Error('над 4 KB: ' + n); });
+      window.maxB = Math.max(window.maxB || 0, n); P.set(me, { ...P.get(me), presence: m }); say(); fire(); } };
+    window.claude = { use: async n => n === 'room' ? room : null }; setTimeout(say);
+  });
+  assert.deepEqual(errs, []); console.log('без грешки в страницата'); process.exit(0);
+})().catch(e => { console.error(e); process.exit(1); });
