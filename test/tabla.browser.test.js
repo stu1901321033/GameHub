@@ -18,7 +18,8 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
   };
   const page = async (c, at = '#tabla') => { const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); await p.goto('http://localhost:8124/' + at); if (at) await p.waitForSelector('#name'); return p; };
   const shot = (p, n) => SHOTS && p.waitForTimeout(700).then(() => p.screenshot({ path: `${SHOTS}/${n}.png` }));
-  const fits = async p => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.game *')].every(e => { const r = e.getBoundingClientRect(); return r.right <= innerWidth + 1 && r.left >= -1 && r.bottom <= innerHeight + 1; })));
+  // Пул или зар може да е по средата на движение, затова се изчаква до 3 секунди.
+  const fits = p => p.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.game *')].every(e => { const r = e.getBoundingClientRect(); return r.right <= innerWidth + 1 && r.left >= -1 && r.bottom <= innerHeight + 1; }), null, { timeout: 3000 });
   // Играе с първото позволено действие, докато стане условието.
   const auto = async (ps, until, ms = +process.env.WAIT || 240000) => {
     const end = Date.now() + ms;
@@ -34,6 +35,8 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
     throw new Error('времето изтече');
   };
   const res = p => p.locator('dialog[open] .stat').isVisible(), phone = { width: 390, height: 780 };
+  // Равенство при тапа не свършва срещата, затова се чака истинският ѝ край.
+  const over = p => p.locator('dialog[open] [data-do=again]').isVisible();
   const live = p => p.waitForFunction(() => document.querySelector('.game') && !document.querySelector('.gone'), null, { timeout: 60000 });
 
   async function pair(tag, mode, init) {
@@ -66,9 +69,9 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
     await p.setViewportSize(phone);
     // Връщането на ход възстановява позицията.
     if (await p.locator('.pt.to').count()) { const was = await p.locator('.mee span').innerText(), d = await p.locator('[data-do=undo]').isDisabled(); if (d) { await p.locator('.pt.to').first().click(); while (await p.locator('[data-do=undo]:not(:disabled)').count()) await p.click('[data-do=undo]'); assert.equal(await p.locator('.mee span').innerText(), was); console.log('връщане ок'); } }
-    await auto([p], () => res(p)); await shot(p, mode + '-result'); await p.click('dialog [data-do=leave]'); await p.waitForSelector('#name'); console.log('бот', mode, 'ок');
+    await auto([p], () => over(p)); await shot(p, mode + '-result'); await p.click('dialog [data-do=leave]'); await p.waitForSelector('#name'); console.log('бот', mode, 'ок');
   }
-  await p.click('[data-do=two]'); await p.waitForSelector('.game'); await auto([p], () => res(p)); await p.click('dialog [data-do=leave]'); console.log('двама на едно устройство ок');
+  await p.click('[data-do=two]'); await p.waitForSelector('.game'); await auto([p], () => over(p)); await p.click('dialog [data-do=leave]'); console.log('двама на едно устройство ок');
   await c.close();
   await pair('webrtc', 'three');
   await pair('room', 'tapa', () => { // имитация на «room» на Claude между два раздела
