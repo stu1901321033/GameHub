@@ -40,8 +40,8 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
     const a = await page(ca), b = await page(cb);
     await a.fill('#name', 'Иван'); await a.click('[data-do=open]'); await a.waitForSelector('.code');
     const code = await a.innerText('.code');
-    await b.goto('http://localhost:8123/#belot-' + code); await b.waitForFunction(c => document.querySelector('#code')?.value === c, code);
-    await b.fill('#name', 'Мария'); await b.click('[data-do=join]');
+    await b.goto('http://localhost:8123/#belot-' + code); await b.waitForSelector('[data-do=accept]'); assert.equal(await b.innerText('.code'), code); await shot(b, tag + '-invite');
+    await b.fill('#name', 'Мария'); await b.click('[data-do=accept]');
     await b.waitForSelector('.seat.me'); await a.getByText('Мария').waitFor();
     await b.click('.seat.free'); await shot(a, tag + '-lobby');
     await a.click('[data-do=start]'); await b.waitForSelector('.game'); await shot(b, tag + '-desk');
@@ -58,11 +58,22 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
     const sum = p => p.locator('dialog .sum').innerText();
     const [x, y] = [await sum(a), await sum(b)].map(s => s.match(/\d+/g).sort().join()); assert.equal(x, y);
     // Гостът презарежда и се връща на мястото си; после домакинът презарежда и продължава играта.
-    await b.reload(); await b.waitForSelector('#name'); await b.fill('#code', code); await b.click('[data-do=join]'); await b.waitForSelector('.game');
+    await b.reload(); await b.waitForSelector('#name'); await b.click('[data-do=accept]'); await b.waitForSelector('.game');
     await auto([a, b], async () => !(await dlgOpen(a)));
     await a.reload(); await a.waitForSelector('#name'); await a.click('[data-do=resume]'); await a.waitForSelector('.game', { timeout: 60000 });
     await a.waitForFunction(() => !document.querySelector('.pl.off'), null, { timeout: 60000 });
     await auto([a, b], async () => await dlgOpen(a) && await dlgOpen(b));
+    if (!init) {
+      // Приспан телефон: часовникът скача с минута, а връзката остава.
+      for (const p of [a, b]) await p.evaluate(() => { const d = Date.now; Date.now = () => d() + 60000; });
+      await a.waitForTimeout(9000); assert.equal(await a.locator('.pl.off').count(), 0); assert.ok(!(await b.innerText('.msg')).includes('прекъсна'));
+      // Резултатът продължава сам, ако никой не натисне.
+      await a.waitForFunction(() => !document.querySelector('dialog[open] table'), null, { timeout: 40000 });
+    }
+    // Домакинът излиза: гостът разбира веднага.
+    if (await dlgOpen(a)) { await a.click('dialog [data-do=next]'); await b.click('dialog [data-do=next]'); }
+    await a.waitForFunction(() => !document.querySelector('dialog[open]')); await a.click('[data-do=menu]'); await a.click('[data-do=ask]'); await a.click('dialog [data-do=leave]');
+    await b.getByText('Домакинът затвори масата').waitFor({ timeout: 8000 }); assert.equal(await b.locator('dialog[open]').count(), 0);
     console.log(tag, 'ок', code); await a.close(); await b.close();
   }
   // Четирима истински играчи: размяна на отбори, пълна маса, раздаване докрай, нов избор на отбори.

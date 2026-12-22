@@ -48,6 +48,7 @@ legend{float:left;font-weight:600;margin-right:4px}
 .lobby{min-height:100%;display:grid;grid-template-rows:auto auto 1fr auto}
 .lobby>div{padding:18px max(18px,calc(50vw - 250px));display:grid;gap:14px;align-content:start}
 .code{font:900 74px/1 var(--fx);letter-spacing:.1em;color:var(--gold)}
+.inv{display:flex;gap:10px}.inv .btn{flex:1}
 .seats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .seat{display:grid;gap:2px;text-align:left;background:var(--deep);border-radius:14px;padding:14px;min-height:78px;align-content:center;color:var(--linen)}
 .seat b{font-size:19px;overflow-wrap:anywhere}.seat.free{box-shadow:inset 0 0 0 2px #fff8ec59;background:none}.seat.me{background:var(--linen);color:var(--ink)}
