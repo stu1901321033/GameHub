@@ -76,3 +76,24 @@ test('цели игри между ботове; силният ниво бие 
   console.log({ games, wins, deals, passed, inside, kontra, types, slowMs: Math.round(slow) });
   assert.ok(wins > games / 2);
 });
+
+test('свалям картите: само когато наистина никой не може да вземе ръка, и точките излизат', () => {
+  const E = require('../games/belot/engine.js'), Bot = require('../games/belot/bot.js'); let n = 0;
+  // Враждебна проверка с истинските карти: другите трима играят както искат, а ръцете пак са негови.
+  const holds = (h, s, order, t, k = 0) => {
+    if (k === order.length) return true;
+    const go = (tr, hs) => { if (tr.length === 4) return tr[E.winner(tr, t)].s === s && holds(hs, s, order, t, k + 1); const q = (s + tr.length) & 3; return E.legal(hs[q], tr, t, q).every(c => go([...tr, { s: q, c }], hs.map((x, i) => i === q ? x.filter(y => y !== c) : x))); };
+    return go([{ s, c: order[k] }], h.map((x, i) => i === s ? x.filter(y => y !== order[k]) : x));
+  };
+  for (let g = 0; g < 700; g++) {
+    const G = E.create(151); G.con = null; const t = g % 6; E.bid(G, G.turn, t); while (G.ph === 'bid') E.bid(G, G.turn, 'p');
+    while (G.ph === 'play' || G.ph === 'trick') {
+      if (G.ph === 'trick') { E.collect(G); continue; }
+      const s = G.turn, o = Bot.sure(G, s);
+      if (o) { if (o.length < 5) assert.ok(holds(G.hands, s, o, t), JSON.stringify([G.hands, s, o, t])); const bel = G.bel[0] + G.bel[1]; assert.ok(E.down(G, s, o)); assert.equal(G.bel[0] + G.bel[1] - bel, G.down.bel.length * 20); assert.ok(E.settle(G)); n++;
+        assert.equal(G.res.raw[0] + G.res.raw[1], t === 5 ? 258 : t === 4 ? 130 : 162); assert.equal(G.tk[0] + G.tk[1], 8); break; }
+      const L = E.legal(G.hands[s], G.trick, t, s); E.play(G, s, L[(g * 7 + G.log.length * 5) % L.length]);
+    }
+  }
+  assert.ok(n > 60, 'случаи: ' + n);
+});

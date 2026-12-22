@@ -49,6 +49,7 @@
         // Пази се под 4 KB: старите раздавания остават само при домакина и в общия резултат.
         g.hist = g.hist.slice(-24);
         if (s !== undefined) g.hands = g.hands.map((h, i) => i === s ? h : h.length);
+        g.sure = !!g.con && this.seats[G.turn].k !== 'bot' && !!Bot.sure(G, G.turn) || undefined;
         pub.G = g;
       }
       return pub;
@@ -69,6 +70,7 @@
       const G = this.G; if (!G) return;
       const later = (ms, f) => this.timer = setTimeout(() => { if (!this.dead) { f(); this.changed(); } }, ms);
       if (G.ph === 'trick') return later(1500, () => B.collect(G));
+      if (G.ph === 'down') return later(3600, () => B.settle(G));
       if (G.ph === 'passed') return later(1700, () => B.next(G));
       if (G.ph === 'result') {
         // Не чака безкрайно някой да натисне „Следващо раздаване“.
@@ -80,6 +82,7 @@
       const s = this.seats[G.turn], auto = s.k === 'bot' || (s.k === 'net' && !s.on);
       const move = () => {
         if (G.ph === 'bid') B.bid(G, G.turn, Bot.chooseBid(G, G.turn, me.level));
+        else if (s.k === 'bot' && B.down(G, G.turn, Bot.sure(G, G.turn))) return;
         else B.play(G, G.turn, Bot.chooseCard(G, G.turn, me.level));
       };
       if (auto) later(G.ph === 'bid' ? G.bids.length ? 1150 : 1950 : !G.log.length ? 2500 : G.trick.length ? 800 : 1000, move);
@@ -104,7 +107,7 @@
         this.ready.add(s); return this.checkReady();
       }
       if (a.v !== G.v) return;
-      const ok = a.k === 'bid' ? B.bid(G, s, a.x) : a.k === 'play' ? B.play(G, s, a.x) : false;
+      const ok = a.k === 'bid' ? B.bid(G, s, a.x) : a.k === 'play' ? B.play(G, s, a.x) : a.k === 'down' ? B.down(G, s, Bot.sure(G, s)) : false;
       if (ok) { this.seats[s].away = undefined; this.changed(); }
     }
     checkReady() {
@@ -301,6 +304,7 @@
     if (lost) msg = 'Връзката с домакина прекъсна. Свързвам пак…';
     else if (G.ph === 'passed') msg = 'Всички пасуваха. Ново раздаване.';
     else if (G.ph === 'trick') msg = G.turn === my ? 'Ръката е твоя' : `Взема ${name(G.turn)}`;
+    else if (G.down) msg = G.down.s === my ? 'Всички останали ръце са твои' : `${name(G.down.s)} взема всички останали ръце`;
     else if (mine && G.ph === 'bid') { msg = 'Ти обявяваш'; you = true; }
     else if (mine && G.ph === 'play') { msg = trick.length ? 'Твой ред е' : 'Твой ред е, започни ръката'; you = true; }
     else if (G.ph === 'bid' || G.ph === 'play') msg = `На ход е ${name(G.turn)}`;
@@ -313,6 +317,8 @@
       <button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>
       <div class="table">${[0, 1, 2, 3].map(seat).join('')}
       ${trick.map((x, i) => `<div class="tr t${p(x.s)} ${i === w ? 'win' : ''}" data-c="${x.c}" style="rotate:${x.c * 37 % 9 - 4}deg" role="img" aria-label="${esc(name(x.s))}: ${K.label(x.c)}"><div class="card">${K.svg(x.c)}</div></div>`).join('')}
+      ${G.down ? `<div class="down"><b>Свалям картите!</b><div class="df">${G.down.cards.map((c, i, a) => `<div class="card" style="--i:${i};--r:${((i - (a.length - 1) / 2) * 5).toFixed(1)}deg" role="img" aria-label="${K.label(c)}">${K.svg(c)}</div>`).join('')}</div><small>${G.down.s === my ? 'Ти' : esc(name(G.down.s))}${G.down.bel.length ? ` · Белот: ${G.down.bel.map(i => i === my ? 'ти' : esc(name(i))).join(', ')}` : ''}</small></div>` : ''}
+      ${G.sure && mine && G.ph === 'play' && !trick.length ? '<button class="btn main downb" data-do="down">Свалям картите!</button>' : ''}
       ${bids ? `<div class="bids">${[0, 1, 2, 3].map(b => bb(b, '', K.suitSvg(b))).join('')}${bb(4, 'w', 'Без коз')}${bb(5, 'w', 'Всичко коз')}${bids.includes('k') ? bb('k', 'dbl', 'Контра') : ''}${bids.includes('r') ? bb('r', 'dbl', 'Реконтра') : ''}${bb('p', 'pass', 'Пас')}</div>` : ''}</div>
       <footer class="hand"><p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}<span id="tick"></span></p><div class="cards">${sorted(hand, G.con?.t).map((c, i) => `<div class="slot" style="--i:${i}"><button class="card ${G.ph === 'play' && mine ? can.includes(c) ? 'can' : 'no' : ''}" data-do="play" data-x="${c}" ${can.includes(c) ? '' : 'disabled'} aria-label="${K.label(c)}">${K.svg(c)}</button></div>`).join('')}</div></footer></section>`;
   }
@@ -324,7 +330,7 @@
     if (G && G.v !== turnV) { turnV = G.v; turnAt = Date.now() - (+v.t || 0); }
     const live = active && S.at === 'game' && P && G, was = live ? snap() : null;
     // Последната ръка се прибира, преди да излезе резултатът.
-    if (live && P.ph === 'trick' && (G.ph === 'result' || G.ph === 'over')) { hold = true; setTimeout(() => { hold = false; if (!active || !view || !view.G || view.G.no !== G.no) return; results(); finale(view); }, 950); }
+    if (live && (P.ph === 'trick' || P.ph === 'down') && (G.ph === 'result' || G.ph === 'over')) { hold = true; setTimeout(() => { hold = false; if (!active || !view || !view.G || view.G.no !== G.no) return; results(); finale(view); }, 950); }
     draw(); tick(); if (live && mySeat(v) >= 0) react(v, P, was);
   }
   /** Последните секунди за ход, само онлайн и само когато на ход е човек. */
@@ -392,6 +398,14 @@
       } else if (G.ann[s].length && !P.ann[s].length) {
         Fx.play('ann'); G.ann[s].forEach((a, i) => Fx.say(a === 'c' ? 'c' : 't' + Math.min(5, a), tuneOf(v, s), .15 + i * .5)); Fx.pop(at(p(s)));
       }
+    }
+    // Свалени карти
+    if (G.down && !P.down) {
+      const { s, cards, bel } = G.down, n = cards.length; Fx.clear(); Fx.say('down', tuneOf(v, s));
+      for (let i = 0; i < n; i++) Fx.play('deal', .05 + i * .07);
+      setTimeout(() => { if (!active || !view || !view.G || !view.G.down) return; Fx.play('kontra'); Fx.shake(app.querySelector('.table'), 1.4); Fx.embers(34, box, ['#dba84a', '#f0b95a', '#fff3d2']); }, n * 70 + 230);
+      bel.forEach((i, k) => Fx.say('belot', tuneOf(v, i), 1.1 + k * .5));
+      return;
     }
     // Прибрана ръка
     if (P.ph === 'trick' && G.ph !== 'trick') {
@@ -463,6 +477,7 @@
     <p>Последната ръка носи още 10. При без коз точките се удвояват.</p>
     <h3>Игра</h3><p>Отговаря се на исканата боя. Нямаш ли я и противник държи ръката, цакаш, а ако вече е цакано, надцакваш. Не можеш ли да надцакаш, играеш каквото искаш. На коз и при всичко коз се качва, ако може. Непозволените карти са затъмнени.</p>
     <h3>Анонси</h3><p>Обявяват се сами с първата ти карта: терца 20, кварта 50, квинта 100, каре 100, каре деветки 150, каре валета 200. При поредните и при каретата точките взема отборът с по-силния анонс. Белот (поп и дама коз) е 20. При без коз няма анонси.</p>
+    <h3>Свалям картите</h3><p>Ако си на ход и никой не може да ти вземе повече ръка, излиза бутон „Свалям картите!“. Всички останали ръце стават твои наведнъж. Белот, който още е в нечия ръка, пак се брои.</p>
     <h3>Записване</h3><p>Обявилият отбор трябва да има повече точки от другия, иначе е вътре и всичко отива при противника. При равенство играта е висяща: точките му чакат победителя в следващото раздаване. Капо (всички ръце) носи 90, но с капо не се излиза.</p>
     <button class="btn main" data-do="close">Затвори</button>`);
   const pick = () => open(`<h2>Изглед</h2><h3>Маса</h3>${cloths()}<h3>Гръб на картите</h3>${backs()}<button class="btn main" data-do="close">Готово</button>`);
@@ -485,6 +500,7 @@
     level(x) { me.level = x; store.set('level', x); draw(); },
     seat: x => send({ k: 'seat', x: +x }), start: () => host.start(151), again: () => { dlgFor = ''; dlg.close(); host.start(151); },
     bid: x => send({ k: 'bid', x: /\d/.test(x) ? +x : x, v: view.G.v }), play: x => send({ k: 'play', x: +x, v: view.G.v }),
+    down: () => send({ k: 'down', v: view.G.v }),
     next: () => send({ k: 'next', no: view.G.no }),
     close() { dlgFor = ''; dlg.close(); draw(); },
     ask: () => open(`<h2>Да излезеш ли?</h2><p>${host ? view.multi ? 'Ти си домакин, затова играта ще свърши за всички.' : 'Играта няма да се запази.' : 'Бот ще играе вместо теб. Можеш да се върнеш със същия код.'}</p><button class="btn main" data-do="close">Остани</button><button class="btn ghost" data-do="leave">Излез</button>`),

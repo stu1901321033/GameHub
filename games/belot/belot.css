@@ -186,3 +186,11 @@ tr.sum td{font-weight:800;font-size:22px;border-bottom:0}
 .p1 .say,.p3 .say{min-width:100%;text-align:center}
 @media(min-width:900px) and (min-height:561px){.con{max-width:calc(100% - 480px)}.p1 .say,.p3 .say{left:50%;right:auto;min-width:0;transform:translateX(-50%)}}
 body.belot:has(.game){background:var(--deep)}
+/* Свалям картите */
+.downb{position:absolute;z-index:6;left:50%;bottom:14px;transform:translateX(-50%);white-space:nowrap;font-size:20px;box-shadow:0 0 26px #dba84a99,0 3px 0 #0006;animation:pop .25s}
+.downb:active{transform:translate(-50%,2px)}
+.down{position:absolute;z-index:6;inset:0;display:grid;align-content:center;justify-items:center;gap:8px;text-align:center;background:radial-gradient(closest-side,#050103d9 30%,#05010300)}
+.down>b{font:400 clamp(42px,11.500vw,78px)/1.05 var(--ft);-webkit-text-stroke:.014em;color:var(--gold);text-shadow:0 0 28px #dba84a80,0 3px 0 #000;animation:pop .3s}.down small{font-weight:700;font-size:17px}
+.df{display:flex;justify-content:center;--dw:clamp(62px,min(18vw,13vh),104px);padding:8px 0 4px}.df .card{width:var(--dw);flex:none;rotate:var(--r);margin-left:calc(var(--dw)*-.42);box-shadow:0 4px 14px #000a;animation:slam .3s calc(var(--i)*70ms) cubic-bezier(.3,0,.9,.5) backwards}.df .card:first-child{margin-left:0}
+@keyframes slam{from{transform:translateY(46vh) scale(2.1) rotate(-14deg);opacity:0}70%{opacity:1}}
+@media(max-width:699px) and (min-height:561px){.down{padding-top:34vw}}

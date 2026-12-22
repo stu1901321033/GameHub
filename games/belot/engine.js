@@ -130,7 +130,7 @@
     Object.assign(G, {
       ph: 'bid', no: G.no + 1, v: G.v + 1, turn: (G.dealer + 1) & 3, hands: [0, 1, 2, 3].map(i => d.slice(i * 5, i * 5 + 5)),
       rest: d.slice(20), bids: [], con: null, trick: [], last: null, raw: [0, 0], tk: [0, 0], decl: [[], [], [], []],
-      ann: [[], [], [], []], bel: [0, 0], belSay: null, log: [], res: null
+      ann: [[], [], [], []], bel: [0, 0], belSay: null, down: null, log: [], res: null
     });
     return G;
   }
@@ -185,6 +185,10 @@
     G.raw[t] += G.trick.reduce((a, x) => a + value(x.c, G.con.t), 0);
     G.tk[t]++; G.last = { w, cards: G.trick }; G.trick = []; G.belSay = null; G.v++;
     if (G.log.length < 32) { G.ph = 'play'; return true; }
+    return finish(G, t);
+  }
+  /** Край на раздаването: отборът t е взел последната ръка. */
+  function finish(G, t) {
     G.raw[t] += 10;
     const dp = declPoints(G.decl), r = score(G.con, G.raw, G.tk, dp, G.bel, G.hang);
     G.res = { ...r, raw: G.raw.slice(), decl: dp, shown: declShown(G.decl), bel: G.bel.slice(), was: G.hang };
@@ -194,8 +198,21 @@
     G.ph = top >= G.target && G.sc[0] !== G.sc[1] && r.valat < 0 ? 'over' : 'result';
     return true;
   }
+  /** Свалям картите: s е на ход, никой не може да му вземе ръка и всичко останало е негово. order: картите му в реда на игра.
+      Дали наистина е така, проверява Bot.sure. Белотите, които още са в нечия ръка, се броят. */
+  function down(G, s, order) {
+    if (G.ph !== 'play' || G.turn !== s || G.trick.length || !order || order.length !== G.hands[s].length) return false;
+    const bel = [], t = G.con.t;
+    G.hands.forEach((h, i) => { for (let x = 0; x < 4; x++) if (t !== 4 && isTrump(x, t) && h.includes(x * 8 + 5) && h.includes(x * 8 + 6)) { bel.push(i); G.bel[team(i)] += 20; } });
+    if (!G.log.length) G.ann = G.decl.map(ds => ds.map(d => d.k === 'c' ? 'c' : d.len));
+    G.down = { s, cards: order, bel }; G.belSay = null; G.ph = 'down'; G.v++;
+    G.raw[team(s)] += G.hands.flat().reduce((a, c) => a + value(c, t), 0); G.tk[team(s)] += order.length;
+    G.hands[s] = [];
+    return true;
+  }
+  function settle(G) { if (G.ph !== 'down') return false; const s = G.down.s; G.down = null; G.hands = [[], [], [], []]; G.v++; return finish(G, team(s)); }
   function next(G) { G.dealer = (G.dealer + 1) & 3; return deal(G); }
 
-  root.Belot = { suit, rank, team, power, value, isTrump, winner, legal, declarations, declPoints, declShown, score, shuffle, create, deal, bidsFor, bid, isBelot, play, collect, next };
+  root.Belot = { suit, rank, team, power, value, isTrump, winner, legal, declarations, declPoints, declShown, score, shuffle, create, deal, bidsFor, bid, isBelot, play, collect, down, settle, next };
   if (typeof module !== 'undefined') module.exports = root.Belot;
 })(typeof window !== 'undefined' ? window : globalThis);

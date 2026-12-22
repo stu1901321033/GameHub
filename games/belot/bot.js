@@ -71,6 +71,25 @@
     return no ? sample(unseen, need, null) : null;
   }
 
+  /** Сигурни ли са всички останали ръце за s, каквото и да държат другите. Знае само видяното на масата.
+      Връща картите в реда, в който се играят, или null. Най-лошият случай: другият пази най-силните си карти за накрая. */
+  function sure(G, s) {
+    if (G.ph !== 'play' || G.turn !== s || G.trick.length || G.hands[s].length < 2) return null;
+    const t = G.con.t, hand = G.hands[s], seen = new Set([...hand, ...G.log.map(x => x.c)]), unseen = ALL.filter(c => !seen.has(c)), no = impossible(G, unseen);
+    const of = x => hand.filter(c => B.suit(c) === x).sort((a, b) => B.power(b, t) - B.power(a, t)), order = [];
+    const held = [0, 1, 2, 3].filter(i => i !== s).map(i => unseen.filter(c => !no[i].has(c)));
+    for (const x of t < 4 ? [t, 0, 1, 2, 3].filter((y, i) => !i || y !== t) : [0, 1, 2, 3]) {
+      const mine = of(x); order.push(...mine);
+      for (const u of held) {
+        const his = u.filter(c => B.suit(c) === x), top = Math.max(-1, ...his.map(c => B.power(c, t)));
+        if (mine.some((c, i) => i < his.length && B.power(c, t) < top)) return null;
+        // Останал коз може да цака другите бои.
+        if (x === t && hand.length > mine.length && his.length > mine.length) return null;
+      }
+    }
+    return order;
+  }
+
   const N = { easy: 3, hard: 44 }, MOST = 160, BUDGET = 110, now = () => performance.now();
   function chooseCard(G, s, level) {
     const L = legal(G.hands[s], G.trick, G.con.t, s);
@@ -127,6 +146,6 @@
     }
     return pick;
   }
-  root.BelotBot = { chooseBid, chooseCard };
+  root.BelotBot = { sure, chooseBid, chooseCard };
   if (typeof module !== 'undefined') module.exports = root.BelotBot;
 })(typeof window !== 'undefined' ? window : globalThis);
