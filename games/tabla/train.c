@@ -7,9 +7,11 @@
 #include <math.h>
 #include <stdint.h>
 enum { TABLA, GUL, TAPA };
-#define SIDE 124
+#define SIDE 132
 #define IN (SIDE * 2)
-#define H 40
+#ifndef H
+#define H 64
+#endif
 #define MAXL 6000
 typedef struct { int8_t p[2][26], z[2][26]; } B;
 typedef struct { float w[IN][H], b[H], v[H][3], c[3]; } Net;
@@ -40,6 +42,19 @@ static int verdict(const B *b, int s, int *w) {
   if (b->p[s][0] == 15) { *w = s; return b->p[o][0] ? 1 : 2; }
   return 0;
 }
+static inline int made(const B *b, int q, int i) { return T == GUL ? b->p[q][i] > 0 : b->p[q][i] > 1 || (b->p[q][i] && b->z[1 - q][opp(i)]); }
+/* Осем признака за страната q: стена, хванати зад нея, затворени полета у дома, има ли досег, преки и далечни удари срещу мен, дупки у дома, колко зара спират последния ми пул. */
+static void sense(const B *b, int q, float *f) {
+  int o = 1 - q, best = 0, lo = 0, run = 0, far = 0, ofar = 0; memset(f, 0, 32);
+  for (int i = 1; i <= 24; i++) { if (made(b, q, i)) { if (++run > best) { best = run; lo = i - run + 1; } if (i < 7) f[2] += 1 / 6.f; } else run = 0; if (b->p[q][i]) far = i; if (b->p[o][i]) ofar = i; }
+  if (b->p[q][25]) far = 25; if (b->p[o][25]) ofar = 25;
+  f[0] = (best > 6 ? 6 : best) / 6.f;
+  if (best > 2) { int m = 0; for (int i = lo; i < lo + best; i++) if (opp(i) > m) m = opp(i); int n = 0; for (int k = m + 1; k <= 25; k++) n += b->p[o][k]; f[1] = n / 5.f; }
+  f[3] = T == GUL || far + ofar > 25;
+  if (T != GUL) for (int i = 1; i <= 24; i++) if (b->p[q][i] == 1 && !b->z[q][i] && !made(b, q, i)) { int j = opp(i), n = 0, l = 0; for (int d = 1; d <= 12 && j + d <= 25; d++) if (b->p[o][j + d]) { if (d < 7) n++; else l++; } f[4] += (n ? 11 + (n - 1) * 8 : 0) / 36.f * (25 - i) / 24; f[5] += l / 12.f; }
+  if (far < 7) for (int i = 1; i <= far; i++) if (!b->p[q][i]) f[6] += 1 / 6.f;
+  if (far) for (int d = 1; d < 7; d++) if (far > d && made(b, o, opp(far - d))) f[7] += 1 / 6.f;
+}
 static int encode(const B *b, const int *rolls, int s, int *ix, float *x) {
   int k = 0;
   for (int h = 0; h < 2; h++) { int q = h ? 1 - s : s, o = h * SIDE, pip = b->p[q][25] * 25;
@@ -48,7 +63,7 @@ static int encode(const B *b, const int *rolls, int s, int *ix, float *x) {
       PUT(j, 1); if (n > 1) PUT(j + 1, 1); if (n > 2) PUT(j + 2, 1); if (n > 3) PUT(j + 3, (n - 3) / 2.f); if (b->z[q][i]) PUT(j + 4, 1); }
     if (b->p[q][25]) PUT(120, b->p[q][25] / 2.f);
     if (b->p[q][0]) PUT(121, b->p[q][0] / 15.f);
-    PUT(122, (rolls[q] > 3 ? 3 : rolls[q]) / 3.f); PUT(123, pip / 150.f); }
+    PUT(122, (rolls[q] > 3 ? 3 : rolls[q]) / 3.f); PUT(123, pip / 150.f); float f[8]; sense(b, q, f); for (int i = 0; i < 8; i++) if (f[i]) PUT(124 + i, f[i]); }
   return k;
 }
 static inline float sg(float x) { return 1 / (1 + expf(-x)); }
@@ -115,12 +130,18 @@ static void learn(Net *n, float lr, float lam) {
 }
 static double match(const Net *a, const Net *b, int g, int *won) { double pts = 0; *won = 0; for (int i = 0; i < g; i++) { int sw = i & 1; if (!(sw ? game(b, a, 0) : game(a, b, 0))) continue; if (gk == 3) continue; int w = gw == sw; *won += w; pts += (w ? 1 : -1) * (gk == 2 ? 2 : 1); } return pts / g; }
 int main(int c, char **v) {
-  T = !strcmp(v[1], "gul") ? GUL : !strcmp(v[1], "tapa") ? TAPA : TABLA; int games = atoi(v[2]); static Net n, old; R += T * 7919;
+  T = !strcmp(v[1], "gul") ? GUL : !strcmp(v[1], "tapa") ? TAPA : TABLA; int games = atoi(v[2]); static Net n, old, was; R += T * 7919;
   for (int i = 0; i < IN; i++) for (int j = 0; j < H; j++) n.w[i][j] = (rnd() * 2.3283e-10f - .5f) * .2f;
   for (int j = 0; j < H; j++) for (int m = 0; m < 3; m++) n.v[j][m] = (rnd() * 2.3283e-10f - .5f) * .2f;
+  /* начало: старата мрежа 248×40 в по-голямата, новите възли са почти нулеви */
+  FILE *z = fopen(v[4], "r"); static float ow[248][40], ob[40], ov[40][3], oc[3]; float *all[] = { &ow[0][0], ob, &ov[0][0], oc }; int len[] = { 9920, 40, 120, 3 };
+  for (int q = 0; q < 4; q++) for (int i = 0; i < len[q]; i++) if (fscanf(z, "%f", all[q] + i) != 1) return 1; fclose(z);
+  memset(&was, 0, sizeof was); for (int i = 0; i < 248; i++) for (int j = 0; j < 40; j++) was.w[i < 124 ? i : i - 124 + SIDE][j] = ow[i][j];
+  for (int j = 0; j < 40; j++) { was.b[j] = ob[j]; for (int m = 0; m < 3; m++) was.v[j][m] = ov[j][m]; } for (int m = 0; m < 3; m++) was.c[m] = oc[m];
+  for (int i = 0; i < IN; i++) for (int j = 0; j < 40; j++) n.w[i][j] = was.w[i][j]; for (int j = 0; j < 40; j++) { n.b[j] = was.b[j]; for (int m = 0; m < 3; m++) n.v[j][m] = was.v[j][m]; } for (int m = 0; m < 3; m++) n.c[m] = was.c[m];
   int bad = 0; long pl = 0;
-  for (int g = 0; g < games; g++) { float f = (float)g / games; if (game(&n, &n, 1)) learn(&n, .1f * powf(.03f, f), .7f); else bad++; pl += gn;
-    if ((g + 1) % (games / 5) == 0) { int w, w2; double e = match(&n, 0, 1000, &w), e2 = match(&n, &old, 4000, &w2); printf("%s %d: наслуки %d/1000 (%.2f), предишна %d/4000 (%.3f); ходове %.0f; прекъснати %d\n", v[1], g + 1, w, e, w2, e2, (double)pl / (g + 1), bad); fflush(stdout); old = n; } }
+  for (int g = 0; g < games; g++) { float f = (float)g / games; if (game(&n, &n, 1)) learn(&n, .04f * powf(.04f, f), .7f); else bad++; pl += gn;
+    if ((g + 1) % (games / 10) == 0) { int w, w2; double e = match(&n, &was, 10000, &w), e2 = match(&n, &old, 6000, &w2); printf("%s %d: срещу СТАРАТА %.1f%% (%.3f т/игра), предишна %.1f%% (%.3f); ходове %.0f; прекъснати %d\n", v[1], g + 1, w / 100., e, w2 / 60., e2, (double)pl / (g + 1), bad); fflush(stdout); old = n; { FILE *o = fopen(v[3], "w"); float *q = (float *)&n; for (size_t i = 0; i < sizeof n / 4; i++) fprintf(o, "%.5f\n", q[i]); fclose(o); } } }
   B b; int r[2] = { 0, 0 }; start(&b); printf("начало %.4f\n", equity(&n, &b, r, 0));
   FILE *o = fopen(v[3], "w"); float *q = (float *)&n; for (size_t i = 0; i < sizeof n / 4; i++) fprintf(o, "%.4f\n", q[i]); fclose(o); return 0;
 }

@@ -259,7 +259,7 @@
   }
 
   // ---------- игра ----------
-  const CFG = { heat: 5, slip: .12, over: 12, fives: 3, ess: .35, play: true, batch: 20, match: true, cut: 40, lean: .01, back: .85, again: .7, waste: 3, draw: 1.5, fine: 1 / 16 };
+  const CFG = { heat: 5, slip: .12, over: 12, fives: 3, ess: .35, play: true, batch: 20, match: true, cut: 40, lean: .01, back: .88, again: .9, waste: 3, draw: 1.5, fine: 1 / 16 };
   /** Всичко, което играч s знае в този момент, веднъж за хода. */
   function know(G, s) {
     const t = G.con.t, to = TO[t], my = mask(G.hands[s], t), done = [0, 0, 0, 0], hist = [];
@@ -344,8 +344,8 @@
   // Три нива: n раздавания наум със сигурност, до most, докато има време; bids при обявяване; read: вади изводи от обявите и играта.
   // gap и temp: от почти равните ходове избира наслуки, за да не се познава какво ще играе; явно по-слаб ход не играе.
   const LEVEL = {
-    easy: { n: 0, most: 0, bids: 0, err: 14, forget: true },
-    mid: { n: 0, most: 0, bids: 24, err: 3 },
+    easy: { n: 0, most: 0, bids: 0, err: 9, forget: true },
+    mid: { n: 14, most: 14, bids: 40, read: true, exact: 8, deep: 8, gap: 1.6, temp: .6 },
     hard: { n: 60, most: 1500, bids: 120, read: true, exact: 12, deep: 16, gap: .7, temp: .25 }
   }, BUDGET = 220, now = () => performance.now();
   const best = a => { let i = 0; for (let j = 1; j < a.length; j++) if (a[j] > a[i]) i = j; return i; };
@@ -376,7 +376,7 @@
       // Партньорът е обявил: тръгни от коза му с най-високата си, за да извади силните на противника. Само с деветка и по-малка се тръгва от по-малката: той връща и деветката взема.
       const first = !G.log.length, go = Math.random() < (first ? CFG.back : CFG.again); let hi = -1;
       L.forEach(c => { if (c >> 3 === t && (c & 7) !== 6 && c > hi) hi = c; });
-      L.forEach((c, i) => { if (c >> 3 === t) { if (go) out[i] += first ? 5 : 2; if (go && c === hi) out[i] += 1.5; } });
+      L.forEach((c, i) => { if (c >> 3 === t) { if (go) out[i] += first ? 5 : 3.5; if (go && c === hi) out[i] += 1.5; } });
     }
     // Обявилият с вале и деветка или с поне три коза събира козовете, докато противниците още може да имат.
     if (!k.tn && d === s && t < 4) {

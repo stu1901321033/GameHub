@@ -25,11 +25,15 @@
     }
     return low(L);
   }
-  /** Доиграва раздаването; връща печалбата в точки от гледна точка на me. */
-  function rollout(W, me, first) {
+  // Колко точки още трябват на всеки до края на играта: повече от тях не носят нищо.
+  let need = [99, 99], MISS = .5;
+  const worth = (r, pts, me) => (r.w === null ? 0 : (r.w === me ? 1 : -1) * (Math.min(r.p, need[r.w]) + (r.p >= need[r.w] ? MISS : 0))) + (pts[me] - pts[1 - me]) / 400;
+  /** Доиграва раздаването; връща печалбата в точки от гледна точка на me. exact: при толкова карти в ръка краят се смята точно. */
+  function rollout(W, me, first, exact = 0) {
     const { hands, talon, t, closed, pts, tk } = W; let { turn, led, n } = W, c = first;
     for (;;) {
       const hard = closed !== null || !talon.length;
+      if (exact && c === undefined && led === undefined && hard && hands[0].length <= exact) return solve(hands, undefined, t, pts, tk, closed, turn, n, me, -99, 99);
       if (c === undefined) c = quick(hands[turn], led, t, hard, n);
       if (led === undefined) { const m = marriage(hands[turn], c, t, n); if (m && (pts[turn] += m) >= 66) return gain(turn); }
       hands[turn].splice(hands[turn].indexOf(c), 1);
@@ -41,12 +45,12 @@
       if (pts[w] >= 66) return gain(w);
       if (!hands[0].length) return gain(E.count(pts, closed));
     }
-    function gain(w) { const r = outcome(w, pts, tk, closed); return (r.w === null ? 0 : r.w === me ? r.p : -r.p) + (pts[me] - pts[1 - me]) / 400; }
+    function gain(w) { return worth(outcome(w, pts, tk, closed), pts, me); }
   }
 
   /** Талонът е свършил: картите на другия се знаят, затова краят се смята точно. Връща печалбата за me. */
   function solve(hands, led, t, pts, tk, closed, turn, n, me, a, b) {
-    const end = w => { const r = outcome(w, pts, tk, closed); return (r.w === null ? 0 : r.w === me ? r.p : -r.p) + (pts[me] - pts[1 - me]) / 400; };
+    const end = w => worth(outcome(w, pts, tk, closed), pts, me);
     if (pts[turn] >= 66 && led === undefined) return end(turn);
     if (!hands[0].length && led === undefined) return end(E.count(pts, closed));
     const mx = turn === me; let best = mx ? -99 : 99;
@@ -66,19 +70,20 @@
     return best;
   }
 
-  const N = { easy: 3, mid: 12, hard: 160 };
+  const N = { easy: 3, mid: 12, hard: 160 }, MOST = 1500, BUDGET = 200, DEEP = 4, now = () => performance.now();
   /** Връща действие: { k: 'swap' }, { k: 'close' } или { k: 'play', x: карта }. */
   function choose(G, s, level) {
     if (E.canSwap(G, s) && (level !== 'easy' || Math.random() < .6)) return { k: 'swap' };
+    const strong = level !== 'easy' && level !== 'mid', t0 = now(); need = strong ? G.sc.map(x => Math.max(1, G.target - x)) : [99, 99];
     const o = 1 - s, hand = G.hands[s], led = G.trick[0]?.c, L = legal(hand, led, G.trump, E.strict(G));
     const shut = E.canAct(G, s), up = G.talon[G.talon.length - 1];
     if (L.length === 1 && !shut) return { k: 'play', x: L[0] };
     // Видени: моите, изиграните, откритият коз и картите, които противникът е показал.
     const gone = new Set([...hand, ...G.seen, ...(led === undefined ? [] : [led]), ...G.known[o]]); if (up !== undefined) gone.add(up);
-    const free = DECK.filter(c => !gone.has(c)), need = G.hands[o].length - G.known[o].length;
+    const free = DECK.filter(c => !gone.has(c)), cards = G.hands[o].length - G.known[o].length;
     // При строга игра отговорите му издават какво няма.
     const cant = free.filter(x => G.log.some(([a, b, q]) => q === o && !legal([x, b], a, G.trump, true).includes(b)));
-    if (!G.talon.length && level !== 'easy' && level !== 'mid') {
+    if (!G.talon.length && strong) {
       const his = free.concat(G.known[o]); let top = -100, x = L[0];
       if (his.length === G.hands[o].length) {
         for (const c of L) {
@@ -91,13 +96,13 @@
       }
     }
     const opts = [...L.map(c => [c, false]), ...(shut ? L.map(c => [c, true]) : [])], tot = opts.map(() => 0);
-    for (let i = 0; i < (N[level] || N.hard); i++) {
+    for (let i = 0; i < (N[level] || N.hard) || (strong && i < root.SantaseBot.MOST && now() - t0 < BUDGET); i++) {
       const mix = shuffle(free.slice()).sort((a, b) => cant.includes(a) - cant.includes(b));
-      const his = [...G.known[o], ...mix.slice(0, need)], rest = mix.slice(need); if (up !== undefined) rest.push(up);
+      const his = [...G.known[o], ...mix.slice(0, cards)], rest = mix.slice(cards); if (up !== undefined) rest.push(up);
       if (cant.length) { const u = rest.pop(); shuffle(rest); if (u !== undefined) rest.push(u); }
       opts.forEach(([c, cl], k) => {
         const hands = []; hands[s] = hand.slice(); hands[o] = his.slice();
-        tot[k] += rollout({ hands, talon: rest.slice(), t: G.trump, closed: cl ? s : G.closed, pts: G.pts.slice(), tk: G.tk.slice(), turn: s, led, n: G.n }, s, c);
+        tot[k] += rollout({ hands, talon: rest.slice(), t: G.trump, closed: cl ? s : G.closed, pts: G.pts.slice(), tk: G.tk.slice(), turn: s, led, n: G.n }, s, c, strong ? root.SantaseBot.DEEP : 0);
       });
     }
     const best = tot.indexOf(Math.max(...tot));
@@ -109,6 +114,6 @@
   const blur = level => { const e = Math.round(Math.random() * (BLUR[level] || 0)); return Math.random() < .3 ? e : -e; };
   /** Мисли ли s, че има 66, при грешка off. */
   const enough = (G, s, off) => G.pts[s] > 0 && G.pts[s] + off >= 66;
-  root.SantaseBot = { BLUR, blur, enough, choose };
+  root.SantaseBot = { MOST, DEEP, BLUR, blur, enough, choose };
   if (typeof module !== 'undefined') module.exports = root.SantaseBot;
 })(typeof window !== 'undefined' ? window : globalThis);
