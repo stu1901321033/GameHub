@@ -224,3 +224,5 @@ body.belot:has(.game){background:var(--deep)}
 @media(max-height:760px) and (min-height:561px){.table:has(.bids) :is(.p1,.p3) .say{top:auto;bottom:26px;margin:0;z-index:3}}
 @media(max-width:899px) and (min-height:561px){.pl.p2 .dl:not(:has(.dk)){top:3px}}
 @media(min-width:900px) and (min-height:561px){.d0{left:max(16px,calc(50% - 470px));top:74%;font-size:16px}}
+
+.hand .msg{padding:0 92px 0 50px}

@@ -82,3 +82,8 @@ body.talk-on #app{height:calc(100% - var(--dock,0px))}
 .nickbox{position:relative}.shelf .nickbox{width:min(100%,300px);margin:0 auto 8px}.shelf .nickbox .nick{margin-bottom:0}.nickbox input{padding-inline:52px!important}.panel .nickbox input{padding-left:14px!important}
 .luckb{position:absolute;right:3px;bottom:3px;width:44px;height:44px;padding:0;border:0;border-radius:4px;display:grid;place-items:center;background:none;color:inherit;cursor:pointer}.panel .luckb{color:#17121b}.shelf .luckb{color:#dba84a;z-index:1}.luckb svg{width:27px;height:27px}.luckb:active svg{transform:rotate(90deg)}.luckb:focus-visible{outline:3px solid #dba84a;outline-offset:-1px}
 @media(prefers-reduced-motion:no-preference){.luckb svg{transition:transform .2s}}
+
+/* Подреждане на картите в ръката */
+.cards .slot{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.cards .card:disabled{pointer-events:none}.slot.moving{opacity:.28}
+.carried{position:fixed!important;z-index:25;left:0;top:0;margin:0;pointer-events:none;overflow:visible;border-radius:7px;filter:none!important;box-shadow:0 0 0 3px #dba84a,0 14px 30px #000c}
+.sortb{position:absolute;z-index:7;top:2px;right:50px;width:40px;height:44px;padding:0;border:0;display:grid;place-items:center;background:none;color:#dba84a;border-radius:4px;cursor:pointer}.sortb:disabled{opacity:.35;color:inherit;cursor:default}.sortb:focus-visible{outline:3px solid #dba84a}

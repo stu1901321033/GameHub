@@ -1,6 +1,6 @@
 /* Игра без интернет: първо мрежата, за да е всичко в една и съща версия; запазеното е за когато я няма или се бави. */
 const STORE = 'igroteka-1', WAIT = 2500, HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net'];
-self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(STORE).then(c => c.addAll(['./', 'css/hub.css', 'js/cards.js', 'js/backs.js', 'js/net.js', 'js/talk.js', 'js/after.js', 'js/hub.js']))); });
+self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(STORE).then(c => c.addAll(['./', 'css/hub.css', 'js/cards.js', 'js/backs.js', 'js/net.js', 'js/talk.js', 'js/hand.js', 'js/after.js', 'js/hub.js']))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('igroteka-') && x !== STORE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);

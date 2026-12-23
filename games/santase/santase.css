@@ -103,3 +103,5 @@ dialog .btn{width:100%;margin-top:12px}dialog .btn:not(.main,.ghost){background:
 .cls{display:flex;gap:5px}.cls b{display:flex;align-items:center;gap:3px;background:#ece2d0;color:#17121b;border-radius:4px;padding:2px 7px;font:900 21px/1.1 "Sofia Sans Extra Condensed",sans-serif}.cls svg{width:17px;height:17px}.cls:empty{display:none}
 .slot em{background:var(--gold);color:#17121b;font-size:17px;border-radius:4px;top:-22px}
 .sum{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #17121b33;padding:7px 0;margin:0}.sum b{font-size:20px}
+
+.mr .sortb{top:-6px;right:0}.mr:has(.chat) .sortb{right:46px}.mr .msg{padding:0 46px}.mr:has(.chat) .msg{padding:0 90px 0 50px}

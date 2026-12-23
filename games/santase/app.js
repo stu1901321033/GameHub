@@ -200,7 +200,7 @@
     else if (G.ph === 'claim') msg = 'Броим картите…';
     else if (mine) { you = true; msg = led === undefined ? !G.n && hand.some(c => E.marriage(hand, c, G.trump, 1)) ? 'Води. 20 и 40 важат от втората ръка' : 'Твой ред е, води' : hard ? 'Твой ред е, отговори на боята' : 'Твой ред е'; }
     else if (G.ph === 'play') msg = `На ход е ${name(v, G.turn)}`;
-    const ORDER = Cards.order(hand, G.trump), sorted = hand.slice().sort((a, b) => ORDER.indexOf(E.suit(a)) - ORDER.indexOf(E.suit(b)) || E.power(b) - E.power(a));
+    const ORDER = Cards.order(hand, G.trump), sorted = Hand.arrange(`santase.${v.code}.${G.no}`, hand.slice().sort((a, b) => ORDER.indexOf(E.suit(a)) - ORDER.indexOf(E.suit(b)) || E.power(b) - E.power(a)), draw);
     const on = i => (G.ph === 'play' && G.turn === i ? 'on ' : '') + (v.seats[i].on ? '' : 'off'), n = Array.isArray(G.hands[him]) ? G.hands[him].length : G.hands[him];
     return `<section class="game"><header class="bar">${Hub.back}<button class="m" data-do="score" aria-label="Резултат: ти ${G.sc[my]}, противникът ${G.sc[him]}"><b>${G.sc[my]} : ${G.sc[him]}</b></button>
       <div class="t">Коз ${K.suitSvg(G.trump)}</div>
@@ -210,7 +210,7 @@
       <div class="felt">${tog('sound', 'Звук', me.sound, 'corner')}<div class="tal ${G.closed !== null ? 'shut' : ''}">${G.left ? `${G.left > 1 ? '<i class="bk"></i>' : ''}${G.closed !== null ? '<i class="bk up"></i>' : `<div class="card up" role="img" aria-label="Открит коз: ${K.label(G.up)}">${K.svg(G.up)}</div>`}${G.closed === null ? `<span class="n" aria-label="Карти в талона">${G.left}</span>` : ''}` : ''}<p>${G.closed !== null ? `Затворил: ${G.closed === my ? 'ти' : esc(name(v, G.closed))}` : G.left ? '' : 'Талонът свърши'}</p></div>
       ${G.trick.map(x => `<div class="tr ${x.s === my ? 'i' : 'o'} ${win(x) ? 'win' : ''} ${old && old.trick.some(y => y.c === x.c) ? '' : 'new'}" role="img" aria-label="${esc(name(v, x.s))}: ${K.label(x.c)}"><div class="card">${K.svg(x.c)}</div></div>`).join('')}</div>
       <footer class="foot"><div class="who ${on(my)}"><span class="nm">${Hub.faceSvg(Hub.face())}Ти</span>${calls(my)}${G.ph === 'play' || G.ph === 'trick' ? '<button class="enough" data-do="claim66">Стигат ми!</button>' : ''}${say(my)}<span class="acts">${swap ? '<button data-do="swap" aria-label="Смени деветката">Смени 9</button>' : ''}${close ? '<button data-do="close66">Затвори</button>' : ''}</span></div>
-      <div class="mr">${Talk.btns(v.seats)}<p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}<span id="tick"></span></p></div>
+      <div class="mr">${Talk.btns(v.seats)}${Hand.btn()}<p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}<span id="tick"></span></p></div>
       <div class="cards ${old ? '' : 'in'}">${sorted.map((c, i) => { const m = mine && led === undefined ? E.marriage(hand, c, G.trump, G.n) : 0; return `<div class="slot ${oldHand && !oldHand.includes(c) ? 'nw' : ''}" style="--i:${i}">${m ? `<em>${m}</em>` : ''}<button class="card ${mine ? can.includes(c) ? 'can' : 'no' : ''}" data-do="play" data-x="${c}" ${can.includes(c) ? '' : 'disabled'} aria-label="${K.label(c)}${m ? ', обява ' + m : ''}">${K.svg(c)}</button></div>`; }).join('')}</div></footer></section>`;
   }
 
