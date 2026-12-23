@@ -285,7 +285,8 @@
     const undo = `<button class="btn ghost" data-do="undo" ${mine && G.ph === 'move' && G.un ? '' : 'disabled'}>Върни</button>`;
     const act = mine && G.ph === 'roll' && !G.shut ? '<button class="btn main" data-do="roll">Хвърли</button>' : `<button class="btn main ${ripe(v) && me.quick ? 'ending' : ''}" data-do="done" ${ripe(v) ? '' : 'disabled'}>Готово</button>`;
     // Стои винаги, за да може и да се изключи.
-    const quick = `<button class="btn ghost quick" data-do="quick" aria-pressed="${me.quick}" title="Включено: щом изиграеш заровете, ходът свършва сам, без да натискаш „Готово“">Без „Готово“<small aria-hidden="true">${me.quick ? 'включено' : 'изключено'}</small></button>`;
+    // Отметка: „Готово“ се натиска. Зачеркната: ходът свършва сам.
+    const quick = `<button class="btn ghost quick" data-do="quick" aria-pressed="${me.quick}" aria-label="Ходът свършва без „Готово“" title="${me.quick ? 'Ходът свършва сам' : 'Натискаш „Готово“ след хода'}"><svg viewBox="0 0 30 30" width="32" height="32" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16l7 7L25 8" stroke="currentColor" stroke-width="3.600"/>${me.quick ? '<path d="M4 4l22 22" stroke="#17121b" stroke-width="7"/><path d="M4 4l22 22" stroke="#e0142f" stroke-width="3.400"/>' : ''}</svg></button>`;
     return `<section class="game"><header class="bar0">${Hub.back}<p><b>${T.NAMES[t]}</b> ${G.mode === 'three' ? `игра ${G.no}, ` : ''}до ${pts(G.target)}</p><div class="tgs">${tog('sound', 'Звук', me.sound)}${navigator.vibrate ? tog('buzz', 'Вибрация', me.buzz) : ''}</div><button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>
       ${who(him, 'him')}<div class="hold"><div class="board" data-board>${Array.from({ length: 12 }, (_, i) => point(13 + i)).join('')}${bar(him, 1)}${off(him, 1)}${Array.from({ length: 12 }, (_, i) => point(12 - i)).join('')}${bar(my, 0)}${off(my, 0)}${dice}</div></div>${who(my, 'mee')}
       <footer class="foot">${duo ? '' : Talk.btns(v.seats)}<p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}<span id="tick"></span></p><div class="acts">${undo}${act}${quick}</div></footer></section>`;
@@ -548,7 +549,7 @@
     mode: x => setOpt('mode', x), target: x => setOpt('target', +x), level: x => setOpt('level', x),
     start: () => host.start(), again: () => { shut(); host.start(); }, more: () => send({ k: 'more' }),
     roll: () => send({ k: 'roll', v: view.G.v }), undo() { clearTimeout(quickT); send({ k: 'undo', v: view.G.v }); },
-    quick() { me.quick = !me.quick; store.set('quick', me.quick); draw(); hurry(); },
+    quick() { me.quick = !me.quick; store.set('quick', me.quick); draw(); hurry(); toast(me.quick ? 'Ходът свършва сам, без „Готово“' : 'Натискай „Готово“ след хода'); },
     done: () => send({ k: 'done', v: view.G.v }),
     give: giveUp, give2() { const no = view.G.no; shut(); send({ k: 'give', no }); },
     next: () => send({ k: 'next', no: view.G.no }),
