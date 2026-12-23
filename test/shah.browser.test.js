@@ -2,7 +2,7 @@
 // Пускане: npm install && node test/shah.browser.test.js (иска playwright и Chrome).
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
 const { PeerServer } = require('peer'); const root = path.join(__dirname, '..'), SHOTS = process.env.SHOTS;
-const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF = path.join(root, 'node_modules/@fontsource-variable');
+const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css', wasm: 'application/wasm' }, FF = path.join(root, 'node_modules/@fontsource-variable');
 const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
 (async () => {
   const web = http.createServer((q, r) => { const f = path.join(root, q.url === '/' ? 'index.html' : q.url.split('?')[0]); if (!fs.existsSync(f)) return r.writeHead(404).end(); r.setHeader('content-type', MIME[f.split('.').pop()] || 'text/plain'); r.end(fs.readFileSync(f)); }).listen(8124);
@@ -31,7 +31,7 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
   // ---------- бот ----------
   const c = await ctx(phone), p = await page(c, ''); await shot(p, 'hub'); await p.click('a[href="#shah"].game-tile'); await p.waitForSelector('#name'); await shot(p, 'home');
   await p.setViewportSize({ width: 360, height: 640 }); await fits(p); await p.setViewportSize(phone);
-  await p.fill('#name', 'Иван'); assert.deepEqual(await p.locator('[data-do=level]').allInnerTexts(), ['400', '600', '800', '1000', '1200', '1400', '1600', '1800']);
+  await p.fill('#name', 'Иван'); assert.deepEqual(await p.locator('[data-do=level]').allInnerTexts(), ['400', '600', '800', '1000', '1200', '1400', '1600', '1800', 'Stockfish']);
   await p.click('[data-do=level][data-x="1800"]'); await p.getByText('Бот: Бай Ганчо, сила 1800 Elo').waitFor(); await shot(p, 'elo'); await p.click('[data-do=solo]'); await p.waitForSelector('.board'); assert.equal(await p.innerText('.who.up b'), 'Бай Ганчо 1800');
   await sq(p, 'e2').click(); assert.equal(await p.locator('.sq.to').count(), 2); await shot(p, 'select'); await sq(p, 'e4').click(); await sync([p], 2);
   await drag(p, 'g1f3'); await sync([p], 4); await shot(p, 'bot');
@@ -54,6 +54,30 @@ const at = n => 'abcdefgh'.indexOf(n[0]) + (8 - n[1]) * 8;
   // Повредена запазена игра не спира страницата.
   await p.evaluate(() => localStorage.setItem('shah.save', '{"kind":"solo","G":{"m":"zzz"}}')); await p.reload(); await p.waitForSelector('#name'); assert.equal(await p.locator('[data-do=resume]').count(), 0);
   console.log('бот ок'); await c.close();
+
+  // ---------- Stockfish: тегли се чак при избор, играе, а без него играе нашият бот ----------
+  {
+    const SF = '**/stockfish/**', start = async pg => { await pg.click('[data-do=level][data-x=sf]'); await pg.getByText('Бот: Stockfish, най-силният').waitFor(); await pg.click('[data-do=solo]'); await pg.waitForSelector('.board'); };
+    // Ходове извън книгата с начала, за да мисли двигателят.
+    const three = async pg => { await mv(pg, 'a2a3'); await sync([pg], 2); await mv(pg, 'h2h3'); await sync([pg], 4); };
+    const count = () => { const m = ShahSf.move; window.SFM = []; ShahSf.move = async s => { const x = await m(s); SFM.push(x); return x; }; };
+    const fc = await ctx({ width: 360, height: 640 }, () => { window.HUB_SW = true; }), f = await page(fc), got = []; f.on('request', r => { if (r.url().includes('/stockfish/')) got.push(r.url()); }); fc.on('request', r => { if (r.url().endsWith('.wasm')) got.push(r.url()); });
+    await f.evaluate(() => navigator.serviceWorker.ready); await f.reload(); await f.waitForSelector('#name'); await f.evaluate(count); await f.click('[data-do=level][data-x="1800"]'); await f.waitForTimeout(5000); assert.deepEqual(got, [], 'изтеглен е, без да е избран');
+    await start(f); await three(f); const ms = await f.evaluate(() => SFM); assert.equal(ms.length, 2); assert.ok(ms[1], 'вторият ход не е от Stockfish'); assert.ok(got.length > 0); assert.equal(f.workers().filter(x => x.url().includes('stockfish')).length, 1);
+    await fits(f); await shot(f, 'sf'); await f.click('[data-do=menu]'); await f.click('dialog [data-do=rules]'); await f.getByRole('link', { name: 'изходен код' }).waitFor(); assert.ok(await f.evaluate(() => dlg.scrollWidth <= dlg.clientWidth)); await f.getByRole('link', { name: 'изходен код' }).scrollIntoViewIfNeeded(); await shot(f, 'sf-rules'); await f.click('dialog [data-do=close]');
+    await f.evaluate(() => { location.hash = ''; }); await f.waitForSelector('.tiles'); assert.equal(f.workers().filter(x => x.url().includes('stockfish')).length, 0, 'нишката остава след излизане');
+    // Без интернет след първата игра: и двата файла идват от запазеното.
+    await f.waitForTimeout(1500); await fc.setOffline(true); await f.goto('http://localhost:8124/#shah'); await f.waitForSelector('#name'); await f.reload(); await f.waitForSelector('#name');
+    await shot(f, 'sf-home'); assert.ok(await f.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await f.evaluate(count); await start(f); await three(f); assert.ok((await f.evaluate(() => SFM))[1], 'без интернет не играе Stockfish'); await fc.close();
+    // Блокиран файл, блокиран wasm, файл, който никога не идва, и забранени фонови нишки.
+    for (const [name, prep] of [['js', c => c.route(SF, r => r.abort())], ['wasm', c => c.route('**/*.wasm', r => r.fulfill({ status: 404 }))], ['бавен', c => c.route('**/*.wasm', () => {})], ['CSP', c => c.addInitScript(() => { window.Worker = class { constructor() { throw new DOMException('CSP', 'SecurityError'); } }; })]]) {
+      const bc = await ctx(phone); await prep(bc); const b = await page(bc); await b.evaluate(count); await start(b); const t = Date.now(); await three(b);
+      assert.deepEqual(await b.evaluate(() => SFM), [null, null], name); assert.ok(Date.now() - t < 12000, `${name}: ${Date.now() - t} ms`); await bc.close();
+    }
+    // Единствената позволена грешка: нарочно скритият wasm, обявена от самия Stockfish в нишката му.
+    assert.deepEqual(errs.splice(0).filter(x => !/^HTTP 404/.test(x)), []);
+    console.log('Stockfish ок');
+  }
 
   // ---------- часовник ----------
   const tc = await ctx(phone), k = await page(tc); 

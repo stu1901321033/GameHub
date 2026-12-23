@@ -1,6 +1,6 @@
 /* Шах: екрани и водене на играта. */
 (function () {
-  const E = Shah, Fx = ShahFx;
+  const E = Shah, Fx = ShahFx, Sf = ShahSf;
   let active = false;
   const app = document.getElementById('app'), dlg = document.getElementById('dlg');
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -11,7 +11,8 @@
   // Самоличност за този раздел: след презареждане играчът си връща мястото.
   const uid = (() => { const n = Math.random().toString(36).slice(2, 12); try { return sessionStorage.shah ||= n; } catch { return n; } })();
   const clean = n => String(n ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 14);
-  const BOTS = { 400: 'Гошко', 600: 'Пенка', 800: 'Митко', 1000: 'Стоянка', 1200: 'Васко', 1400: 'Деспина', 1600: 'Дядо Иван', 1800: 'Бай Ганчо' }, LEVELS = Object.keys(BOTS).map(x => [x, x]);
+  const BOTS = { 400: 'Гошко', 600: 'Пенка', 800: 'Митко', 1000: 'Стоянка', 1200: 'Васко', 1400: 'Деспина', 1600: 'Дядо Иван', 1800: 'Бай Ганчо', sf: 'Stockfish' }, LEVELS = Object.keys(BOTS).map(x => [x, x === 'sf' ? 'Stockfish' : x]);
+  const botName = x => x === 'sf' ? BOTS.sf : `${BOTS[x]} ${x}`;
   // Време: минути + добавени секунди след всеки ход. Видът се определя както в Lichess: колко трае игра от 40 хода.
   const TIMES = [['Булет', ['1+0', '1+1', '2+1']], ['Блиц', ['3+0', '3+2', '5+0', '5+3']], ['Ускорен', ['10+0', '10+5', '15+10']], ['Класически', ['30+0', '30+20', '60+30']]];
   const MINS = [.5, 1, 1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 40, 45, 60, 75, 90, 120, 150, 180], INCS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 45, 60];
@@ -49,19 +50,21 @@
 
   // ================= бот =================
   let wk, wkN = 0; const wait4 = new Map();
-  function think(str, level) {
-    const here = () => new Promise(ok => setTimeout(() => ok(ShahBot.choose(str, level, 600)), 30));
+  async function think(str, level) {
+    if (level === 'sf') { const m = ShahBot.opening(str) || await Sf.move(str); if (m) return m; }
+    const here = () => new Promise(ok => setTimeout(() => ok(ShahBot.choose(str, level, level === 'sf' ? 200 : 600)), 30));
     if (wk === undefined) {
       try {
         wk = new Worker('games/shah/bot.js');
         wk.onmessage = ({ data }) => { const f = wait4.get(data.id); wait4.delete(data.id); if (f) f.ok(data.m); };
         // Без фонова нишка ботът мисли в страницата, малко по-кратко.
-        wk.onerror = () => { wk = null; for (const f of wait4.values()) f.here().then(f.ok); wait4.clear(); };
+        wk.onerror = noWk;
       } catch { wk = null; }
     }
     if (!wk) return here();
-    return new Promise(ok => { const id = ++wkN; wait4.set(id, { ok, here }); wk.postMessage({ id, str, level }); });
+    return new Promise(ok => { const id = ++wkN, t = setTimeout(noWk, 9000); wait4.set(id, { ok(m) { clearTimeout(t); ok(m); }, here }); wk.postMessage({ id, str, level }); });
   }
+  function noWk() { if (wk) wk.terminate(); wk = null; const a = [...wait4.values()]; wait4.clear(); for (const f of a) f.here().then(f.ok); }
 
   // ================= оценка =================
   // Отделна фонова нишка, за да не бави бота. Смята се само последно поисканата позиция.
@@ -195,7 +198,8 @@
   const myName = () => { me.name = clean(document.getElementById('name')?.value ?? me.name) || 'Играч'; return me.name; };
   const enter = () => { S = { at: 'game' }; view = null; sel = -1; flipped = false; hid = 0; look = null; ahead = null; shown = { m: '' }; evNow = { cp: 0 }; };
   function solo() {
-    const my = { k: 'me', n: myName() }, bot = { k: 'bot', n: `${BOTS[me.level]} ${me.level}`, level: me.level }, black = me.side === 'r' ? Math.random() < .5 : me.side === '1';
+    const my = { k: 'me', n: myName() }, bot = { k: 'bot', n: botName(me.level), level: me.level }, black = me.side === 'r' ? Math.random() < .5 : me.side === '1';
+    if (me.level === 'sf') Sf.warm();
     enter(); host = new Host('solo', black ? [bot, my] : [my, bot], null, ''); host.start();
   }
   function local() { myName(); enter(); host = new Host('local', [{ k: 'me', n: 'Бели' }, { k: 'me', n: 'Черни' }], null, ''); host.start(); }
@@ -240,7 +244,7 @@
     draw();
   }
   /** Излиза от играта. Недовършената остава запазена при този, който я води. */
-  function quit() { Fx.clear(); if (host) host.close(); if (link) link.close(); host = link = view = early = null; lost = invited = false; sel = -1; dlgFor = ''; dlg.close(); S = { at: 'home' }; }
+  function quit() { Fx.clear(); Sf.stop(); if (host) host.close(); if (link) link.close(); host = link = view = early = null; lost = invited = false; sel = -1; dlgFor = ''; dlg.close(); S = { at: 'home' }; }
   function leave() { quit(); Hub.setHash('shah'); draw(); }
   const wake = async () => { try { await navigator.wakeLock.request('screen'); } catch {} };
   document.addEventListener('visibilitychange', () => { if (active && !document.hidden && (link || host?.kind === 'net')) wake(); });
@@ -265,7 +269,7 @@
       <div class="panel">${invited ? invite() : `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
       ${Hub.nameBox()}${Hub.faces()}
       ${sv ? `<button class="btn main" data-do="resume">Продължи играта (${vs(sv)})</button>` : ''}
-      <fieldset class="wide elo"><legend>Бот: ${BOTS[me.level]}, сила ${me.level} Elo</legend>${seg('level', LEVELS, me.level)}</fieldset>
+      <fieldset class="wide elo"><legend>Бот: ${BOTS[me.level]}, ${me.level === 'sf' ? 'най-силният' : `сила ${me.level} Elo`}</legend>${seg('level', LEVELS, me.level)}</fieldset>
       <fieldset><legend>Играя с</legend>${seg('side', SIDES, me.side)}</fieldset>
       ${timeBtn(...tcOf(me.time))}
       <button class="btn ${sv ? '' : 'main'}" data-do="solo">Играй с бот</button>
@@ -355,7 +359,7 @@
     const was = view, a = was && was.G, b = v.G;
     if (a && b && (a.m !== b.m || (a.ph === 'play' && b.ph === 'over'))) look = null;
     v.at = Date.now(); view = v;
-    if (b && b.ph === 'over' && b.res && active && v.kind !== 'local' && mySeat(v) >= 0) { const my = mySeat(v), w = b.res.w; Stats.add('shah', [v.code, b.v, b.m, w, my], w < 0 ? 'd' : w === my ? 'w' : 'l', Talk.real(v.seats) ? 'people' : String((host && host.seats[1 - my].level) || me.level)); }
+    if (b && b.ph === 'over' && b.res && active && v.kind !== 'local' && mySeat(v) >= 0) { const my = mySeat(v), w = b.res.w; Stats.add('shah', [v.code, b.v, b.m, w, my], w < 0 ? 'd' : w === my ? 'w' : 'l', Talk.real(v.seats) ? 'people' : String((host && host.seats[1 - my].level) || me.level).replace('sf', 'Stockfish')); }
     draw();
     if (active) Talk.show(v.code || 'shah', v.talk, host ? 'me' : uid, { send, phr: Talk.PHR });
     if (!b || mySeat(v) < 0) return;
@@ -541,6 +545,7 @@
     <h3>Реми</h3><p>При пат, при съгласие, при трикратно повторена позиция, след 50 хода без вземане и без ход с пешка, и когато фигурите не стигат за мат.</p>
     <h3>Часовник</h3><p>5+3 значи 5 минути на играч и по 3 секунди отгоре след всеки ход. Часовникът тръгва, след като всеки направи по един ход. Свърши ли времето ти, губиш, освен ако другият е останал само с цар. Докато някой е без връзка, часовникът чака.</p>
     <h3>Сила на ботовете</h3><p>Числото е приблизителната им сила по Elo: 400 е за начинаещи, 1200 за редовни любители, 1800 за силни клубни играчи. Ако печелиш всеки път, вземи следващия.</p>
+    <p>Най-силният бот е Stockfish: много по-силен е от всички останали. Първия път се изтеглят около 2 MB, а докато не е готов, играе нашият бот. Stockfish 19 е отделна свободна програма с лиценз GPL-3.0: <a href="https://github.com/nmrugg/stockfish.js/tree/v19.0.2" target="_blank" rel="noopener">изходен код</a>, <a href="games/shah/stockfish/Copying.txt" target="_blank" rel="noopener">лиценз</a>.</p>
     <h3>Оценка</h3><p>Бутонът с везните показва кой е по-добре. 1,0 е предимство колкото една пешка, а М3 значи мат в 3 хода. В игра с приятел се вижда чак след края.</p>
     <h3>Запис на ходовете</h3><p>Ц цар, Д дама, Т топ, О офицер, К кон, x вземане, + шах, # мат, 0-0 рокада.</p><button class="btn main" data-do="close">Затвори</button>`);
   function toast(t) { document.querySelector('.toast')?.remove(); const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 2500); }
@@ -561,7 +566,7 @@
     want() { if (dlgFor.startsWith('res')) hid = 0; send({ k: 'want' }); },
     look(x) { sel = -1; look = +x >= E.plies(view.G) ? null : +x; draw(); }, now() { look = null; draw(); },
     step(x) { const n = E.plies(view.G); DO.look(Math.max(0, (look ?? n) + +x)); },
-    level(x) { me.level = x; store.set('level', x); draw(); }, side(x) { me.side = x; store.set('side', x); draw(); },
+    level(x) { me.level = x; store.set('level', x); x === 'sf' ? Sf.warm() : Sf.stop(); draw(); }, side(x) { me.side = x; store.set('side', x); draw(); },
     seat: () => send({ k: 'seat' }), start: () => host.start(), again() { shut(); sel = -1; look = null; host.start(); }, sub: () => host.sub(),
     sq: x => tap(+x), promo(x) { shut(); move(+x); }, back() { sel = -1; send({ k: 'back' }); }, draw: () => send({ k: 'draw' }), refuse: () => send({ k: 'refuse' }),
     turn() { flipped = !flipped; close(); },

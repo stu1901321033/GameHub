@@ -165,8 +165,9 @@ h2+p+.tcs{margin-top:12px}h2+p+.tcs button{font:700 17px/1 var(--f)}
 .tset label{grid-column:1/3;font-weight:600}.tset output{font:900 26px/1 var(--fx);text-align:right}
 .tset input{width:100%;height:44px;margin:0;accent-color:var(--red)}
 
-/* осем противника по сила, на два реда */
-.elo .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:2px}.elo .seg button{font:900 22px/1 var(--fx)}
+/* осем противника по сила на два реда, най-силният под тях */
+.elo .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:2px}.elo .seg button{font:900 22px/1 var(--fx)}.elo .seg button:last-child{grid-column:1/-1}
+body.shah dialog p a{color:inherit;display:inline-block;padding:4px 0}
 
 .side{position:relative}.side .msg{padding:0 50px}
 @media(max-aspect-ratio:1/1){body.talk-on .game{--s:min(100vw,max(230px,calc(100dvh - var(--dock,0px) - 250px)))}body.talk-on .game.has-ev{--s:min(100vw,max(230px,calc(100dvh - var(--dock,0px) - 268px)))}body.talk-on .game{grid-template-rows:46px auto 46px minmax(90px,1fr)}body.talk-on .game.has-ev{grid-template-rows:46px auto 18px 46px minmax(90px,1fr)}}

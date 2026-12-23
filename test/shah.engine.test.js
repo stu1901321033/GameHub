@@ -97,3 +97,25 @@ test('цели игри между ботове: свършват, 1800 бие 6
   }
   assert.ok(pts >= 5, `силният взе ${pts} от 6 ${JSON.stringify(why)}`);
 });
+test('Stockfish: позицията, правата и преводът на ходовете', () => {
+  const Sf = require('../games/shah/sf.js');
+  assert.equal(Sf.position(''), 'position startpos'); assert.equal(Sf.position('zzz'), null);
+  const G = run('e2e4 a7a6 e4e5 d7d5 e5d6 g8f6 d6c7 e7e5 g1f3 f8e7 f1e2 e8g8 e1g1 a6a5 c7b8q');
+  assert.equal(Sf.position(G.m), 'position startpos moves e2e4 a7a6 e4e5 d7d5 e5d6 g8f6 d6c7 e7e5 g1f3 f8e7 f1e2 e8g8 e1g1 a6a5 c7b8q');
+  assert.equal(Sf.read(G.m, 'a8b8'), code(G, 'a8b8')); for (const u of ['a8a1', '(none)', 'e2e4', undefined]) assert.equal(Sf.read(G.m, u), null);
+});
+test('Stockfish: истинският двигател играе позволени ходове и вижда мат; без нишка move връща null', async () => {
+  const Sf = require('../games/shah/sf.js'); let ws = [];
+  assert.equal(await Sf.move(''), null, 'в Node няма Worker');
+  // Същият файл като в сайта, увит като фонова нишка.
+  global.Worker = class { constructor(f) { ws.push(this); this.e = require('../' + f)(); this.e.listener = data => this.onmessage && this.onmessage({ data }); } postMessage(x) { this.e.processCommand(x); } terminate() { this.off = true; } };
+  try {
+    Sf.warm(); const G = E.create();
+    for (let i = 0; i < 12; i++) assert.ok(E.play(G, E.turn(G), await Sf.move(G.m)), 'ход ' + i);
+    const M = run('e2e4 e7e5 f1c4 b8c6 d1h5 g8f6'); assert.equal(await Sf.move(M.m), code(M, 'h5f7'));
+    const two = [Sf.move(''), Sf.move('')]; for (const m of await Promise.all(two)) assert.ok(m); Sf.stop(); assert.equal(ws.length, 1); assert.ok(ws[0].off);
+    // Нишка, която мълчи: ходът не виси, а нивото се отказва.
+    global.Worker = class { constructor() { ws.push(this); } postMessage(x) { if (x === 'isready') setTimeout(() => this.onmessage && this.onmessage({ data: 'readyok' })); } terminate() {} };
+    Sf.warm(); const t = Date.now(); for (let i = 0; i < 4; i++) assert.equal(await Sf.move(''), null); assert.ok(Date.now() - t < 9000); assert.equal(ws.length, 3);
+  } finally { Sf.stop(); delete global.Worker; }
+});
