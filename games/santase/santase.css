@@ -95,3 +95,11 @@ dialog .btn{width:100%;margin-top:12px}dialog .btn:not(.main,.ghost){background:
 .felt{position:relative}.tg.corner{position:absolute;z-index:4;right:6px;bottom:6px}
 
 .mr{position:relative}.mr .msg{padding:0 50px}.mr .talkb{top:-6px;left:0}.mr .talkb.chat{left:auto;right:0}
+
+/* Обяви 20 и 40 */
+.callout{position:fixed;z-index:20;left:50%;top:40%;translate:-50% -50%;pointer-events:none;display:grid;justify-items:center;background:var(--gold);color:#17121b;border-radius:4px;padding:12px 34px 14px;box-shadow:0 0 0 5px #17121b,0 0 0 8px var(--gold),0 14px 60px #000;animation:call-in 2.3s both}.callout small{font:700 18px/1.2 "Sofia Sans",sans-serif;max-width:60vw;overflow-wrap:anywhere;text-align:center}.callout b{font:900 104px/.95 "Sofia Sans Extra Condensed",sans-serif}.callout svg{width:44px;height:44px;display:block}.callout.big{background:#9e1128;color:#ece2d0;box-shadow:0 0 0 5px #17121b,0 0 0 8px #9e1128,0 0 80px #e0142f}.callout.big b{font-size:132px}.callout.big span{background:#ece2d0;border-radius:4px;padding:4px}
+@keyframes call-in{0%{opacity:0;scale:.5}10%{opacity:1;scale:1.12}16%,86%{opacity:1;scale:1}100%{opacity:0;scale:1}}
+@media(prefers-reduced-motion:reduce){.callout{animation:none}}
+.cls{display:flex;gap:5px}.cls b{display:flex;align-items:center;gap:3px;background:#ece2d0;color:#17121b;border-radius:4px;padding:2px 7px;font:900 21px/1.1 "Sofia Sans Extra Condensed",sans-serif}.cls svg{width:17px;height:17px}.cls:empty{display:none}
+.slot em{background:var(--gold);color:#17121b;font-size:17px;border-radius:4px;top:-22px}
+.sum{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #17121b33;padding:7px 0;margin:0}.sum b{font-size:20px}

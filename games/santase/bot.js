@@ -103,6 +103,12 @@
     const best = tot.indexOf(Math.max(...tot));
     return opts[best][1] ? { k: 'close' } : { k: 'play', x: opts[best][0] };
   }
-  root.SantaseBot = { choose };
+  /** Колко греши ботът, докато брои наум своите точки: лесният до 20, средният до 10, силният не греши. */
+  const BLUR = { easy: 20, mid: 10, hard: 0 };
+  /** Грешката за едно раздаване. По-често се подценява и казва „Стигат ми“ късно, понякога се надценява и го казва рано. */
+  const blur = level => { const e = Math.round(Math.random() * (BLUR[level] || 0)); return Math.random() < .3 ? e : -e; };
+  /** Мисли ли s, че има 66, при грешка off. */
+  const enough = (G, s, off) => G.pts[s] > 0 && G.pts[s] + off >= 66;
+  root.SantaseBot = { BLUR, blur, enough, choose };
   if (typeof module !== 'undefined') module.exports = root.SantaseBot;
 })(typeof window !== 'undefined' ? window : globalThis);

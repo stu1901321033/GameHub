@@ -28,7 +28,7 @@
     const d = shuffle(DECK.slice());
     return Object.assign(G, {
       ph: 'play', no: G.no + 1, v: G.v + 1, turn: G.lead, hands: [d.slice(0, 6), d.slice(6, 12)], talon: d.slice(12), trump: suit(d[23]),
-      closed: null, trick: [], last: null, n: 0, pts: [0, 0], tk: [0, 0], say: null, did: null, known: [[], []], seen: [], log: [], res: null
+      closed: null, trick: [], last: null, n: 0, pts: [0, 0], tk: [0, 0], say: null, did: null, calls: [], known: [[], []], seen: [], log: [], res: null
     });
   }
   /** Сам ли води s в момента и може ли да сменя или затваря: след първата ръка и поне 4 карти в талона. */
@@ -51,7 +51,7 @@
     G.say = null; G.did = null;
     if (led === undefined) {
       const m = marriage(G.hands[s], c, G.trump, G.n);
-      if (m) { G.pts[s] += m; G.say = { s, m }; if (!G.known[s].includes(c ^ 3)) G.known[s].push(c ^ 3); }
+      if (m) { G.pts[s] += m; G.say = { s, m, u: suit(c) }; (G.calls ||= []).push([s, m, suit(c)]); if (!G.known[s].includes(c ^ 3)) G.known[s].push(c ^ 3); }
     }
     if (led !== undefined && strict(G)) G.log.push([led, c, s]);
     G.hands[s] = G.hands[s].filter(x => x !== c); G.known[s] = G.known[s].filter(x => x !== c);

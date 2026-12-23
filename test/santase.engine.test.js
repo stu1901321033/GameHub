@@ -74,3 +74,27 @@ test('три нива бот: средният бие лесния, силния
     else { const a = Bot.choose(G, s, s === f ? x : y); assert.ok(a.k === 'swap' ? E.swap(G, s) : a.k === 'close' ? E.close(G, s) : E.play(G, s, a.x), JSON.stringify(a)); } } w += G.sc[f] > G.sc[1 - f]; } return w; };
   assert.ok(duel('mid', 'easy', 60) > 32); assert.ok(duel('hard', 'mid', 40) > 21);
 });
+
+test('ботът брои точките си според нивото: силният точно, средният до 10, лесният до 20', () => {
+  const Bot = require('../games/santase/bot.js'), G = p => ({ pts: [p, 0] });
+  for (const [lv, r] of [['easy', 20], ['mid', 10], ['hard', 0]]) {
+    const e = Array.from({ length: 3000 }, () => Bot.blur(lv)); assert.equal(Math.max(...e), r); assert.equal(Math.min(...e), r ? -r : 0);
+    if (r) { const early = e.filter(x => x > 0).length / 3000; assert.ok(early > .2 && early < .4); }
+  }
+  assert.ok(Bot.enough(G(66), 0, 0) && !Bot.enough(G(65), 0, 0) && Bot.enough(G(50), 0, 16) && !Bot.enough(G(75), 0, -10) && !Bot.enough(G(0), 0, 66));
+});
+
+test('20 и 40 се броят винаги: точките излизат същите при отделно броене', () => {
+  const E = require('../games/santase/engine.js'), VAL = { 2: 0, 4: 2, 5: 3, 6: 4, 3: 10, 7: 11 }; let both = 0;
+  for (let g = 0; g < 3000; g++) {
+    const G = E.create(11), my = [0, 0], said = [[], []];
+    while (G.ph === 'play' || G.ph === 'trick') {
+      if (G.ph === 'trick') { my[G.turn] += VAL[G.trick[0].c % 8] + VAL[G.trick[1].c % 8]; const w = G.turn; E.collect(G); if (!G.hands[0].length && G.closed === null) my[w] += 10; continue; }
+      const s = G.turn, led = G.trick[0]?.c, L = E.legal(G.hands[s], led, G.trump, E.strict(G)), pair = L.filter(c => [5, 6].includes(c % 8) && G.hands[s].includes(c - c % 8 + 11 - c % 8)), c = pair[0] ?? L[Math.random() * L.length | 0];
+      if (pair.length && led === undefined && G.n) { const m = c >> 3 === G.trump ? 40 : 20; my[s] += m; said[s].push(m); }
+      E.play(G, s, c);
+    }
+    assert.deepEqual(G.res.pts, my); for (const s of [0, 1]) { assert.deepEqual(G.calls.filter(x => x[0] === s).map(x => x[1]), said[s]); if (said[s].includes(20) && said[s].includes(40)) both++; }
+  }
+  assert.ok(both > 20, 'двете заедно: ' + both);
+});

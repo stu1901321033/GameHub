@@ -50,14 +50,15 @@
       if (G.ph === 'result') { if (this.multi) later(NEXT - (Date.now() - this.slowT), () => { this.ready.clear(); E.next(G); }); return; }
       if (G.ph === 'claim') return later(1700, () => E.check(G));
       if (G.ph !== 'play') return;
-      // Ботът брои наум и казва „Стигат ми“, щом събере 66.
-      const full = this.seats.findIndex((x, i) => (x.k === 'bot' || (x.k === 'net' && !x.on)) && G.pts[i] >= 66);
+      // Ботът брои наум и казва „Стигат ми“, щом реши, че има 66. На по-лесните нива се бърка (виж BLUR).
+      if (!this.off || this.off.no !== G.no) this.off = { no: G.no, x: this.seats.map(x => x.k === 'bot' ? Bot.blur(me.level) : 0) };
+      const full = this.seats.findIndex((x, i) => (x.k === 'bot' || (x.k === 'net' && !x.on)) && Bot.enough(G, i, x.k === 'bot' ? this.off.x[i] : 0));
       if (full >= 0) return later(1100, () => E.claim(G, full));
       const s = this.seats[G.turn], move = () => {
         const a = Bot.choose(G, G.turn, me.level);
         a.k === 'swap' ? E.swap(G, G.turn) : a.k === 'close' ? E.close(G, G.turn) : E.play(G, G.turn, a.x);
       };
-      if (s.k === 'bot' || (s.k === 'net' && !s.on)) return later(G.did ? 1300 : 850, move);
+      if (s.k === 'bot' || (s.k === 'net' && !s.on)) return later(G.say ? 2400 : G.did ? 1300 : 850, move); // обявата трябва да се види
       // Бавен играч онлайн: ходът се играе вместо него.
       if (this.multi) later(TURN - (Date.now() - this.slowT), move);
     }
@@ -189,13 +190,15 @@
     const hard = G.closed !== null || !G.left, can = mine ? E.legal(hand, led, G.trump, hard) : [];
     // За проверките за смяна и затваряне е нужен само броят карти в талона.
     const T = { ...G, talon: Array(G.left) }, swap = mine && E.canSwap(T, my), close = mine && E.canAct(T, my);
-    const say = i => G.say && G.say.s === i ? `<span class="say">${G.say.m}!</span>` : G.did && G.did.s === i ? `<span class="say">${G.did.k === 'swap' ? 'Смених деветката' : G.did.k === 'claim' ? 'Стигат ми!' : 'Затварям!'}</span>` : '';
+    const say = i => G.say && G.say.s === i ? `<span class="say call">${G.say.m}! ${K.suitSvg(G.say.u ?? G.trump)}</span>` : G.did && G.did.s === i ? `<span class="say">${G.did.k === 'swap' ? 'Смених деветката' : G.did.k === 'claim' ? 'Стигат ми!' : 'Затварям!'}</span>` : '';
     const w = G.ph === 'trick' ? G.turn : -1, win = x => x.s === w;
+    // Обявените 20 и 40 стоят до края на раздаването.
+    const calls = i => `<span class="cls">${(G.calls || []).filter(c => +c[0] === i).map(c => `<b aria-label="Обява ${+c[1]}">${+c[1]}${K.suitSvg(+c[2] & 3)}</b>`).join('')}</span>`;
     let msg = '', you = false;
     if (lost) msg = 'Връзката с домакина прекъсна. Свързвам пак…';
     else if (G.ph === 'trick') msg = w === my ? 'Ръката е твоя' : `Взема ${name(v, w)}`;
     else if (G.ph === 'claim') msg = 'Броим картите…';
-    else if (mine) { you = true; msg = led === undefined ? 'Твой ред е, води' : hard ? 'Твой ред е, отговори на боята' : 'Твой ред е'; }
+    else if (mine) { you = true; msg = led === undefined ? !G.n && hand.some(c => E.marriage(hand, c, G.trump, 1)) ? 'Води. 20 и 40 важат от втората ръка' : 'Твой ред е, води' : hard ? 'Твой ред е, отговори на боята' : 'Твой ред е'; }
     else if (G.ph === 'play') msg = `На ход е ${name(v, G.turn)}`;
     const ORDER = Cards.order(hand, G.trump), sorted = hand.slice().sort((a, b) => ORDER.indexOf(E.suit(a)) - ORDER.indexOf(E.suit(b)) || E.power(b) - E.power(a));
     const on = i => (G.ph === 'play' && G.turn === i ? 'on ' : '') + (v.seats[i].on ? '' : 'off'), n = Array.isArray(G.hands[him]) ? G.hands[him].length : G.hands[him];
@@ -203,17 +206,25 @@
       <div class="t">Коз ${K.suitSvg(G.trump)}</div>
       ${G.last ? '<button class="ic" data-do="last" aria-label="Последна ръка"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200"><rect x="3" y="7" width="11" height="16" rx="2"/><path d="M9 4l10 2.500-3 14"/></svg></button>' : ''}
       <button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>
-      <div class="who ${on(him)}"><span class="nm">${v.seats[him].f ? Hub.faceSvg(v.seats[him].f) : ''}${esc(name(v, him))}</span><span class="pt">${v.seats[him].on ? '' : 'няма връзка'}</span><span class="fanb" aria-hidden="true">${'<i class="bk"></i>'.repeat(n)}</span>${say(him)}</div>
+      <div class="who ${on(him)}"><span class="nm">${v.seats[him].f ? Hub.faceSvg(v.seats[him].f) : ''}${esc(name(v, him))}</span><span class="pt">${v.seats[him].on ? '' : 'няма връзка'}</span>${calls(him)}<span class="fanb" aria-hidden="true">${'<i class="bk"></i>'.repeat(n)}</span>${say(him)}</div>
       <div class="felt">${tog('sound', 'Звук', me.sound, 'corner')}<div class="tal ${G.closed !== null ? 'shut' : ''}">${G.left ? `${G.left > 1 ? '<i class="bk"></i>' : ''}${G.closed !== null ? '<i class="bk up"></i>' : `<div class="card up" role="img" aria-label="Открит коз: ${K.label(G.up)}">${K.svg(G.up)}</div>`}${G.closed === null ? `<span class="n" aria-label="Карти в талона">${G.left}</span>` : ''}` : ''}<p>${G.closed !== null ? `Затворил: ${G.closed === my ? 'ти' : esc(name(v, G.closed))}` : G.left ? '' : 'Талонът свърши'}</p></div>
       ${G.trick.map(x => `<div class="tr ${x.s === my ? 'i' : 'o'} ${win(x) ? 'win' : ''} ${old && old.trick.some(y => y.c === x.c) ? '' : 'new'}" role="img" aria-label="${esc(name(v, x.s))}: ${K.label(x.c)}"><div class="card">${K.svg(x.c)}</div></div>`).join('')}</div>
-      <footer class="foot"><div class="who ${on(my)}"><span class="nm">${Hub.faceSvg(Hub.face())}Ти</span>${G.ph === 'play' || G.ph === 'trick' ? '<button class="enough" data-do="claim66">Стигат ми!</button>' : ''}${say(my)}<span class="acts">${swap ? '<button data-do="swap" aria-label="Смени деветката">Смени 9</button>' : ''}${close ? '<button data-do="close66">Затвори</button>' : ''}</span></div>
+      <footer class="foot"><div class="who ${on(my)}"><span class="nm">${Hub.faceSvg(Hub.face())}Ти</span>${calls(my)}${G.ph === 'play' || G.ph === 'trick' ? '<button class="enough" data-do="claim66">Стигат ми!</button>' : ''}${say(my)}<span class="acts">${swap ? '<button data-do="swap" aria-label="Смени деветката">Смени 9</button>' : ''}${close ? '<button data-do="close66">Затвори</button>' : ''}</span></div>
       <div class="mr">${Talk.btns(v.seats)}<p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}<span id="tick"></span></p></div>
       <div class="cards ${old ? '' : 'in'}">${sorted.map((c, i) => { const m = mine && led === undefined ? E.marriage(hand, c, G.trump, G.n) : 0; return `<div class="slot ${oldHand && !oldHand.includes(c) ? 'nw' : ''}" style="--i:${i}">${m ? `<em>${m}</em>` : ''}<button class="card ${mine ? can.includes(c) ? 'can' : 'no' : ''}" data-do="play" data-x="${c}" ${can.includes(c) ? '' : 'disabled'} aria-label="${K.label(c)}${m ? ', обява ' + m : ''}">${K.svg(c)}</button></div>`; }).join('')}</div></footer></section>`;
   }
 
   let turnV = -1, turnAt = 0, last = '', dlgFor = '';
+  /** Голям надпис с обявата в средата. Стои извън играта, за да не изчезне, когато другият играе. */
+  function callout(v, c) {
+    document.querySelector('.callout')?.remove(); const e = document.createElement('div'), my = +c[0] === mySeat(v), m = +c[1] === 40 ? 40 : 20;
+    e.className = `callout ${m === 40 ? 'big' : ''}`; e.setAttribute('role', 'status'); e.innerHTML = `<small>${my ? 'Ти казваш' : esc(name(v, +c[0])) + ' казва'}</small><b>${m}!</b><span>${K.suitSvg(+c[2] & 3)}</span>`;
+    document.body.append(e); setTimeout(() => e.remove(), 2300);
+    voice(((my ? Hub.face() : v.seats[+c[0]].f) === 'f' ? 'f' : 'm') + m);
+  }
   function show(v) {
     prev = view; view = v; const G = v.G, P = prev && prev.G;
+    if (G && P && active && P.no === G.no && (G.calls || []).length > (P.calls || []).length) callout(v, G.calls[G.calls.length - 1]);
     if (G && G.v !== turnV) { turnV = G.v; turnAt = Date.now() - (+v.t || 0); }
     if (G && P && G.v !== P.v && active) { const my = mySeat(v); const took = P.ph === 'trick' && G.ph !== 'trick'; if (G.trick.length > P.trick.length) sound('card'); if (took) sound('take'); if (G.ph === 'claim') sound((G.did.s === my ? Hub.face() : v.seats[G.did.s].f) === 'f' ? 'f' : 'm'); if (G.ph === 'play' && G.turn === my && !(P.ph === 'play' && P.turn === my)) sound('turn', took ? .35 : .12); }
     if (G && G.ph === 'over' && active && mySeat(v) >= 0) { const my = mySeat(v); Stats.add('santase', [v.code, G.no, G.sc, G.hist], G.sc[my] > G.sc[1 - my] ? 'w' : 'l', Talk.real(v.seats) ? 'people' : me.level); }
@@ -240,6 +251,13 @@
     if (!me.sound || !clips || audio.state !== 'running') return;
     const c = CLIP[k], n = audio.createBufferSource(); n.buffer = clips; n.playbackRate.value = k === 'card' ? .94 + Math.random() * .12 : 1;
     n.connect(audio.destination); n.start(audio.currentTime + at, Math.max(0, c[0] - .01), c[1] + .08);
+  }
+  // Обявите на глас: мъж, после жена.
+  const CALL = { m20: [.1, .709], m40: [1.059, .829], f20: [2.237, .744], f40: [3.231, .862] }; let spoken = null;
+  function voice(k) {
+    if (!me.sound || !audio || audio.state !== 'running') return;
+    spoken ||= fetch('games/santase/audio/calls.mp3').then(r => r.arrayBuffer()).then(b => audio.decodeAudioData(b)).catch(() => spoken = null);
+    spoken.then(b => { if (!b || !active) return; const n = audio.createBufferSource(); n.buffer = b; n.connect(audio.destination); n.start(0, CALL[k][0] - .01, CALL[k][1] + .08); });
   }
   function draw() {
     if (!active) return;
@@ -273,11 +291,13 @@
       : r.kind === 'count' ? `Картите свършиха и никой не каза „Стигат ми“. ${i ? 'Ти имаш' : hn + ' има'} повече${few}: ${pts(r.p)}.`
       : r.kind === 'broke' ? (i ? `${hn} затвори, но не стигна 66 пръв. Вземаш ${pts(r.p)}.` : `Ти затвори, но не стигна 66 пръв. ${hn} взема ${pts(r.p)}.`)
       : `${i ? 'Стигат ти' : 'Стигат на ' + hn}${few}: ${pts(r.p)}.`;
-    open(`<h2>${over ? i ? 'Победа!' : 'Загуба' : r.w === null ? 'Равенство' : i ? 'Твое е раздаването!' : 'Губиш раздаването'}</h2><p>${why}</p><p>Събрани: ти <b>${r.pts[my]}</b>, ${hn} <b>${r.pts[him]}</b>.</p>
+    open(`<h2>${over ? i ? 'Победа!' : 'Загуба' : r.w === null ? 'Равенство' : i ? 'Твое е раздаването!' : 'Губиш раздаването'}</h2><p>${why}</p>${sums(G, my, 'Ти')}${sums(G, him, hn)}
       <div class="stat"><span>Ти</span><b>${G.sc[my]} : ${G.sc[him]}</b><span>${hn}</span></div>
       ${over ? `${More.html(view, host, my, i => name(view, i))}<button class="btn ghost" data-do="leave">Излез</button>`
         : won ? `<p role="status"><b>Чакаме ${hn}…</b></p>` : `<p>Играе се до ${pts(G.target)}.</p><button class="btn main" data-do="next">Следващо раздаване</button>`}`, tag);
   }
+  /** От какво са точките: взетите карти и всяка обява поотделно. */
+  const sums = (G, i, who) => { const c = (G.calls || []).filter(x => +x[0] === i).map(x => +x[1]), all = +G.res.pts[i]; return `<p class="sum"><span>${who}</span><span>${c.length ? `${all - c.reduce((a, b) => a + b, 0)} от ръце + ${c.join(' + ')} = ` : ''}<b>${all}</b></span></p>`; };
   const scoreSheet = () => { const G = view.G, my = mySeat(view); open(`<h2>Резултат до ${G.target}</h2><div class="stat"><span>Ти</span><b>${G.sc[my]} : ${G.sc[1 - my]}</b><span>${esc(name(view, 1 - my))}</span></div>${G.hist.length ? `<p>По раздавания: ${G.hist.map(h => `${h[my]}:${h[1 - my]}`).join(', ')}</p>` : '<p>Още няма завършено раздаване.</p>'}<button class="btn" data-do="close">Затвори</button>`); };
   const lastTrick = () => { const L = view.G.last; if (L) open(`<h2>Последна ръка</h2><div class="lastt">${L.cards.map(x => `<div><div class="card" role="img" aria-label="${K.label(x.c)}">${K.svg(x.c)}</div>${x.s === L.w ? 'Взе ' : ''}${esc(name(view, x.s))}</div>`).join('')}</div><button class="btn" data-do="close">Затвори</button>`); };
   /** Бързи копчета върху самата игра: едно докосване включва или изключва. */
@@ -288,7 +308,7 @@
   const rules = () => open(`<h2>Правила</h2><p>Играят двама с 24 карти, от деветка до асо. Всеки получава 6 карти, а една се открива: нейната боя е коз. Който пръв събере 66 и каже „Стигат ми“, печели раздаването. Играе се до 11 точки.</p>
     <h3>Сила и стойност</h3><p>Асо (A) 11, десетка 10, поп (K) 4, дама (Q) 3, вале (J) 2, деветка 0. Десетката бие попа.</p>
     <h3>Игра</h3><p>Докато има талон, играеш каквото искаш и след всяка ръка се тегли по карта. Свърши ли талонът или бъде затворен, отговаряш на боята и качваш, ако можеш. Нямаш ли я, цакаш.</p>
-    <h3>20 и 40</h3><p>Водиш ли с поп или дама, а другата от същата боя е в ръката ти, получаваш 20, а в коз 40. Обявява се само, без първата ръка.</p>
+    <h3>20 и 40</h3><p>Водиш ли с поп или дама, а другата от същата боя е в ръката ти, получаваш 20, а в коз 40. Обявява се само, но не важи в първата ръка и когато отговаряш на чужда карта.</p>
     <h3>Смяна и затваряне</h3><p>Когато водиш, след първата ръка и докато в талона има поне 4 карти, можеш да смениш деветката коз с открития коз или да затвориш талона. Затвориш ли и не стигнеш 66 пръв, противникът взема 2 точки, или 3, ако още няма взета ръка.</p>
     <h3>Стигат ми</h3><p>Играта не показва точките: всеки си ги брои наум. Мислиш ли, че имаш 66, натисни „Стигат ми!“ по всяко време. Имаш ли ги, печелиш. Нямаш ли ги, противникът взема 2 точки, или 3, ако още няма взета ръка. Свършат ли картите, без някой да каже, печели който има повече.</p>
     <h3>Точки</h3><p>1 точка, ако другият има поне 33; 2, ако няма 33; 3, ако няма нито една ръка. Последната ръка носи 10, ако талонът не е затварян.</p><button class="btn main" data-do="close">Затвори</button>`);
