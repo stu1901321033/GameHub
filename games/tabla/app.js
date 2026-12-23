@@ -13,15 +13,17 @@
   const clean = n => String(n ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 14);
   const BOTS = ['Бай Ганчо', 'Пенка', 'Митко', 'Стоянка', 'Васко', 'Радка'];
   const ABOUT = { tabla: 'Удряш самотните пулове', gul: 'Чифтът се играе до шестиците', tapa: 'Затапваш вместо да удряш', three: 'Обикновена, гюлбара, тапа' };
+  const QUICK = 700; // пауза преди сам да свърши ходът при „Бърз ход“; дотогава „Върни“ го спира
   const TURN = 90000; // време за ход онлайн; последните 20 секунди се броят на екрана
   const pts = n => n === 1 ? '1 точка' : n + ' точки', still = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 
   const pick = (v, list, d) => list.includes(v) ? v : d;
-  const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); }, level: pick(store.get('level'), ['easy', 'mid', 'hard'], 'hard'), mode: pick(store.get('mode'), Object.keys(T.NAMES), 'tabla'), target: pick(store.get('target'), T.TARGETS, 3), sound: store.get('sound', true) !== false, buzz: store.get('buzz', true) !== false };
+  const me = { get name() { return clean(Hub.nick()) || 'Играч'; }, set name(n) { Hub.nick(n); }, level: pick(store.get('level'), ['easy', 'mid', 'hard'], 'hard'), mode: pick(store.get('mode'), Object.keys(T.NAMES), 'tabla'), target: pick(store.get('target'), T.TARGETS, 3), sound: store.get('sound', true) !== false, buzz: store.get('buzz', true) !== false, quick: store.get('quick', false) === true };
   let S = { at: 'home' };            // състояние на екрана
   let host = null, link = null;      // host: аз водя играта; link: връзка към домакин
   let view = null, prev = null;      // последното показано състояние
   let tables = [], joinCode = '', invited = false, sel = null, selV = -1, selN = 0;
+  let held = null, land = null, skip = false; // влаченият пул, откъде каца пуснатият и дали следващото щракване е само краят на влачене
 
   // ================= домакин =================
   class Host {
@@ -50,6 +52,7 @@
       // Не чака безкрайно някой да натисне „Следваща игра“.
       if (G.ph === 'result' && this.multi) { if (this.resV !== G.v) { this.resV = G.v; this.resT = Date.now(); } return later(Math.max(500, 30000 - (Date.now() - this.resT)), () => { this.ready.clear(); T.next(G); }); }
       if (G.ph !== 'roll' && G.ph !== 'move') return;
+      if (G.ph === 'roll' && G.shut) return later(1400, () => T.skip(G, G.turn)); // никой зар не дава ход
       const s = this.seats[G.turn], auto = s.k === 'bot' || (s.k === 'net' && !s.on);
       const move = () => {
         if (G.ph === 'roll') return T.roll(G, G.turn);
@@ -69,6 +72,8 @@
       if (Talk.act(this, s, a, Talk.PHR, () => this.changed()) || More.act(this, s, a, () => this.changed())) return;
       const G = this.G; if (!G || !a) return;
       if (a.k === 'next') { if (G.ph !== 'result' || a.no !== G.no) return; this.ready.add(s); return this.checkReady(); }
+      // Другият може да е играл, докато питаме за предаването, затова се гледа само коя игра е.
+      if (a.k === 'give') { if (a.no === G.no && T.give(G, s)) this.changed(); return; }
       if (a.v !== G.v) return;
       let ok = false;
       if (a.k === 'roll') ok = T.roll(G, s);
@@ -221,11 +226,22 @@
     if (src.length === 1) sel = src[0]; else if (more && src.includes(more)) sel = more;
     return { src, to: sel === null ? {} : T.targets(G, sel) };
   }
+  /** Изиграл съм всичко и остава само „Готово“. Без нито един ход домакинът сам продължава. */
+  const ripe = v => { const G = v.G; return !!G && !lost && G.ph === 'move' && G.turn === actor(v) && G.stuck && G.steps.length > 0; };
+  const playing = G => !!G && ['open', 'roll', 'move'].includes(G.ph);
+  let quickT = 0, quickV = -1;
+  /** Бърз ход: свършва хода след кратка пауза, по веднъж за всяка позиция. */
+  function hurry() {
+    if (!active || S.at !== 'game' || !me.quick || !view || !ripe(view)) { clearTimeout(quickT); quickV = -1; return; }
+    const n = view.G.v; if (quickV === n) return;
+    clearTimeout(quickT); quickV = n;
+    quickT = setTimeout(() => { if (active && me.quick && view && ripe(view) && view.G.v === n) DO.done(); }, QUICK);
+  }
   function table(v) {
     const G = v.G, t = G.b.t, my = mySeat(v), him = 1 - my, a = actor(v), { src, to } = choices(v), mine = G.turn === a && !lost, duo = v.seats[1].k === 'loc';
     const at = i => spot(t, my, a, i), S1 = new Map(src.map(i => [at(i), i])), T1 = new Map(Object.keys(to).map(i => [at(+i), +i])), chosen = sel === null ? null : at(sel);
     const fresh = new Set(G.by !== a || duo ? G.steps.map(s => spot(t, my, G.by, s[1])) : []);
-    const stack = (list, id) => list.map((c, k) => `<i class="ck c${c} ${k === list.length - 1 && S1.has(id) ? 'can' : ''} ${k === list.length - 1 && id === chosen ? 'sel' : ''} ${k === list.length - 1 && c === G.by && fresh.has(id) ? 'was' : ''}" style="--k:${k}">${k === list.length - 1 && list.length > 5 ? list.length : ''}</i>`).join('');
+    const stack = (list, id) => list.map((c, k) => `<i class="ck c${c} ${k === list.length - 1 && S1.has(id) ? 'can' : ''} ${k === list.length - 1 && id === chosen ? 'sel' : ''} ${k === list.length - 1 && c === G.by && fresh.has(id) ? 'was' : ''} ${k === list.length - 1 && held && held.on && held.at === String(id) ? 'held' : ''}" style="--k:${k}">${k === list.length - 1 && list.length > 5 ? list.length : ''}</i>`).join('');
     const attr = id => { const go = T1.has(id), on = go || S1.has(id); return `data-id="${id}" data-do="pt" data-x="${id}" ${on ? '' : 'disabled'} ${id === chosen ? 'aria-pressed="true"' : ''}`; };
     const cls = id => `${T1.has(id) ? 'to' : ''}`;
     const says = id => T1.has(id) ? ', премести тук' : S1.has(id) ? ', избери пул' : '';
@@ -259,17 +275,20 @@
     if (lost) msg = 'Връзката с домакина прекъсна. Свързвам пак…';
     else if (G.ph === 'open') msg = `${duo || G.turn !== my ? nm(G.turn) + ' започва' : 'Ти започваш'}: ${G.dice[G.turn]} срещу ${G.dice[1 - G.turn]}`;
     else if (G.ph === 'result' || G.ph === 'over') msg = 'Край на играта';
+    else if (G.ph === 'roll' && G.shut) msg = mine && !duo ? 'Затворено е, пропускаш хода' : `Затворено е, ${nm(G.turn)} пропуска`;
     else if (mine && G.ph === 'roll') { msg = (G.note === 'both' ? 'И двамата нямате ход. ' : '') + (duo ? `${nm(a)}, хвърли заровете` : 'Твой ред е'); you = true; }
     else if (G.ph === 'roll') msg = `${nm(G.turn)} хвърля`;
     else if (G.stuck && !G.steps.length) msg = mine && !duo ? 'Нямаш ход' : `${nm(G.turn)} няма ход`;
-    else if (mine) { you = true; msg = G.stuck ? G.left.length ? 'Няма повече ходове' : 'Готов ли си?' : (G.xfer ? `Доиграваш чифта на ${nm(1 - a)}. ` : '') + (sel === null ? 'Избери пул' : 'Избери къде'); }
+    else if (mine) { you = true; msg = G.stuck ? G.left.length ? 'Няма повече ходове' : me.quick ? 'Ходът е готов' : 'Готов ли си?' : (G.xfer ? `Доиграваш чифта на ${nm(1 - a)}. ` : '') + (sel === null ? 'Избери пул' : 'Избери къде'); }
     else msg = G.xfer ? `${nm(G.turn)} доиграва чифта` : `На ход е ${nm(G.turn)}`;
-    const who = (s, cls) => `<div class="who ${cls} ${G.turn === s && (G.ph === 'roll' || G.ph === 'move') ? 'on' : ''} ${v.seats[s].on ? '' : 'gone'}"><i class="ck c${s}"></i><b>${!duo && v.seats[s].f ? Hub.faceSvg(v.seats[s].f) : ''}${esc(nm(s))}</b><span>${v.seats[s].on ? `още ${T.pips(G.b, s)}` : 'няма връзка'}</span><strong aria-label="Точки: ${G.sc[s]}">${G.sc[s]}</strong></div>`;
+    const who = (s, cls) => `<div class="who ${cls} ${G.turn === s && (G.ph === 'roll' || G.ph === 'move') ? 'on' : ''} ${v.seats[s].on ? '' : 'gone'}"><i class="ck c${s}"></i><b>${!duo && v.seats[s].f ? Hub.faceSvg(v.seats[s].f) : ''}${esc(nm(s))}</b><span>${v.seats[s].on ? `още ${T.pips(G.b, s)}` : 'няма връзка'}</span>${s === a && playing(G) ? `<button class="flag" data-do="give" aria-label="Предай играта" title="Предай играта"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M6 23V3.500M6 4.500c5-2.500 8 2.500 14 0v10c-6 2.500-9-2.500-14 0"/></svg></button>` : ''}<strong aria-label="Точки: ${G.sc[s]}">${G.sc[s]}</strong></div>`;
     const undo = `<button class="btn ghost" data-do="undo" ${mine && G.ph === 'move' && G.un ? '' : 'disabled'}>Върни</button>`;
-    const act = mine && G.ph === 'roll' ? '<button class="btn main" data-do="roll">Хвърли</button>' : `<button class="btn main" data-do="done" ${mine && G.stuck && G.steps.length && G.ph === 'move' ? '' : 'disabled'}>Готово</button>`;
+    const act = mine && G.ph === 'roll' && !G.shut ? '<button class="btn main" data-do="roll">Хвърли</button>' : `<button class="btn main ${ripe(v) && me.quick ? 'ending' : ''}" data-do="done" ${ripe(v) ? '' : 'disabled'}>Готово</button>`;
+    // Стои винаги, за да може и да се изключи.
+    const quick = `<button class="btn ghost quick" data-do="quick" aria-pressed="${me.quick}" title="Ходът свършва сам, щом няма повече зарове за игра">Бърз ход<small aria-hidden="true">${me.quick ? 'включен' : 'изключен'}</small></button>`;
     return `<section class="game"><header class="bar0">${Hub.back}<p><b>${T.NAMES[t]}</b> ${G.mode === 'three' ? `игра ${G.no}, ` : ''}до ${pts(G.target)}</p><div class="tgs">${tog('sound', 'Звук', me.sound)}${navigator.vibrate ? tog('buzz', 'Вибрация', me.buzz) : ''}</div><button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>
       ${who(him, 'him')}<div class="hold"><div class="board" data-board>${Array.from({ length: 12 }, (_, i) => point(13 + i)).join('')}${bar(him, 1)}${off(him, 1)}${Array.from({ length: 12 }, (_, i) => point(12 - i)).join('')}${bar(my, 0)}${off(my, 0)}${dice}</div></div>${who(my, 'mee')}
-      <footer class="foot">${duo ? '' : Talk.btns(v.seats)}<p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}<span id="tick"></span></p><div class="acts">${undo}${act}</div></footer></section>`;
+      <footer class="foot">${duo ? '' : Talk.btns(v.seats)}<p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}<span id="tick"></span></p><div class="acts">${undo}${act}${quick}</div></footer></section>`;
   }
 
   /** Плъзга току-що преместените пулове от старото им място. */
@@ -313,8 +332,10 @@
 
   let turnV = -1, turnAt = 0, beat = 0;
   function show(v) { prev = view; view = v;
+    // Същата позиция не пипа влачения пул. Нова: пуснатият каца оттам, където е пуснат.
+    if (held && (!v.G || v.G.v !== held.v)) { if (held.sent) land = { at: held.at, left: held.gx - held.c / 2, top: held.gy - held.c / 2 }; gone(); }
     if (v.G && v.G.ph === 'over' && active && mySeat(v) >= 0 && v.seats[1].k !== 'loc') { const G = v.G, my = mySeat(v); Stats.add('tabla', [v.code, G.mode, G.no, G.sc, G.b.p, G.rolls], G.sc[my] > G.sc[1 - my] ? 'w' : 'l', Talk.real(v.seats) ? 'people' : me.level); }
-    if (v.G && v.G.v !== turnV) { turnV = v.G.v; turnAt = Date.now() - (+v.t || 0); } draw(true); if (active && S.at === 'game' && prev && prev.G && v.G) effects(prev.G, v.G); prev = v; tick(); if (active) Talk.show(v.code || 'tabla', v.talk, host ? 'me' : uid, { send, phr: Talk.PHR }); }
+    if (v.G && v.G.v !== turnV) { turnV = v.G.v; turnAt = Date.now() - (+v.t || 0); } draw(true); if (active && S.at === 'game' && prev && prev.G && v.G) effects(prev.G, v.G); prev = v; tick(); if (active && dlg.open && dlgFor.startsWith('give')) giveUp(); if (active) Talk.show(v.code || 'tabla', v.talk, host ? 'me' : uid, { send, phr: Talk.PHR }); hurry(); }
   /** Последните секунди за ход, само онлайн. */
   function tick() {
     const e = document.getElementById('tick'), G = view && view.G; if (!e || !G) return;
@@ -324,24 +345,37 @@
     beat = left;
   }
   setInterval(() => { if (active) tick(); }, 500);
+  /** Нанася само разликите: елементът под пръста остава същият, иначе телефонът може да изпусне докосването. */
+  function patch(a, b) {
+    if (a.nodeName !== b.nodeName || a.childNodes.length !== b.childNodes.length) return a.replaceWith(b);
+    if (a.nodeType !== 1) { if (a.data !== b.data) a.data = b.data; return; }
+    for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+    for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+    const kids = [...b.childNodes]; [...a.childNodes].forEach((c, i) => patch(c, kids[i]));
+  }
   let last = '', dlgFor = '', late = 0;
   function draw(moved) {
     if (!active) return;
+    if (held && (S.at !== 'game' || !view || !view.G)) gone();
     let html;
     if (S.at === 'home') html = home();
     else if (S.at === 'wait') html = wait();
     else if (!view) html = (S.t = 'Чакам масата…', wait());
     else if (mySeat(view) < 0) html = (S.t = view.G || view.seats.every(s => s.k !== 'free') ? 'Масата е пълна.' : 'Сядаш на масата…', wait());
     else html = view.G ? table(view) : lobby(view);
-    if (html !== last) {
+    if (html !== last && held) {
+      const t = document.createElement('template'); t.innerHTML = last = html; patch(app.firstElementChild, t.content.firstElementChild);
+      if (held.on) aim();
+    } else if (html !== last) {
       const f = document.activeElement, key = f && f.dataset && f.dataset.do ? `[data-do="${f.dataset.do}"]${f.dataset.x ? `[data-x="${f.dataset.x}"]` : ''}` : null;
       const keep = ['name', 'code'].map(i => [i, document.getElementById(i)]).filter(x => x[1]).map(([i, e]) => [i, e.value, e === f]);
       const old = moved && view && view.G ? spots() : null;
       app.innerHTML = last = html;
       keep.forEach(([i, val, foc]) => { const e = document.getElementById(i); if (e && !(i === 'code' && !val)) { e.value = val; if (foc) e.focus(); } });
       if (key) app.querySelector(key)?.focus({ preventScroll: true });
-      if (old) glide(old);
+      if (old) { if (land) old[land.at] = land; glide(old); }
     }
+    land = null;
     results();
   }
 
@@ -357,7 +391,9 @@
     if (dlgFor === tag) return;
     const w = r.w, nm = i => esc(name(view, i)), win = over ? G.sc[0] > G.sc[1] ? 0 : 1 : w;
     const head = win < 0 ? 'Равенство' : duo ? `${nm(win)} печели${over ? ' срещата' : ''}!` : win === my ? over ? 'Спечели срещата!' : 'Победа!' : over ? 'Загуби срещата' : 'Загуба';
-    const you = w === my && !duo, why = r.kind === 'draw' ? 'И двата начални пула са затапени. По 1 точка за двамата.'
+    const you = w === my && !duo, why = r.kind === 'lock' ? 'Никой от двамата не може да мърда повече. Играта не носи точки.'
+      : r.kind === 'give' ? `${w === my || duo ? nm(1 - w) + ' се предаде' : 'Ти се предаде'}. ${pts(r.pts)} за ${you ? 'теб' : nm(w)}.`
+      : r.kind === 'draw' ? 'И двата начални пула са затапени. По 1 точка за двамата.'
       : r.kind === 'mother' ? `${you ? 'Затапи началния пул и печелиш' : nm(w) + ' затапи началния пул и печели'} с марс: 2 точки.`
       : r.kind === 'mars' ? `Марс: ${w === my || duo ? nm(1 - w) + ' не извади' : 'ти не извади'} нито един пул. 2 точки.` : `${you ? 'Извади' : nm(w) + ' извади'} всичките си пулове. 1 точка.`;
     const nx = G.mode === 'three' ? `Следва ${T.NAMES[T.TYPES[G.no % 3]].toLowerCase()}.` : '';
@@ -368,7 +404,13 @@
   /** Бързи копчета върху самата игра: едно докосване включва или изключва. */
   const TOG = { sound: '<path d="M4 10v6h4l6 5V5L8 10z"/><path class="w" d="M17.500 9.500a5 5 0 0 1 0 7M20.500 6.500a9.500 9.500 0 0 1 0 13"/>', buzz: '<rect x="8.500" y="4" width="9" height="18" rx="2"/><path d="M5 9v8M2 11v4M21 9v8M24 11v4"/>' };
   const tog = (k, name, on, cls = '') => `<button class="tg ${cls}" data-do="${k}" aria-pressed="${!!on}" aria-label="${name}" title="${name}"><svg viewBox="0 0 26 26" aria-hidden="true">${TOG[k]}${on ? '' : '<path class="no" d="M4 4l18 18"/>'}</svg></button>`;
-  const menu = () => open(`<h2>Меню</h2>${view.multi ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn main" data-do="close">Обратно към играта</button><button class="btn" data-do="rules">Правила</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button>${navigator.vibrate ? `<button class="btn" data-do="buzz" aria-pressed="${me.buzz}">Вибрация: ${me.buzz ? 'включена' : 'изключена'}</button>` : ''}${host ? '<button class="btn" data-do="reset">Започни отначало</button>' : ''}<button class="btn" data-do="ask">Излез от играта</button>`);
+  const menu = () => open(`<h2>Меню</h2>${view.multi ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn main" data-do="close">Обратно към играта</button><button class="btn" data-do="rules">Правила</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button>${navigator.vibrate ? `<button class="btn" data-do="buzz" aria-pressed="${me.buzz}">Вибрация: ${me.buzz ? 'включена' : 'изключена'}</button>` : ''}${playing(view.G) && mySeat(view) >= 0 ? '<button class="btn" data-do="give">Предай играта</button>' : ''}${host ? '<button class="btn" data-do="reset">Започни отначало</button>' : ''}<button class="btn" data-do="ask">Излез от играта</button>`);
+  /** Пита преди предаване. Точките се опресняват, ако противникът играе междувременно. */
+  function giveUp() {
+    const G = view && view.G; if (!playing(G)) return shut();
+    const s = actor(view), o = 1 - s, n = T.stake(G.b, s), duo = view.seats[1].k === 'loc', tag = `give${n}`; if (dlg.open && dlgFor === tag) return;
+    open(`<h2>${duo ? `${esc(name(view, s))} се предава?` : 'Да се предадеш ли?'}</h2><p><b>${esc(name(view, o))}</b> взима ${n === 2 ? '2 точки (марс)' : '1 точка'}${G.sc[o] + n >= G.target ? ' и печели срещата' : ' и започва следващата игра'}.</p><button class="btn main" data-do="close">Не, играй нататък</button><button class="btn ghost" data-do="give2">Да, предай</button>`, tag);
+  }
   const rules = () => {
     const parts = {
       tabla: `<h3>Обикновена</h3><p>Двамата играят един срещу друг. Два или повече пула на едно място са капия и противникът не може да стъпи там. Самотен пул се удря и трябва да влезе отново от началото, преди да местиш други.</p>`,
@@ -376,8 +418,8 @@
       tapa: `<h3>Тапа</h3><p>Всички пулове тръгват от началото, един срещу друг. Самотен пул не се удря, а се затапва: не може да мърда, докато тапата стои върху него. Тапата сама държи мястото.</p><p>Затапиш ли пул на началното му място, а твоите начални вече са тръгнали, печелиш веднага с марс. Ако са затапени и двата начални пула, играта е равна и всеки получава 1 точка.</p>` };
     const now = view && view.G ? view.G.b.t : me.mode, order = [now, ...T.TYPES.filter(x => x !== now)].filter(x => parts[x]);
     open(`<h2>Правила</h2><p>Докарай 15-те си пула в дома си (долу вдясно) и ги извади преди противника.</p>${order.map(x => parts[x]).join('')}
-    <h3>За всички</h3><p>Който хвърли по-голям зар, започва и играе с двата зара. После започва победителят от предишната игра.</p><p>С един пул можеш да изиграеш и двата зара: при 3 и 4 местиш общо 7. Пулът обаче стъпва и по средата, затова поне едно от двете междинни полета трябва да е свободно.</p><p>Всеки зар е отделен ход, чифтът се играе по четири пъти. Играят се колкото може повече зарове; ако става само един от двата, играе се по-големият.</p><p>Вади се, когато всички пулове са в дома. Ако зарът е по-голям от най-далечния пул, вадиш него.</p>
-    <h3>Точки</h3><p>Победа носи 1 точка. Марс, когато загубилият не е извадил нито един пул, носи 2.</p><button class="btn main" data-do="close">Затвори</button>`);
+    <h3>За всички</h3><p>Който хвърли по-голям зар, започва и играе с двата зара. После започва победителят от предишната игра.</p><p>С един пул можеш да изиграеш и двата зара: при 3 и 4 местиш общо 7. Пулът обаче стъпва и по средата, затова поне едно от двете междинни полета трябва да е свободно.</p><p>Всеки зар е отделен ход, чифтът се играе по четири пъти. Играят се колкото може повече зарове; ако става само един от двата, играе се по-големият.</p><p>Когато никой зар не може да ти даде ход, например всички врати за ударения пул са затворени, не хвърляш и редът минава. Само в гюлбарата пак се хвърля, защото чифтът минава у противника.</p><p>Вади се, когато всички пулове са в дома. Ако зарът е по-голям от най-далечния пул, вадиш него.</p>
+    <h3>Точки</h3><p>Победа носи 1 точка. Марс, когато загубилият не е извадил нито един пул, носи 2.</p><p>Можеш да предадеш играта по всяко време с флагчето до точките ти. Противникът взима 1 точка, или 2, ако вече вади пулове, а ти още не си, или ако е затапил началния ти пул.</p><button class="btn main" data-do="close">Затвори</button>`);
   };
   function toast(t) { document.querySelector('.toast')?.remove(); const e = document.createElement('div'); e.className = 'toast'; e.setAttribute('role', 'status'); e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 2500); }
 
@@ -412,6 +454,85 @@
     if (me.sound) Fx.play('wrong'); if (me.buzz) Fx.buzz('wrong');
     if (!still()) e.animate([0, -3, 3, -2, 0].map(x => ({ translate: x + 'px 0' })), 280);
   }
+  // ================= влачене =================
+  const cell = id => app.querySelector(`[data-id="${id}"]`), placeOf = i => String(spot(view.G.b.t, mySeat(view), actor(view), i));
+  /** Пулът, който може да се вдигне оттук, или null. Както при докосване, малко встрани също става. */
+  function under(e, board) {
+    const { src } = choices(view), pt = e.target.closest('.pt'); if (pt) return src.find(i => placeOf(i) === pt.dataset.x) ?? null;
+    if (alien(e.clientX, e.clientY) || stuckWhy(e.clientX, e.clientY)) return null;
+    const box = board.getBoundingClientRect(), up = e.clientY < box.top + box.height / 2; let best = null, min = box.width / 14 * .8;
+    for (const i of src) { const p = cell(placeOf(i)), r = p.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - e.clientX); if (p.classList.contains('up') === up && d < min) { min = d; best = i; } }
+    return best;
+  }
+  /** Пръстът тръгна: пулът се отлепя от дъската. Рисува се извън #app, затова новите състояния не го пипат. */
+  function lift(h) {
+    skip = true;
+    if (h.src === null) {
+      held = null; const foe = alien(h.x, h.y), t = foe ? '' : stuckWhy(h.x, h.y);
+      if (foe) wrong(foe); else if (t) toast(t); else skip = false;
+      return false;
+    }
+    h.on = true; h.at = placeOf(h.src); h.was = sel; sel = h.src;
+    const top = cell(h.at).lastElementChild, r = top.getBoundingClientRect(); h.c = top.offsetWidth;
+    h.el = document.createElement('i'); h.el.className = `ck c${view.G.turn} drag ${h.touch ? 'far' : ''}`; h.el.setAttribute('aria-hidden', 'true'); h.el.style.setProperty('--c', h.c + 'px'); document.body.append(h.el);
+    try { app.setPointerCapture(h.id); } catch {}
+    if (me.sound) Fx.play('pick');
+    draw(); move(h);
+    if (!still()) h.el.animate([{ transform: `translate(${r.left + r.width / 2 - h.gx}px,${r.top + r.height / 2 - h.gy}px)` }, { transform: 'none' }], { duration: 110, easing: 'ease-out' });
+    return true;
+  }
+  /** Под пръст пулът се държи малко по-високо, за да се вижда. */
+  function move(h) { h.gx = h.cx; h.gy = h.cy - (h.touch ? h.c / 2 + 30 : 0); h.el.style.translate = `${h.gx - h.c / 2}px ${h.gy - h.c / 2}px`; aim(); }
+  /** Позволеното поле под влачения пул: първо точно под него или под пръста, после съвсем близо. */
+  function goal(h) {
+    const { to } = choices(view), box = app.querySelector('.board').getBoundingClientRect(), col = box.width / 14;
+    const far = (r, x, y) => [Math.max(r.left - x, x - r.right, 0), Math.max(r.top - y, y - r.bottom, 0)];
+    if (!far(cell(h.at).getBoundingClientRect(), h.gx, h.gy).some(Boolean)) return null;
+    // Изваждането приема целия десен край, и извън дъската.
+    const all = Object.keys(to).map(i => { const e = cell(placeOf(+i)), r = e.getBoundingClientRect(); return { e, path: to[i], r: +i ? r : { left: r.left, right: Infinity, top: box.top, bottom: box.bottom } }; });
+    const near = (x, y, dx, dy) => all.map(z => [z, ...far(z.r, x, y)]).filter(q => q[1] <= dx && q[2] <= dy).sort((a, b) => a[1] + a[2] - b[1] - b[2])[0]?.[0];
+    return near(h.gx, h.gy, 0, 0) || near(h.cx, h.cy, 0, 0) || near(h.gx, h.gy, col * .45, 40) || near(h.cx, h.cy, col * .45, 40) || null;
+  }
+  function aim() { const g = held.back || held.sent ? null : goal(held); app.querySelectorAll('.aim').forEach(e => { if (!g || e !== g.e) e.classList.remove('aim'); }); if (g) g.e.classList.add('aim'); }
+  /** Връща пула на мястото му. keep: пуснат е върху своето поле и остава избран. */
+  function back(h, keep) {
+    clearTimeout(h.t); h.sent = false; h.back = true; if (selV === h.v) sel = keep ? h.src : h.was; draw();
+    const e = app.querySelector('.ck.held'); if (!e || still()) return gone();
+    const r = e.getBoundingClientRect(), a = h.el.animate({ translate: `${r.left + r.width / 2 - h.c / 2}px ${r.top + r.height / 2 - h.c / 2}px`, scale: 1 }, { duration: 200, easing: 'ease-out', fill: 'forwards' });
+    a.onfinish = () => { if (held === h) gone(); };
+  }
+  /** Маха влачения пул, без да прерисува: под пръста може вече да започва ново докосване. */
+  function gone() {
+    const h = held; held = null; if (!h) return; clearTimeout(h.t); if (h.el) h.el.remove();
+    app.querySelectorAll('.held').forEach(e => e.classList.remove('held')); last = last.replace('held" style', '" style');
+  }
+  // Иначе телефонът смята влаченето за замах и изпуска докосване веднага след него. Слуша само докато таблата е отворена.
+  const calm = e => { if (held && held.on && e.cancelable) e.preventDefault(); };
+  document.addEventListener('pointerdown', e => {
+    if (!e.isPrimary) return; skip = false;
+    if (!active || e.button || dlg.open || S.at !== 'game' || !view || !view.G || !e.target.closest) return;
+    const board = e.target.closest('[data-board]'); if (!board || (held && held.sent)) return;
+    gone();
+    held = { id: e.pointerId, x: e.clientX, y: e.clientY, v: view.G.v, src: under(e, board), touch: e.pointerType === 'touch' };
+  });
+  document.addEventListener('pointermove', e => {
+    const h = held; if (!h || h.id !== e.pointerId || h.sent || h.back) return;
+    if (e.pointerType === 'mouse' && !e.buttons) return h.on ? back(h) : gone(); // бутонът е пуснат извън прозореца
+    h.cx = e.clientX; h.cy = e.clientY;
+    if (h.on) move(h); else if (Math.hypot(h.cx - h.x, h.cy - h.y) >= 8) lift(h);
+  });
+  document.addEventListener('pointerup', e => {
+    const h = held; if (!h || h.id !== e.pointerId || h.sent || h.back) return;
+    if (!h.on) return gone();
+    h.cx = e.clientX; h.cy = e.clientY; move(h);
+    const g = goal(h), r = cell(h.at).getBoundingClientRect();
+    if (!g) return back(h, h.cx >= r.left && h.cx <= r.right && h.cy >= r.top && h.cy <= r.bottom);
+    // Гостът чака отговора на домакина с пула на новото място; без отговор пулът се връща.
+    h.sent = true; h.t = setTimeout(() => { if (held === h) back(h); }, 2500);
+    send({ k: 'mv', x: g.path, v: h.v });
+  });
+  document.addEventListener('pointercancel', e => { const h = held; if (h && h.id === e.pointerId && !h.sent && !h.back) h.on ? back(h) : gone(); });
+
   const flip = k => { if (!dlg.open) return draw(); menu(); dlg.querySelector(`[data-do=${k}]`)?.focus(); };
   const setOpt = (k, x) => { me[k] = x; store.set(k, x); draw(); };
   const url = () => location.href.split('#')[0] + '#tabla-' + view.code;
@@ -426,7 +547,10 @@
     resume() { const s = store.get('save', null); if (!s) return draw(); Hub.rename(s.seats); if (s.multi) return openTable(s); host = new Host(false, s.seats, s.G, '', s.opt); S = { at: 'game' }; host.changed(); },
     mode: x => setOpt('mode', x), target: x => setOpt('target', +x), level: x => setOpt('level', x),
     start: () => host.start(), again: () => { shut(); host.start(); }, more: () => send({ k: 'more' }),
-    roll: () => send({ k: 'roll', v: view.G.v }), undo: () => send({ k: 'undo', v: view.G.v }), done: () => send({ k: 'done', v: view.G.v }),
+    roll: () => send({ k: 'roll', v: view.G.v }), undo() { clearTimeout(quickT); send({ k: 'undo', v: view.G.v }); },
+    quick() { me.quick = !me.quick; store.set('quick', me.quick); draw(); hurry(); },
+    done: () => send({ k: 'done', v: view.G.v }),
+    give: giveUp, give2() { const no = view.G.no; shut(); send({ k: 'give', no }); },
     next: () => send({ k: 'next', no: view.G.no }),
     close() { shut(); draw(); },
     reset: () => open(`<h2>Отначало?</h2><p>Точките се нулират и пуловете се нареждат наново.${view.multi ? ' Това важи за всички на масата.' : ''}</p><button class="btn main" data-do="close">Не, играй нататък</button><button class="btn ghost" data-do="reset2">Да, отначало</button>`),
@@ -437,6 +561,7 @@
   document.addEventListener('click', e => {
     if (!active) return;
     if (me.sound) Fx.unlock();
+    if (skip && e.detail) { skip = false; return; } // щракването след влачене
     const b = e.target.closest('[data-do]'); if (b) { if (!b.disabled) DO[b.dataset.do](b.dataset.x); return; }
     // Позициите са тесни на телефон: докосване малко встрани хваща най-близката възможна.
     const board = e.target.closest('[data-board]'); if (!board) return;
@@ -454,14 +579,14 @@
   Net.watchTables('tabla', t => { tables = t; if (S.at === 'home') draw(); });
   Hub.register('tabla', {
     /** arg: код на маса от линк за покана. */
-    mount(arg) { active = true; last = ''; if (arg && S.at === 'home') { joinCode = arg; invited = true; } draw(); },
+    mount(arg) { active = true; app.addEventListener('touchmove', calm, { passive: false }); last = ''; if (arg && S.at === 'home') { joinCode = arg; invited = true; } draw(); },
     /** Връща false, ако тече игра: тогава първо пита играча. */
     unmount() {
       // Игра без приятели: излиза веднага, а запазеното остава и главната показва „Продължи“.
       if (S.at === 'game' && view && host && !view.multi) { host.close(); host = view = prev = null; S = { at: 'home' }; }
       if (S.at === 'game' && view) { if (!dlg.open || !dlgFor.startsWith('res')) DO.ask(); return false; }
       if (S.at === 'wait') leave();
-      active = false; shut(); Fx.clear(); S = { at: 'home' }; return true;
+      active = false; app.removeEventListener('touchmove', calm); gone(); clearTimeout(quickT); shut(); Fx.clear(); S = { at: 'home' }; return true;
     }
   });
 })();

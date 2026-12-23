@@ -90,7 +90,7 @@ test('звуци и ефекти: какво се е случило между �
   const X = game(mk('tabla', { 25: 1, 6: 14 }, { 6: 2, 5: 13 }), [6, 5], { ph: 'roll', by: 1, rn: 7 }), Y = snap(X); T.roll(X, 0, [6, 5]); assert.deepEqual(ks(Y, X), ['roll', 'stuck']);
 });
 test('цели срещи между ботове; силният бие лесния', () => {
-  const N = +process.env.GAMES || 6; let slow = 0;
+  const N = +process.env.GAMES || 6, ROLLS = [1, 2, 3, 4, 5, 6].flatMap(i => [1, 2, 3, 4, 5, 6].filter(j => j >= i).map(j => i === j ? [i, i, i, i] : [i, j])); let slow = 0, skips = 0;
   for (const mode of [...T.TYPES, 'three']) {
     let pts = [0, 0], turns = 0, xfer = 0;
     for (let g = 0; g < N; g++) {
@@ -98,7 +98,7 @@ test('цели срещи между ботове; силният бие лес�
       for (let i = 0; G.ph !== 'over'; i++) {
         assert.ok(i < 20000);
         for (const s of [0, 1]) { assert.equal(G.b.p[s].reduce((a, c) => a + c), 15); assert.ok(Math.min(...G.b.p[s]) >= 0); }
-        if (G.ph === 'open') T.begin(G); else if (G.ph === 'roll') { turns++; T.roll(G, G.turn); } else if (G.ph === 'result') T.next(G);
+        if (G.ph === 'open') T.begin(G); else if (G.ph === 'roll') { turns++; const none = ROLLS.every(d => !T.moves(G.b, G.turn, d).length); assert.equal(T.shut(G.b, G.turn), none); if (G.shut) { skips++; assert.ok(none && mode !== 'gul'); assert.ok(!T.roll(G, G.turn)); assert.ok(T.skip(G, G.turn)); } else { assert.ok(!T.skip(G, G.turn)); T.roll(G, G.turn); } } else if (G.ph === 'result') T.next(G);
         else if (G.stuck) { T.done(G, G.turn); if (G.xfer) xfer++; }
         else { const t0 = performance.now(), p = Bot.choose(G, G.turn ? 'easy' : 'hard'); slow = Math.max(slow, performance.now() - t0); for (const [f, d] of p) assert.ok(T.step(G, G.turn, f, d)); }
       }
@@ -107,7 +107,30 @@ test('цели срещи между ботове; силният бие лес�
     console.log(`${mode}: силен ${pts[0]} – лесен ${pts[1]}, хвърляния на среща ${(turns / N).toFixed(0)}, доигравания ${xfer}`);
     if (mode !== "gul") assert.ok(pts[0] > pts[1]);
   }
-  console.log('най-бавен ход', slow.toFixed(0), 'ms');
+  console.log('най-бавен ход', slow.toFixed(0), 'ms, пропуснати хвърляния', skips);
+});
+
+test('затворени врати: редът минава без хвърляне', () => {
+  const home = { 1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 6: 3, 8: 2 }, b = mk('tabla', { 25: 1, 6: 14 }, home), end = (x, o) => { const G = game(x, [6, 5], { turn: 1, stuck: true, ...o }); assert.ok(T.done(G, 1)); return G; };
+  assert.ok(T.shut(b, 0)); assert.ok(!T.shut(b, 1)); assert.ok(!T.shut(T.board('tabla'), 0));
+  const G = end(b), v = G.v; assert.deepEqual([G.ph, G.turn, G.shut], ['roll', 0, true]); assert.ok(!T.roll(G, 0)); assert.ok(!T.skip(G, 1)); assert.equal(G.v, v);
+  assert.ok(T.skip(G, 0)); assert.deepEqual([G.ph, G.turn, G.shut, G.rolls[0]], ['roll', 1, false, 6]); assert.ok(!T.skip(G, 1)); assert.ok(T.roll(G, 1, [6, 1]));
+  // Една отворена врата стига, за да се хвърля.
+  assert.ok(!end(mk('tabla', { 25: 1, 6: 14 }, { ...home, 3: 1, 8: 3 })).shut);
+  // Шест капии пред самотен пул, без ударен: пак няма ход.
+  assert.ok(T.shut(mk('tabla', { 24: 1, 0: 14 }, { 7: 2, 2: 2, 3: 2, 4: 2, 5: 2, 6: 2, 1: 0, 9: 3 }), 0));
+  // При гюлбара се хвърля винаги: чифтът минава у другия.
+  const g = mk('gul', { 24: 15 }, { 11: 1, 10: 1, 9: 1, 8: 1, 7: 1, 6: 1, 5: 9 }); assert.ok(T.shut(g, 0)); assert.ok(!end(g).shut);
+  // И двамата затворени: играта е равна без точки и не се върти безкрайно.
+  const X = end(mk('tabla', { 25: 3, 1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 6: 2 }, { 25: 3, 1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 6: 2 })); assert.deepEqual([X.ph, X.res.kind, X.sc.join()], ['result', 'lock', '0,0']); assert.ok(T.next(X)); assert.equal(X.ph, 'open');
+  const S = JSON.parse(JSON.stringify(end(b))), P = { ...S, turn: 1, ph: 'move', shut: false, v: S.v - 1 }; assert.deepEqual(Fx.events(P, S, 0).map(e => e.k), ['stuck']); assert.deepEqual(Fx.events(S, S, 0), []);
+});
+test('предаване: 1 точка, 2 при марс; и когато не си на ход', () => {
+  const G = T.create('tabla', 3); G.first = 0; T.give(G, 1); assert.deepEqual([G.ph, G.sc.join(), G.res.kind, G.res.w, G.first], ['result', '1,0', 'give', 0, 0]); assert.ok(!T.give(G, 0));
+  T.next(G); assert.equal(G.turn, 0); T.roll(G, 0, [3, 1]); assert.ok(T.give(G, 1)); assert.equal(G.sc.join(), '2,0'); T.next(G); T.give(G, 0); T.next(G); T.give(G, 1); assert.deepEqual([G.ph, G.sc.join()], ['over', '3,1']); assert.ok(!T.give(G, 5));
+  const n = (t, a, b, z0, z1, s = 0) => T.stake(mk(t, a, b, z0, z1), s);
+  assert.equal(n('tabla', { 6: 15 }, { 1: 14, 0: 1 }), 2); assert.equal(n('tabla', { 6: 14, 0: 1 }, { 1: 14, 0: 1 }), 1); assert.equal(n('gul', { 6: 15 }, { 1: 15 }), 1);
+  assert.equal(n('tapa', { 24: 1, 5: 14 }, { 24: 1, 1: 14 }, [24]), 2); assert.equal(n('tapa', { 24: 1, 5: 14 }, { 24: 1, 1: 14 }, [24], [], 1), 1);
 });
 
 test('един пул с двата зара: 3 и 4 стигат до 7, но само през свободно поле; иначе се казва защо', () => {

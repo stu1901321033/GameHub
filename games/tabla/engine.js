@@ -84,6 +84,9 @@
     return out;
   }
 
+  /** Нито едно от 21-те хвърляния не дава ход на s: щом никой единичен зар не става, не става и двойка. */
+  const shut = (b, s) => [1, 2, 3, 4, 5, 6].every(d => !singles(b, s, d).length);
+
   /** Свърши ли играта след ход на s: null или { w, pts, kind }. */
   function verdict(b, s) {
     const o = 1 - s;
@@ -106,7 +109,7 @@
   function deal(G) {
     G.no++; G.v++;
     G.b = board(G.mode === 'three' ? TYPES[(G.no - 1) % 3] : G.mode);
-    Object.assign(G, { rolls: [0, 0], dice: [], left: [], steps: [], undo: [], xfer: false, stuck: false, note: '', res: null, rn: (G.rn || 0) + 1 });
+    Object.assign(G, { rolls: [0, 0], dice: [], left: [], steps: [], undo: [], xfer: false, stuck: false, shut: false, note: '', res: null, rn: (G.rn || 0) + 1 });
     if (G.first >= 0) { G.turn = G.first; G.ph = 'roll'; return; }
     let a, c; do { a = die(); c = die(); } while (a === c);
     G.dice = [a, c]; G.turn = a > c ? 0 : 1; G.ph = 'open';
@@ -122,7 +125,7 @@
     return out;
   }
   function roll(G, s, dice) {
-    if (G.ph !== 'roll' || G.turn !== s) return false;
+    if (G.ph !== 'roll' || G.turn !== s || G.shut) return false;
     const [a, c] = dice || [die(), die()];
     G.v++; G.rn++; G.rolls[s]++; G.dice = [a, c]; G.xfer = false; G.note = '';
     setLeft(G, expand(G.b.t, a, c, G.rolls[s])); return true;
@@ -151,10 +154,28 @@
       if (moves(G.b, G.turn, rest).length) { G.xfer = true; setLeft(G, rest); return true; }
       G.note = 'both';
     }
-    G.ph = 'roll'; G.left = []; return true;
+    pass(G); return true;
+  }
+  /** Ред е на G.turn да хвърля. Ако никой зар не му дава ход, хвърлянето се пропуска; ако и двамата са така, играта е замръзнала и се играе нова.
+      При гюлбара се хвърля винаги: неизиграният чифт минава у противника. */
+  function pass(G) {
+    G.ph = 'roll'; G.left = []; G.shut = G.b.t !== 'gul' && shut(G.b, G.turn);
+    if (G.shut && shut(G.b, 1 - G.turn)) finish(G, { w: -1, pts: 0, kind: 'lock' });
+  }
+  /** Пропуска хвърлянето, когато G.shut. */
+  function skip(G, s) {
+    if (G.ph !== 'roll' || G.turn !== s || !G.shut) return false;
+    G.v++; G.rolls[s]++; G.turn = 1 - s; G.note = ''; pass(G); return true;
+  }
+  /** Колко точки губи s, ако се предаде сега: марс, когато още не е извадил пул, а другият вече вади, или началният му пул е затапен. */
+  const stake = (b, s) => (!b.p[s][0] && b.p[1 - s][0]) || (b.z[s][24] && !b.z[1 - s][24]) ? 2 : 1;
+  /** s се предава. Може и когато не е на ход. */
+  function give(G, s) {
+    if (!['open', 'roll', 'move'].includes(G.ph) || (s !== 0 && s !== 1)) return false;
+    G.v++; finish(G, { w: 1 - s, pts: stake(G.b, s), kind: 'give' }); return true;
   }
   function finish(G, e) {
-    G.res = e; G.undo = []; G.stuck = false;
+    G.res = e; G.undo = []; G.stuck = G.shut = false;
     if (e.w < 0) { G.sc[0] += e.pts; G.sc[1] += e.pts; } else G.sc[e.w] += e.pts;
     G.first = e.w; // победителят започва следващата; при равенство се хвърля наново
     G.ph = Math.max(...G.sc) >= G.target && G.sc[0] !== G.sc[1] ? 'over' : 'result';
@@ -193,6 +214,6 @@
     return left.length === 2 && x !== y && f > 0 && open(b, s, f) && !open(b, s, i - x) && !open(b, s, i - y);
   }
 
-  root.Tabla = { TYPES, TARGETS, NAMES, why, gap, opp, board, copy, key, pips, singles, apply, moves, run, expand, verdict, create, begin, roll, step, undo, done, next, targets };
+  root.Tabla = { TYPES, TARGETS, NAMES, why, gap, opp, board, copy, key, pips, singles, apply, moves, run, expand, verdict, create, begin, roll, step, undo, done, shut, skip, stake, give, next, targets };
   if (typeof module !== 'undefined') module.exports = root.Tabla;
 })(typeof window !== 'undefined' ? window : globalThis);

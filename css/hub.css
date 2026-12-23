@@ -80,5 +80,5 @@ body.talk-on #app{height:calc(100% - var(--dock,0px))}
 
 /* Случаен прякор */
 .nickbox{position:relative}.shelf .nickbox{width:min(100%,300px);margin:0 auto 8px}.shelf .nickbox .nick{margin-bottom:0}.nickbox input{padding-inline:52px!important}.panel .nickbox input{padding-left:14px!important}
-.dice{position:absolute;right:3px;bottom:3px;width:44px;height:44px;padding:0;border:0;border-radius:4px;display:grid;place-items:center;background:none;color:inherit;cursor:pointer}.panel .dice{color:#17121b}.shelf .dice{color:#dba84a;z-index:1}.dice svg{width:27px;height:27px}.dice:active svg{transform:rotate(90deg)}.dice:focus-visible{outline:3px solid #dba84a;outline-offset:-1px}
-@media(prefers-reduced-motion:no-preference){.dice svg{transition:transform .2s}}
+.luckb{position:absolute;right:3px;bottom:3px;width:44px;height:44px;padding:0;border:0;border-radius:4px;display:grid;place-items:center;background:none;color:inherit;cursor:pointer}.panel .luckb{color:#17121b}.shelf .luckb{color:#dba84a;z-index:1}.luckb svg{width:27px;height:27px}.luckb:active svg{transform:rotate(90deg)}.luckb:focus-visible{outline:3px solid #dba84a;outline-offset:-1px}
+@media(prefers-reduced-motion:no-preference){.luckb svg{transition:transform .2s}}

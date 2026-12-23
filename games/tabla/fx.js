@@ -15,7 +15,9 @@
       G.steps.slice(P.steps.length).forEach(([from, to, ev], i) => { end = LAND + i * NEXT; add(ev || (to ? 'move' : 'off'), end, { by: G.by, to, n: G.b.p[G.by][0] }); });
     } else if (same && G.ph === 'move' && P.ph === 'move' && G.steps.length < P.steps.length) add('undo');
     if (G.ph === 'move' && G.stuck && !G.steps.length && !(same && P.stuck && !P.steps.length)) add('stuck', end + 150);
-    const mine = g => g.turn === me && (g.ph === 'roll' || (g.ph === 'move' && g.xfer));
+    const barred = g => g.ph === 'roll' && !!g.shut;
+    if (barred(G) && !(barred(P) && P.v === G.v)) add('stuck', end + 150);
+    const mine = g => g.turn === me && !barred(g) && (g.ph === 'roll' || (g.ph === 'move' && g.xfer));
     if (mine(G) && !(mine(P) && P.no === G.no)) add('turn', end + 100);
     if (ended(G) && !ended(P)) { const w = G.res.w; add(w < 0 ? 'draw' : me < 0 || w === me ? 'win' : 'lose', end + 250, { mars: G.res.pts === 2, over: G.ph === 'over' }); }
     return out;
