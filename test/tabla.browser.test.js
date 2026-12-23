@@ -204,14 +204,14 @@ const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css' }, FF =
     await pull(d, 17, await col(d, 20)); assert.equal(await d.locator('.pt[data-x="20"] .ck.c1').count(), 1); await dc.close();
     console.log('влачене с пръст ок');
   }
-  // Втората мрежа се тегли чак срещу силния бот при гюлбара и тапа; без нея ботът пак играе. Процесорът е забавен 4 пъти, като на телефон.
+  // Втората мрежа се тегли чак срещу силния бот при тапа; без нея ботът пак играе. Процесорът е забавен 4 пъти, като на телефон.
   for (const gone of [false, true]) {
     const c = await ctx(phone), asks = []; await c.route('**/nets2.js', r => { asks.push(1); return gone ? r.abort() : r.continue(); });
     const p = await page(c), cdp = await c.newCDPSession(p); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     const play = (mode, level) => p.evaluate(([mode, level]) => { const G = Tabla.create(mode, 1), ts = []; while (G.ph !== 'over' && ts.length < 40) { if (G.ph === 'open') Tabla.begin(G); else if (G.ph === 'roll') G.shut ? Tabla.skip(G, G.turn) : Tabla.roll(G, G.turn); else if (G.ph === 'result') Tabla.next(G); else if (G.stuck) Tabla.done(G, G.turn); else { const t = performance.now(), l = TablaBot.choose(G, level); ts.push(performance.now() - t); for (const [f, d] of l) if (!Tabla.step(G, G.turn, f, d)) throw Error('непозволен ход'); } } ts.sort((a, b) => a - b); return ts.map(Math.round); }, [mode, level]);
-    await play('gul', 'mid'); await play('tabla', 'hard'); await p.waitForTimeout(300); assert.equal(asks.length, 0);
+    await play('tapa', 'mid'); await play('gul', 'hard'); await p.waitForTimeout(300); assert.equal(asks.length, 0);
     await play('tapa', 'hard'); await p.waitForTimeout(1000); assert.equal(asks.length, 1); assert.equal(await p.evaluate(() => !!window.TablaNets2), !gone);
-    for (const mode of ['gul', 'tapa']) { const t = await play(mode, 'hard'); console.log(gone ? 'без втората мрежа' : 'с втората мрежа', mode, 'мисли ms: средно', t[t.length >> 1], 'най-много', t.at(-1)); assert.ok(t.at(-1) < 2500); }
+    for (const mode of ['tabla', 'gul', 'tapa']) { const t = await play(mode, 'hard'); console.log(gone ? 'без втората мрежа' : 'с втората мрежа', mode, 'мисли ms: средно', t[t.length >> 1], 'най-много', t.at(-1)); assert.ok(t.at(-1) < 2500); }
     await c.close();
   }
   assert.deepEqual(errs, []); console.log('без грешки в страницата'); process.exit(0);

@@ -2,7 +2,7 @@
    мрежата от nets.js оценява най-високо. Мрежата е обучена с train.c в игри срещу себе си. */
 (function (root) {
   const T = root.Tabla || require('./engine.js'), NETS = root.TablaNets || require('./nets.js');
-  // Втора мрежа за гюлбара и тапа (виж README.md). Силният бот взима средното от двете оценки.
+  // Втора мрежа за тапа (виж README.md). Силният бот взима средното от двете оценки.
   // Файлът се тегли чак когато потрябва; докато го няма, ботът играе само с нашата мрежа.
   let asked = false;
   function more() {
@@ -22,7 +22,7 @@
   }
   /** Чуждата мрежа: мащаби на редовете, b[128], v[3][128], c[3] като float32, после редовете като int8. */
   function net2(t) {
-    if (t === 'tabla') return null;
+    if (t !== 'tapa') return null;
     const id = t + 2; if (ready[id]) return ready[id];
     const g = more(); if (!g) return null;
     const [n, s] = g[t], u = bytes(s), H = 128, f = new Float32Array(u.buffer, 0, n + H * 4 + 3), q = new Int8Array(u.buffer, f.length * 4), w = new Float32Array(n * H);
@@ -73,7 +73,7 @@
     }
     run(N); return 2 * y[0] - 1 + y[1] - y[2];
   }
-  /** Колко от 36-те хвърляния на s затапват сам пул на другия (само при тапа). */
+  /** Колко от 36-те хвърляния на s затапват сам пул на другия. */
   function hits(f, O, s) {
     const P = s * 26, E = 26 - P; let spot = 0, open = 0, can = 0, r = 0;
     for (let i = 1; i <= 24; i++) { const n = f[E + O[i]], bit = 1 << i; if (f[52 + P + i]) continue; if (f[P + i]) can |= bit; if (n < 2) { open |= bit; if (n && !f[52 + E + O[i]]) spot |= bit; } }
@@ -85,8 +85,8 @@
     return r;
   }
   /** Мрежата на BackgammonGameEngine: същата оценка, но входът ѝ е от страната на този, който ще хвърля. */
-  function other(f, t, rolls, s, N) {
-    const x = N.x, O = OPP[t], me = 1 - s, tapa = t === 'tapa', pip = [0, 0]; x.fill(0);
+  function other(f, t, s, N) {
+    const x = N.x, O = OPP[t], me = 1 - s, pip = [0, 0]; x.fill(0);
     for (let h = 0; h < 2; h++) {
       const q = h ? s : me, P = q * 26; let pin = 0;
       for (let i = 1; i <= 24; i++) {
@@ -94,16 +94,15 @@
         x[j] = 1; if (n > 1) x[j + 1] = 1; if (n > 2) x[j + 2] = 1; if (n > 3) x[j + 3] = (n - 3) / 2;
         if (f[52 + P + i]) { pin = 1; x[192 + h * 24 + (h ? O[i] : i) - 1] = 1; }
       }
-      x[242 + h] = f[P] / 15; x[244 + h] = pip[h] / 200; x[247 + h] = t === 'gul' && rolls[q] > 2 ? 1 : 0;
-      if (!tapa) continue;
+      x[242 + h] = f[P] / 15; x[244 + h] = pip[h] / 200;
       let l = 0, k = 0; for (let i = 1; i <= 24; i++) { k = made(f, false, O, q, i) ? k + 1 : 0; if (k > l) l = k; }
       x[250 + h] = f[P + 24] === 1 && !f[76 + P] ? 1 : 0; x[252 + h] = f[P + 24] ? 0 : 1; x[254 + h] = pin; x[256 + h] = hits(f, O, q) / 36; x[258 + h] = Math.min(l, 6) / 6;
     }
     x[246] = (pip[1] - pip[0]) / 100;
-    if (tapa) { let i = 24, j = 24; while (i && !f[me * 26 + i]) i--; while (j && !f[s * 26 + j]) j--; x[249] = i > (j ? 25 - j : 25) ? 1 : 0; } else x[249] = 1;
+    let i = 24, j = 24; while (i && !f[me * 26 + i]) i--; while (j && !f[s * 26 + j]) j--; x[249] = i > (j ? 25 - j : 25) ? 1 : 0;
     run(N); const win = y[0]; return 1 - 2 * win - Math.min(y[1], win) + Math.min(y[2], 1 - win);
   }
-  const both = (f, t, rolls, s) => { const N = net2(t), e = own(f, t, rolls, s); return N ? (e + other(f, t, rolls, s, N)) / 2 : e; };
+  const both = (f, t, rolls, s) => { const N = net2(t), e = own(f, t, rolls, s); return N ? (e + other(f, t, s, N)) / 2 : e; };
   /** Очаквани точки за s, когато другият е на ход да хвърля: strong гледа и двете мрежи. */
   const equity = (b, rolls, s, strong) => (strong ? both : own)(flat(b), b.t, rolls, s);
 
