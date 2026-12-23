@@ -1,7 +1,7 @@
 /* След играта: статистика и „Още една“, общи за всички игри. Статистиката стои само на това устройство. */
 (function () {
   const KEY = 'gamehub.stats', dlg = document.getElementById('dlg');
-  const NAMES = { belot: 'Белот', varkolak: 'Върколак', tabla: 'Табла', santase: 'Сантасе', shah: 'Шах' }, LV = { easy: 'Лесни ботове', mid: 'Средни ботове', hard: 'Силни ботове' };
+  const NAMES = { belot: 'Белот', varkolak: 'Върколак', tabla: 'Табла', santase: 'Сантасе', shah: 'Шах' }, LV = { easy: 'Лесни ботове', mid: 'Средни ботове', hard: 'Силни ботове', top: 'Майстори' };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), num = x => Math.max(0, Math.floor(+x) || 0);
   let mem = null;
   const load = () => { if (mem) return mem; try { mem = JSON.parse(localStorage.getItem(KEY)); } catch {} return mem = mem && typeof mem === 'object' && !Array.isArray(mem) ? mem : {}; };

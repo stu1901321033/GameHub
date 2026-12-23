@@ -91,6 +91,12 @@
         if (G.ph === 'bid') B.bid(G, G.turn, Bot.chooseBid(G, G.turn, me.level));
         else B.play(G, G.turn, Bot.chooseCard(G, G.turn, me.level));
       };
+      // „Майстори“ мисли във фонова нишка, докато тече паузата преди хода. Ако не успее, играе силният.
+      if (auto && me.level === 'top' && G.ph === 'play') {
+        const no = G.no + '.' + G.v, t = G.turn; if (!this.think || this.think.no !== no) this.think = { no, p: BelotTop.card(G, t, B.legal(G.hands[t], G.trick, G.con.t, t)) };
+        const think = this.think, mine = this.timer = setTimeout(async () => { const c = await think.p; if (this.dead || this.timer !== mine || this.think !== think) return; B.play(G, t, c ?? Bot.chooseCard(G, t, 'hard')); this.changed(); }, !G.log.length ? 2500 : G.trick.length ? 800 : 1000);
+        return;
+      }
       if (auto) later(G.ph === 'bid' ? G.bids.length ? 1150 : 1950 : !G.log.length ? 2500 : G.trick.length ? 800 : 1000, move);
       else if (this.multi) {
         // Бавен играч: след TURN ходът се играе вместо него.
@@ -252,7 +258,7 @@
       <button class="btn" data-do="open">Направи маса за приятели</button>
       <div class="row"><input type="text" id="code" aria-label="Код на маса" placeholder="Код на маса" maxlength="5" autocapitalize="characters" autocomplete="off" value="${esc(joinCode)}"><button class="btn" data-do="join">Влез</button></div>
       ${tables.map(t => `<button class="btn" data-do="table" data-x="${esc(t.code)}">Седни при ${esc(clean(t.name))}</button>`).join('')}
-      <fieldset><legend>Игра до</legend>${seg('target', TARGETS, me.target)}</fieldset><fieldset><legend>Ботове</legend>${seg('level', LEVELS, me.level)}</fieldset><p><b>Маса</b></p>${cloths()}<p><b>Гръб на картите</b></p>${backs()}</div></section>`;
+      <fieldset><legend>Игра до</legend>${seg('target', TARGETS, me.target)}</fieldset><fieldset><legend>Ботове</legend>${seg('level', LEVELS, me.level)}${topNote()}</fieldset><p><b>Маса</b></p>${cloths()}<p><b>Гръб на картите</b></p>${backs()}</div></section>`;
   }
   const invite = () => `<section class="home"><div class="poster"><div class="top"><a class="link" href="#" style="margin-right:auto">Всички игри</a><button class="link" data-do="rules">Правила</button></div>
       <div style="text-align:center"><h1>Белот</h1><p style="margin-top:22px;font-weight:700;font-size:19px">Канят те на маса</p><p class="code">${esc(joinCode)}</p></div></div>
@@ -281,13 +287,14 @@
       ${Net.inClaude ? '<p class="hint">Приятелите ти отварят същата страница и пишат кода. Трябва да имат профил в Claude и да са поканени от бутона за споделяне.</p><claude-share></claude-share>'
         : `<div class="inv">${navigator.share ? '<button class="btn main" data-do="share">Покани приятели</button>' : ''}<button class="btn" data-do="copy">Копирай линк</button></div>`}</div>
       <div>${asks}<p><b>${host ? 'Кой къде сяда' : 'Избери си отбор'}</b> · ${4 - free} от 4 играчи</p><div class="seats"><h3>Отбор 1</h3><h3>Отбор 2</h3>${[0, 1, 2, 3].map(seat).join('')}</div>
-      ${host ? `<fieldset><legend>Игра до</legend>${seg('target', TARGETS, me.target)}</fieldset><fieldset><legend>Ботове</legend>${seg('level', LEVELS, me.level)}</fieldset>` : ''}
+      ${host ? `<fieldset><legend>Игра до</legend>${seg('target', TARGETS, me.target)}</fieldset><fieldset><legend>Ботове</legend>${seg('level', LEVELS, me.level)}${topNote()}</fieldset>` : ''}
       <p class="hint">${host || !+v.target ? '' : `Играе се до ${+v.target}. `}${free ? 'Празните места се заемат от ботове.' : 'Всички са тук.'} ${host ? 'Дръж играта отворена, докато играете: тя се води от твоето устройство.' : ''}</p></div>
       <div class="two" style="display:grid;grid-template-columns:1fr 1fr"><button class="btn ghost" data-do="leave">Излез</button>${host ? '<button class="btn main" data-do="start">Започни</button>' : '<p class="hint" role="status" style="align-self:center">Домакинът ще започне играта.</p>'}</div></section>`;
   }
 
   // Анонсите и белотът са по желание: кое премълчавам в това раздаване и коя карта чака отговор за белот.
-  const LEVELS = [['easy', 'Лесни'], ['mid', 'Средни'], ['hard', 'Силни']];
+  const LEVELS = [['easy', 'Лесни'], ['mid', 'Средни'], ['hard', 'Силни'], ['top', 'Майстори']];
+  const topNote = () => me.level === 'top' ? '<p class="hint">Най-силните, но не дават знаци с картите. Свалят се веднъж: 3,8 MB.</p>' : '';
   let picked = -1;                    // кого мести домакинът на масата
   let hint = null;                    // подсказка: { v, x: карта или обява, t: защо }
   let mum = { no: -1, off: [], done: [] }, askBel = null;
@@ -533,7 +540,7 @@
     score: scoreSheet, last: lastTrick,
     open: () => openTable(), join: () => join(document.getElementById('code').value), table: x => join(x),
     resume() { const s = store.get('save', null); if (!s) return draw(); Hub.rename(s.seats); if (s.multi) return openTable(s); host = new Host(false, s.seats, s.G, ''); S = { at: 'game' }; host.changed(); },
-    level(x) { me.level = x; store.set('level', x); draw(); },
+    level(x) { me.level = x; store.set('level', x); if (x === 'top') BelotTop.warm(); else BelotTop.stop(); draw(); },
     seat(x) {
       x = +x; if (!host) return send({ k: 'seat', x });
       if (picked < 0) { if (host.seats[x].k === 'free') return host.place(mySeat(view), x); picked = x; return draw(); }
@@ -571,7 +578,7 @@
   Net.watchTables('belot', t => { tables = t; if (S.at === 'home') draw(); });
   Hub.register('belot', {
     /** arg: код на маса от линк за покана. */
-    mount(arg) { active = true; last = ''; brain(); cloth(store.get('cloth', 'red')); if (arg && S.at === 'home') { joinCode = arg; invited = true; } draw(); },
+    mount(arg) { active = true; last = ''; brain(); if (me.level === 'top') BelotTop.warm(); cloth(store.get('cloth', 'red')); if (arg && S.at === 'home') { joinCode = arg; invited = true; } draw(); },
     /** Връща false, ако тече игра: тогава първо пита играча. */
     unmount() {
       // Игра без приятели: излиза веднага, а запазеното остава и главната показва „Продължи“.
