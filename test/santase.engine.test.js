@@ -5,6 +5,7 @@ const same = (a, b) => assert.deepEqual([...a].sort((x, y) => x - y), H(b).sort(
 /** Позиция: ръцете, талон (последна е откритата), коз пика. */
 const pos = (a, b, talon, o = {}) => ({ ...E.create(), hands: [H(a), H(b)], talon: H(talon), trump: 3, turn: 0, lead: 0, n: 2, tk: [1, 1], ...o });
 
+require('../games/santase/bot.js').MOST = 0; // в тестовете само гарантираните раздавания
 test('тестето е 24 карти и 120 точки', () => { assert.equal(E.DECK.length, 24); assert.equal(E.DECK.reduce((a, c) => a + E.value(c), 0), 120); });
 test('раздаване: по 6 карти, 12 в талона, козът е откритата', () => {
   const G = E.create(); assert.deepEqual([G.hands[0].length, G.hands[1].length, G.talon.length], [6, 6, 12]);
