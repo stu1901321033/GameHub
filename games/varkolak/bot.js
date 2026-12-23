@@ -5,7 +5,7 @@
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const hash = (...a) => { let h = 2166136261; for (const x of a) h = Math.imul(h ^ (x + 77), 16777619) ^ h >>> 13; return (h >>> 0) % 1000 / 1000; };
   // Три нива: колко предчувствието заглушава фактите (n), колко от чутото и видяното ботът пропуска (miss) и колко наслуки напада глутницата (wild).
-  const LEVEL = { easy: { n: 9, miss: .55, wild: 9, vote: 0, heat: .45, sure: 2.2, join: .45, lie: 1, drop: [3, 3, .6] }, mid: { n: 2.6, miss: .15, wild: 1.5, vote: 1, heat: .45, sure: 2.2, join: .45, lie: 1, drop: [3, 3, .6] }, hard: { n: 2.6, miss: 0, wild: .5, vote: 1, heat: 0, sure: 2.2, join: .45, lie: 1, drop: [1, 1, .9] } };
+  const LEVEL = { easy: { n: 9, miss: .55, wild: 9, vote: 0, heat: .45, sure: 2.2, join: .45, lie: 1, drop: [3, 3, .6] }, mid: { think: 1, n: 2, miss: .3, wild: 1.5, vote: 1, heat: .45, sure: 2.2, join: .45, lie: 1, drop: [3, 3, .6] }, hard: { think: 1, n: .5, miss: 0, wild: .5, vote: 1, heat: 0, sure: 2.2, join: .45, lie: .7, trust: .8, drop: [1, 1, .85] } };
   let Q = LEVEL.mid;
   const SEERS = ['yasnovidka', 'lovveshtitsi', 'cheren'];
   const says = (v, f) => v.log.filter(l => l.k === 'say' && (!f || f(l)));
@@ -21,8 +21,8 @@
     });
     return k;
   }
-  /** Подозрение към всеки; по-голямо = по-подозрителен. */
-  function suspect(v, p, s) {
+  /** Подозрение на лесния бот: сбор от впечатления. */
+  function gut(v, p, s) {
     const bad = evil(p.r), k = known(v, p, s), c = claims(v), S = v.pl.map((_, i) => hash(s, i, v.n) * Q.n), one = r => v.deck.filter(x => x === r).length === 1;
     const cred = i => k[i] === 1 ? -.7 : k[i] === -1 ? 1 : .5;
     if (!bad) for (const i in k) S[i] += k[i] * 20;
@@ -50,12 +50,63 @@
     });
     S[s] = -99; return S;
   }
+  /* Научено от хиляди игри между ботове: колко по-често човек избира злодей, отколкото добър, според това какъв е самият той.
+     [добър, злодей] за обвинение, доверие, „видях злодей“, „видях добър“ и глас; two: гласува ли за обвинения [добър за добър, добър за злодей, злодей за добър, злодей за злодей]. */
+  const FIT = { sus: [2.7, .06], trust: [.48, .5], bad: [25, .05], good: [.04, .05], vote: [4, 1.9], two: [.87, .96, .84, .83], seer: 1.45, other: 1.7 };
+  const bits = x => { let n = 0; for (; x; x &= x - 1) n++; return n; }, ln = Math.log;
+  let memo = null;
+  /** Вероятност всеки да е злодей. Минава през всички възможни групи злодеи и претегля всяка според казаното, гласовете и разкритите роли. */
+  function odds(v, p, s, pub) {
+    const n = v.pl.length, k = pub ? {} : known(v, p, s); if (pub) v.pl.forEach((x, i) => { if (x.r) k[i] = evil(x.r) ? 1 : -1; }); else k[s] = evil(p.r) ? 1 : -1;
+    const key = [pub ? -1 : s, v.tk, v.log.length, v.n, JSON.stringify(k), Q.miss].join(); if (memo && memo.key === key && memo.log === v.log.length) return memo.P;
+    let live = (1 << n) - 1, sure = 0; const acts = [], bias = Array(n).fill(0), c = claims(v), free = [];
+    v.log.forEach((l, z) => {
+      if (l.k === 'dead') { live &= ~(1 << l.t); return; }
+      if (l.k === 'say' && ['sus', 'trust', 'seen'].includes(l.x.k)) {
+        if (l.s !== s && hash(s, l.s, z, 7) < Q.miss) return; // пропуснато покрай ушите
+        acts.push([l.s, l.x.t, live & ~(1 << l.s), FIT[l.x.k === 'seen' ? l.x.b ? 'bad' : 'good' : l.x.k], l.x.k === 'seen' && !SEERS.includes(c[l.s]) && c[l.s] !== 'misrouz' ? .3 : 1]);
+      }
+      if (l.k === 'votes' && l.v && l.q !== 'mayor' && l.q !== 'wish') {
+        if (l.q === 'exile2') { const t = +Object.keys(l.c).sort((a, b) => l.c[b] - l.c[a])[0], acc = v.log.slice(0, z).reverse().find(x => x.k === 'defend')?.t ?? t; l.v.forEach((x, w) => { if (x > -2 && w !== acc) acts.push([w, acc, x === acc ? 1 : 0, null, 1]); }); }
+        else l.v.forEach((t, w) => { if (t >= 0 && t !== w) acts.push([w, t, live & ~(1 << w), FIT.vote, 1]); });
+      }
+    });
+    for (const i in c) {
+      if (k[i]) continue;
+      const one = v.deck.filter(x => x === c[i]).length === 1;
+      if (!v.deck.includes(c[i])) bias[i] += 4; else if (!pub && one && c[i] === p.r && !evil(p.r) && +i !== s) bias[i] += 6;
+      else if (one && v.pl.some((x, j) => j !== +i && x.r === c[i])) bias[i] += 6; else bias[i] += ln(SEERS.includes(c[i]) ? FIT.seer : FIT.other);
+    }
+    let m = v.deck.filter(evil).length;
+    for (let i = 0; i < n; i++) if (k[i] === 1) { sure |= 1 << i; m--; } else if (!k[i]) free.push(i);
+    if (!pub) p.x.forEach(([, t, a, b]) => { if (t === 'c' && !evil(p.r)) acts.push([a, b, 0, 'one', 1]); }); // Детето видя две сенки: едната е на злодей
+    const P = Array(n).fill(0); let all = 0, base = null; m = Math.max(0, Math.min(m, free.length));
+    const weigh = W => {
+      let q = 0; for (const i of free) if (W >> i & 1) q += bias[i];
+      for (const [w, t, cand, f, u] of acts) {
+        const a = W >> w & 1, b = W >> t & 1;
+        if (f === 'one') q += a + b === 1 || a + b === 2 ? 0 : -9;
+        else if (f === null) { const y = FIT.two[a * 2 + b]; q += ln(cand ? y : 1 - y); }
+        else { const e = bits(W & cand), g = bits(cand) - e, r = f[a]; q += u * ln((b ? r : 1) / (e * r + g || 1)); }
+      }
+      if (base === null) base = q; const x = Math.exp(Math.max(-60, Math.min(60, q - base))); all += x; for (let i = 0; i < n; i++) if (W >> i & 1) P[i] += x;
+    };
+    (function go(z, left, W) { if (!left) return weigh(W); if (free.length - z < left) return; go(z + 1, left - 1, W | 1 << free[z]); go(z + 1, left, W); })(0, m, sure);
+    for (let i = 0; i < n; i++) P[i] = all ? P[i] / all : 0;
+    memo = { key, log: v.log.length, P }; return P;
+  }
+  /** Подозрение към всеки; по-голямо = по-подозрителен. Злодеят вижда как изглеждат нещата отвън. */
+  function suspect(v, p, s) {
+    if (!Q.think) return gut(v, p, s);
+    const bad = evil(p.r), P = odds(v, p, s, bad), k = known(v, p, s), live = v.pl.map((_, i) => i).filter(i => v.pl[i].a), mean = live.reduce((a, i) => a + P[i], 0) / (live.length || 1), lo = x => ln(Math.max(x, .002) / Math.max(1 - x, .002)), b = lo(Math.min(.9, Math.max(.05, mean)));
+    const S = P.map((x, i) => (lo(x) - b) * 2 + hash(s, i, v.n) * Q.n); if (!bad) for (const i in k) S[i] = k[i] * 20; S[s] = -99; return S;
+  }
   const mateOf = p => i => p.m >> i & 1;
   const best = (S, o, dir = 1) => o.slice().sort((a, b) => dir * (S[b] - S[a]))[0];
   /** Колко е опасен играч за злодеите. */
   function threat(v, p, s, S) {
     const c = claims(v), k = p.x, val = { yasnovidka: 6, lovveshtitsi: 6, misrouz: 6, prorok: 4, nablyudatel: 4, magyosnitsa: 3, pazitel: 3, dete: 3 };
-    return v.pl.map((_, i) => (c[i] ? val[c[i]] ?? .5 : 0) - S[i] * .25 + (v.mayor === i ? 1 : 0) + k.reduce((a, [, t, x, r]) => a + (t === 's' && x === i ? (val[r] ?? 0) : t === 'k' && x === i ? 4 : 0), 0) + Math.random() * Q.wild);
+    return v.pl.map((_, i) => (c[i] ? val[c[i]] ?? .5 : 0) - S[i] * (Q.trust ?? .25) + (v.mayor === i ? 1 : 0) + k.reduce((a, [, t, x, r]) => a + (t === 's' && x === i ? (val[r] ?? 0) : t === 'k' && x === i ? 4 : 0), 0) + Math.random() * Q.wild);
   }
 
   /** Избор нощем или при реакция: { t: [място|null, …], y }. */
@@ -160,6 +211,6 @@
     }
     return { k: 'ready', tk };
   }
-  root.VarkolakBot = { LEVEL, move, suspect };
+  root.VarkolakBot = { LEVEL, FIT, odds, move, suspect };
   if (typeof module !== 'undefined') module.exports = root.VarkolakBot;
 })(typeof window !== 'undefined' ? window : globalThis);
