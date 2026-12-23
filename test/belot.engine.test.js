@@ -125,3 +125,13 @@ test('подсказката обяснява всеки ход и всяка о
     const s = G.turn, all = G.ph === 'bid' ? E.bidsFor(G, s) : E.legal(G.hands[s], G.trick, G.con.t, s); for (const x of all) { const t = Bot.why(G, s, x); assert.ok(t.length > 10 && t.length < 95 && !/undefined|NaN/.test(t), t); }
     const x = all[Math.floor(Math.random() * all.length)]; G.ph === 'bid' ? E.bid(G, s, x) : E.play(G, s, x); } }
 });
+
+test('партньорът на обявилия води най-високия си коз, а с деветка и по-малка: по-малката', () => {
+  const E = require('../games/belot/engine.js'), Bot = require('../games/belot/bot.js');
+  for (const [tr, want] of [[[6, 1], 6], [[3, 0], 3], [[7, 0], 7], [[4, 1], 4], [[2, 1], 1], [[2, 5, 0], 5], [[4, 2], 4]]) for (const lv of ['easy', 'mid', 'mid', 'mid', 'hard']) for (let i = 0; i < 3; i++) {
+    const h = tr.map(r => 16 + r), o = E.shuffle([...Array(32).keys()].filter(x => x >> 3 !== 2)); while (h.length < 8) h.push(o.pop());
+    const r = E.shuffle([...Array(32).keys()].filter(x => !h.includes(x))), G = E.create(151);
+    Object.assign(G, { hands: [h, r.slice(0, 8), r.slice(8, 16), r.slice(16)], dealer: 3, turn: 0, ph: 'play', con: { t: 2, s: 2, m: 1 }, bids: [{ s: 0, b: 'p' }, { s: 1, b: 'p' }, { s: 2, b: 2 }, { s: 3, b: 'p' }], deck: [] }); G.decl = G.hands.map(E.declarations);
+    const x = Bot.chooseCard(G, 0, lv); assert.ok(x >> 3 !== 2 || x === 16 + want, lv + ' ' + tr + ' води ' + x);
+  }
+});

@@ -373,10 +373,10 @@
     H[s] = k.my; load(k); const all = L.reduce((m, c) => m | 1 << c, 0), top = SC[rate(s, all)], out = L.map(c => (SC[c] - top) * CFG.lean);
     const t = k.t, d = G.con.s, U = k.unseen;
     if (!k.tn && t < 4 && (d ^ s) === 2 && U >>> t * 8 & 255 && !((k.vo[s + 1 & 3] & k.vo[s + 3 & 3]) >> t & 1)) {
-      // Партньорът е обявил: върни му коза, за да събере козовете, и то със средна карта, която да извади асото или деветката.
+      // Партньорът е обявил: тръгни от коза му с най-високата си, за да извади силните на противника. Само с деветка и по-малка се тръгва от по-малката: той връща и деветката взема.
       const first = !G.log.length, go = Math.random() < (first ? CFG.back : CFG.again); let hi = -1;
-      L.forEach(c => { if (c >> 3 === t && (c & 7) < 6 && c > hi) hi = c; });
-      L.forEach((c, i) => { if (c >> 3 === t) { if (go) out[i] += first ? 5 : 2; if (go && c === hi) out[i] += 1.5; else if ((c & 7) > 5) out[i] -= 1; } });
+      L.forEach(c => { if (c >> 3 === t && (c & 7) !== 6 && c > hi) hi = c; });
+      L.forEach((c, i) => { if (c >> 3 === t) { if (go) out[i] += first ? 5 : 2; if (go && c === hi) out[i] += 1.5; } });
     }
     // Обявилият с вале и деветка или с поне три коза събира козовете, докато противниците още може да имат.
     if (!k.tn && d === s && t < 4) {
@@ -402,8 +402,13 @@
     let all = legal(G.hands[s], G.trick, G.con.t, s); const Q = LEVEL[level] || LEVEL.hard, t0 = now(), ct = G.con.t;
     // С коза на противника не се тръгва, освен ако няма друго или всичко останало е сигурно наше.
     if (!G.trick.length && ct < 4 && team(G.con.s) !== team(s)) { const o = all.filter(c => suit(c) !== ct); if (o.length && o.length < all.length && !sure(G, s)) all = o; }
-    if (all.length === 1) return all[0];
     const k = know(G, s), to = TO[k.t], me = team(s);
+    // Коз към партньора, който го е обявил: най-високият, за да извади силните на противника. Деветката остава: с нея и по-малка се тръгва от по-малката, той връща и тя взема.
+    if (!G.trick.length && ct < 4 && G.con.s === (s ^ 2) && k.unseen >>> ct * 8 & 255) {
+      const tr = all.filter(c => suit(c) === ct).sort((a, b) => power(b, ct) - power(a, ct)), best = tr.find(c => B.rank(c) !== 2) ?? tr[0];
+      if (tr.length > 1) all = all.filter(c => suit(c) !== ct || c === best);
+    }
+    if (all.length === 1) return all[0];
     if (!Q.n) return simple(G, s, k, all, Q);
     const L = all.map(c => to[c]), left = 32 - G.log.length, lean = habits(G, s, k, L), worthIt = stake(G, me);
     const tot = lean.map(() => 0), got = L.map(() => []); let n = 0, live = L.map((_, i) => i);
@@ -655,6 +660,7 @@
       if (coz) {
         if (team(D) !== team(s)) return 'Козът е на противника: с него се тръгва само когато друго няма или всичко е твое.';
         if (!foeTrump) return 'Противниците вече нямат козове: ръката е ваша.';
+        if (D !== s && B.rank(x) !== 2 && !boss && my.some(c => B.rank(c) === 2)) return 'Тръгваш от коза на партньора, а деветката пазиш: като ти върне, тя взема.';
         if (D !== s) return boss ? 'Връщаш коза на партньора с най-силния: прибирате козовете.' : v >= 10 ? 'Връщаш коза на партньора с висока карта, за да извадиш по-силните.' : 'Връщаш коза на партньора, за да прибере козовете.';
         return boss ? 'Теглиш коз с най-силния, за да не ти цакат после.' : 'Теглиш коз: искаш по-силният от другите да падне.';
       }

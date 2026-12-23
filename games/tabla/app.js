@@ -13,7 +13,7 @@
   const clean = n => String(n ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 14);
   const BOTS = ['Бай Ганчо', 'Пенка', 'Митко', 'Стоянка', 'Васко', 'Радка'];
   const ABOUT = { tabla: 'Удряш самотните пулове', gul: 'Чифтът се играе до шестиците', tapa: 'Затапваш вместо да удряш', three: 'Обикновена, гюлбара, тапа' };
-  const QUICK = 700; // пауза преди сам да свърши ходът при „Бърз ход“; дотогава „Върни“ го спира
+  const QUICK = 700; // пауза преди сам да свърши ходът при „Без Готово“; дотогава „Върни“ го спира
   const TURN = 90000; // време за ход онлайн; последните 20 секунди се броят на екрана
   const pts = n => n === 1 ? '1 точка' : n + ' точки', still = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 
@@ -230,7 +230,7 @@
   const ripe = v => { const G = v.G; return !!G && !lost && G.ph === 'move' && G.turn === actor(v) && G.stuck && G.steps.length > 0; };
   const playing = G => !!G && ['open', 'roll', 'move'].includes(G.ph);
   let quickT = 0, quickV = -1;
-  /** Бърз ход: свършва хода след кратка пауза, по веднъж за всяка позиция. */
+  /** Без „Готово“: свършва хода след кратка пауза, по веднъж за всяка позиция. */
   function hurry() {
     if (!active || S.at !== 'game' || !me.quick || !view || !ripe(view)) { clearTimeout(quickT); quickV = -1; return; }
     const n = view.G.v; if (quickV === n) return;
@@ -285,7 +285,7 @@
     const undo = `<button class="btn ghost" data-do="undo" ${mine && G.ph === 'move' && G.un ? '' : 'disabled'}>Върни</button>`;
     const act = mine && G.ph === 'roll' && !G.shut ? '<button class="btn main" data-do="roll">Хвърли</button>' : `<button class="btn main ${ripe(v) && me.quick ? 'ending' : ''}" data-do="done" ${ripe(v) ? '' : 'disabled'}>Готово</button>`;
     // Стои винаги, за да може и да се изключи.
-    const quick = `<button class="btn ghost quick" data-do="quick" aria-pressed="${me.quick}" title="Ходът свършва сам, щом няма повече зарове за игра">Бърз ход<small aria-hidden="true">${me.quick ? 'включен' : 'изключен'}</small></button>`;
+    const quick = `<button class="btn ghost quick" data-do="quick" aria-pressed="${me.quick}" title="Включено: щом изиграеш заровете, ходът свършва сам, без да натискаш „Готово“">Без „Готово“<small aria-hidden="true">${me.quick ? 'включено' : 'изключено'}</small></button>`;
     return `<section class="game"><header class="bar0">${Hub.back}<p><b>${T.NAMES[t]}</b> ${G.mode === 'three' ? `игра ${G.no}, ` : ''}до ${pts(G.target)}</p><div class="tgs">${tog('sound', 'Звук', me.sound)}${navigator.vibrate ? tog('buzz', 'Вибрация', me.buzz) : ''}</div><button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>
       ${who(him, 'him')}<div class="hold"><div class="board" data-board>${Array.from({ length: 12 }, (_, i) => point(13 + i)).join('')}${bar(him, 1)}${off(him, 1)}${Array.from({ length: 12 }, (_, i) => point(12 - i)).join('')}${bar(my, 0)}${off(my, 0)}${dice}</div></div>${who(my, 'mee')}
       <footer class="foot">${duo ? '' : Talk.btns(v.seats)}<p class="msg ${you ? 'you' : ''}" role="status">${esc(msg)}<span id="tick"></span></p><div class="acts">${undo}${act}${quick}</div></footer></section>`;
