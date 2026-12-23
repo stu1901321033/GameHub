@@ -585,7 +585,7 @@
       if (S.at === 'game' && view && host && !view.multi) { host.close(); host = view = prev = null; S = { at: 'home' }; }
       if (S.at === 'game' && view) { if (!dlg.open || !dlgFor.startsWith('res')) DO.ask(); return false; }
       if (S.at === 'wait') leave();
-      active = invited = false; Fx.clear(); dlg.close(); S = { at: 'home' }; return true;
+      active = invited = false; BelotTop.stop(); Fx.clear(); dlg.close(); S = { at: 'home' }; return true;
     }
   });
 })();
