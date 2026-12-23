@@ -175,7 +175,7 @@
   })();
   /** Отворен е линк за покана: само прякорът и един бутон. */
   const invite = () => `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}<p class="inv">Канят те на маса</p><p class="code">${esc(joinCode)}</p>
-      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>${Hub.faces()}
+      ${Hub.nameBox()}${Hub.faces()}
       <button class="btn main" data-do="accept">Седни на масата</button><button class="btn ghost" data-do="decline">Към началото</button>`;
   function home() {
     const sv = store.get('save', null);
@@ -184,7 +184,7 @@
       ${sv && sv.G ? `<button class="btn main" data-do="resume">Продължи играта (${+sv.G.sc[0]} : ${+sv.G.sc[1]})</button>` : ''}
       <h2 class="lab">Вид табла</h2>${seg('mode', ['tabla', 'gul', 'tapa', 'three'].map(k => [k, T.NAMES[k], ABOUT[k]]), me.mode, 'modes')}
       <div class="opts"><div><h2 class="lab">Игра до</h2>${seg('target', T.TARGETS.map(n => [n, n]), me.target)}</div><div><h2 class="lab">Бот</h2>${seg('level', [['easy', 'Лесен'], ['mid', 'Среден'], ['hard', 'Силен']], me.level)}</div></div>
-      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>${Hub.faces()}
+      ${Hub.nameBox()}${Hub.faces()}
       <button class="btn ${sv ? '' : 'main'}" data-do="solo">Играй с бот</button>
       <button class="btn" data-do="two">Двама на това устройство</button>
       <button class="btn" data-do="open">Направи маса за приятел</button>

@@ -77,3 +77,8 @@ body.talk-on #app{height:calc(100% - var(--dock,0px))}
 .st{border-top:1px solid #17121b40;padding:14px 0 10px}.st h3{margin:0;font:800 21px/1.2 "Sofia Sans",system-ui,sans-serif}.st .st-n b{font:900 40px/1 "Sofia Sans Extra Condensed",sans-serif;margin-right:4px}
 .st-b{display:block;height:8px;margin:4px 0 8px;background:linear-gradient(90deg,#9e1128 var(--p),#cbbda3 0)}.st table{width:100%;border-collapse:collapse;font-size:16px}.st th{font-weight:600;font-size:14px;text-align:right}.st td{padding:5px 0;border-top:1px solid #17121b26}.st td+td{text-align:right;font-weight:800;width:74px}.st-h{font-size:15px}
 .st-go,.st-x{width:100%;min-height:50px;margin-top:12px;border:0;border-radius:4px;font:800 18px/1 "Sofia Sans",system-ui,sans-serif;cursor:pointer}.st-go{background:#dba84a;color:#17121b}.st-x{background:none;color:#17121b;box-shadow:inset 0 0 0 2px #1d1a2240}
+
+/* Случаен прякор */
+.nickbox{position:relative}.shelf .nickbox{width:min(100%,300px);margin:0 auto 8px}.shelf .nickbox .nick{margin-bottom:0}.nickbox input{padding-inline:52px!important}.panel .nickbox input{padding-left:14px!important}
+.dice{position:absolute;right:3px;bottom:3px;width:44px;height:44px;padding:0;border:0;border-radius:4px;display:grid;place-items:center;background:none;color:inherit;cursor:pointer}.panel .dice{color:#17121b}.shelf .dice{color:#dba84a;z-index:1}.dice svg{width:27px;height:27px}.dice:active svg{transform:rotate(90deg)}.dice:focus-visible{outline:3px solid #dba84a;outline-offset:-1px}
+@media(prefers-reduced-motion:no-preference){.dice svg{transition:transform .2s}}

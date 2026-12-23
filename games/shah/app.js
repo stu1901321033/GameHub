@@ -256,14 +256,14 @@
   const vs = sv => sv.kind === 'local' ? 'двама тук' : 'срещу ' + esc(clean(sv.seats.find(x => x.k !== 'me')?.n || 'приятел'));
   /** Отворен е линк за покана: само прякорът и един бутон. */
   const invite = () => `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}<p class="inv">Канят те на маса</p><p class="code">${esc(joinCode)}</p>
-      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>${Hub.faces()}
+      ${Hub.nameBox()}${Hub.faces()}
       <button class="btn main" data-do="accept">Седни на масата</button><button class="btn ghost" data-do="decline">Към началото</button>`;
   function home() {
     const sv = saved();
     return `<section class="home"><div class="poster"><div class="top"><a class="link" href="#" style="margin-right:auto">Всички игри</a><button class="link" data-do="rules">Правила</button><claude-share></claude-share></div>
       <div><h1>Шах</h1><div class="trio" aria-hidden="true">${[4, -2, 6, -5, 3].map(svg).join('')}</div></div></div>
       <div class="panel">${invited ? invite() : `${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
-      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>${Hub.faces()}
+      ${Hub.nameBox()}${Hub.faces()}
       ${sv ? `<button class="btn main" data-do="resume">Продължи играта (${vs(sv)})</button>` : ''}
       <fieldset class="wide elo"><legend>Бот: ${BOTS[me.level]}, сила ${me.level} Elo</legend>${seg('level', LEVELS, me.level)}</fieldset>
       <fieldset><legend>Играя с</legend>${seg('side', SIDES, me.side)}</fieldset>

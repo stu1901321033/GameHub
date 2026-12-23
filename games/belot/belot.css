@@ -205,3 +205,9 @@ body.belot:has(.game){background:var(--deep)}
 
 .tipb{position:absolute;z-index:7;top:2px;right:6px;width:44px;height:44px;padding:0;border:0;display:grid;place-items:center;background:none;color:var(--gold);border-radius:4px;cursor:pointer}.tipb:disabled{opacity:.35;cursor:default}
 .hand .tipm{color:#ece2d0;font-size:15px;line-height:1.25;text-wrap:balance}.cards .card.tip{transform:translateY(-20px);box-shadow:0 0 0 4px var(--gold),0 0 22px var(--gold)}.bids button.tip{box-shadow:0 0 0 4px var(--gold);background:var(--gold);color:#17121b}
+
+.annp.annq{background:#ece2d0;color:#17121b;box-shadow:0 0 0 4px var(--gold),0 0 34px #dba84a99;padding:12px 14px 14px;width:min(320px,calc(100% - 16px))}.annp.annq p{font-size:22px;line-height:1.15;margin-bottom:8px}.annp.annq p b{font-weight:900;text-transform:uppercase}.annp .annc{font-weight:800}.annp.annq .annc span{margin:0 4px}
+.annp.annq div{display:grid;grid-template-columns:1.25fr 1fr;gap:10px}.annp.annq .btn{min-height:56px;font-size:19px;font-weight:800;padding:4px 8px}.annp.annq .btn:not(.main){background:#17121b;color:#ece2d0}
+.annp.said{padding:4px;display:flex;flex-wrap:wrap;gap:4px;justify-content:center}.annp.said .btn{min-height:44px;font-size:15px;padding:4px 12px}.annp.said u{text-underline-offset:3px;margin-left:4px}
+.table:has(.annp.annq) .downb{bottom:190px}
+@media(prefers-reduced-motion:no-preference){.annp.annq{animation:ann-in .28s cubic-bezier(.2,1.5,.5,1)}}@keyframes ann-in{from{opacity:0;scale:.8}}

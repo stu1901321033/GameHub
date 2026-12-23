@@ -156,7 +156,7 @@
   const seg = (k, opts, v) => `<span class="seg">${opts.map(([x, t]) => `<button type="button" data-do="${k}" data-x="${x}" aria-pressed="${x === v}">${t}</button>`).join('')}</span>`;
   const backs = () => `<div class="backs" role="group" aria-label="Гръб на картите">${Backs.LIST.map(b => `<button type="button" data-do="back" data-x="${b.id}" aria-pressed="${b.id === Backs.get()}"><i class="bk-${b.id}"></i>${b.name}</button>`).join('')}</div>`;
   const poster = x => `<div class="poster"><div class="top"><a class="link" href="#">Всички игри</a><button class="link" data-do="rules">Правила</button></div><h1>Сантасе</h1>${x}</div>`;
-  const nameBox = () => `<label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>${Hub.faces()}`;
+  const nameBox = () => `${Hub.nameBox()}${Hub.faces()}`;
   const err = () => S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : '';
   function home() {
     if (invited) return `<section class="home">${poster(`<p style="margin-top:22px;font-weight:700;font-size:19px">Канят те на маса</p><p class="code">${esc(joinCode)}</p>`)}<div class="panel">${err()}${nameBox()}<button class="btn main" data-do="accept">Седни на масата</button><button class="btn ghost" data-do="decline">Към сантасето</button></div></section>`;

@@ -20,6 +20,8 @@
   const annName = a => a === 'c' ? 'Каре' : a === 3 ? 'Терца' : a === 4 ? 'Кварта' : 'Квинта';
   const SAY = ['Браво, партньоре!', 'Добра игра!', 'Хайде де, играй!', 'Ех, тази карта…', 'Голям късмет!', 'Наздраве!', 'Момент, идвам', 'Искаш ли още една?',
     'Здравейте!', 'Много сте добри!', 'Ау, как боли!', 'Стига с този късмет!', 'Бързай малко!', 'Ха-ха-ха!', 'Извинявай, партньоре!', 'Благодаря!'];
+  // Само ботовете ги казват, в отговор на фраза (виж ANSWER в js/talk.js). Редът е като в гласовете: s16, s17…
+  const PICK = SAY.length; SAY.push('Отбор сме!', 'Рано е за радост!', 'И на теб!', 'Момент, мисля.', 'Няма страшно!', 'Горе главата!', 'Това е майсторство!', 'Късметът е с мен!', 'Чакаме те!', 'Разбира се!', 'Успех на всички!', 'Ще видим накрая!', 'Няма защо!', 'Спокойно, няма влак!');
   const GIRLS = ['Пенка', 'Стоянка', 'Радка'];
   const TURN = 60000, AWAY = 15000, NEXT = 25000, WARN = 20;      // време за ход онлайн; последните секунди се броят на екрана
   const pts = n => n === 1 ? '1 точка' : n + ' точки';
@@ -97,9 +99,9 @@
     act(s, a) {
       if (Talk.act(this, s, a, SAY, (i, x) => {
         // Фразата стои до играча няколко секунди и се чува; написаното излиза като съобщение.
-        const p = this.seats[i]; if (x !== null) { p.say = x; clearTimeout(p.quiet); p.quiet = setTimeout(() => { p.say = undefined; this.push(); }, 4000); }
+        const p = this.seats[i]; if (x !== null && x >= 0) { p.say = x; clearTimeout(p.quiet); p.quiet = setTimeout(() => { p.say = undefined; this.push(); }, 4000); }
         this.push();
-      })) return;
+      }, (s + 2) & 3)) return;
       if (More.act(this, s, a, () => this.changed())) return;
       const G = this.G; if (!G || !a) return;
       if (a.k === 'next') {
@@ -241,7 +243,7 @@
     return `<section class="home"><div class="poster"><div class="top"><a class="link" href="#" style="margin-right:auto">Всички игри</a><button class="link" data-do="rules">Правила</button><claude-share></claude-share></div>
       <div><h1>Белот</h1><div class="fan" aria-hidden="true">${fan}</div></div></div>
       <div class="panel">${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
-      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>${Hub.faces()}
+      ${Hub.nameBox()}${Hub.faces()}
       ${sv && sv.G ? `<button class="btn main" data-do="resume">Продължи играта (${+sv.G.sc[0]} : ${+sv.G.sc[1]})</button>` : ''}
       <button class="btn ${sv ? '' : 'main'}" data-do="solo">Играй с ботове</button>
       <button class="btn" data-do="open">Направи маса за приятели</button>
@@ -252,7 +254,7 @@
   const invite = () => `<section class="home"><div class="poster"><div class="top"><a class="link" href="#" style="margin-right:auto">Всички игри</a><button class="link" data-do="rules">Правила</button></div>
       <div style="text-align:center"><h1>Белот</h1><p style="margin-top:22px;font-weight:700;font-size:19px">Канят те на маса</p><p class="code">${esc(joinCode)}</p></div></div>
       <div class="panel">${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
-      <label>Твоят прякор<input type="text" id="name" maxlength="14" autocomplete="nickname" placeholder="Измисли си прякор" value="${esc(Hub.nick())}"></label>${Hub.faces()}
+      ${Hub.nameBox()}${Hub.faces()}
       <button class="btn main" data-do="accept">Седни на масата</button><button class="btn ghost" data-do="decline">Към белота</button></div></section>`;
   const backs = () => `<div class="backs" role="group" aria-label="Гръб на картите">${Backs.LIST.map(b => `<button type="button" data-do="back" data-x="${b.id}" aria-pressed="${b.id === me.back}"><i class="bk-${b.id}"></i>${b.name}</button>`).join('')}</div>`;
   const cloths = () => `<div class="cloths" role="group" aria-label="Цвят на масата">${CLOTH.map(([x, n]) => `<button type="button" data-do="cloth" data-x="${x}" aria-pressed="${x === me.cloth}"><i data-cloth="${x}"></i>${n}</button>`).join('')}</div>`;
@@ -285,12 +287,20 @@
   const LEVELS = [['easy', 'Лесни'], ['mid', 'Средни'], ['hard', 'Силни']];
   let picked = -1;                    // кого мести домакинът на масата
   let hint = null;                    // подсказка: { v, x: карта или обява, t: защо }
-  let mum = { no: -1, off: [] }, askBel = null;
+  let mum = { no: -1, off: [], done: [] }, askBel = null;
   /** Моите анонси, докато още не съм играл първата си карта. */
   const myAnn = (G, my) => G.ph === 'play' && G.con && G.con.t !== 4 && Array.isArray(G.hands[my]) && G.hands[my].length === 8 ? B.declarations(G.hands[my]) : [];
   const annCards = d => d.k === 'c' ? [0, 1, 2, 3].map(x => x * 8 + d.r) : Array.from({ length: d.len }, (_, i) => d.s * 8 + d.top - d.len + 1 + i);
   const little = cs => cs.map(c => `<span>${K.RANK[c & 7]}${K.suitSvg(c >> 3)}</span>`).join('');
   const kindOf = cs => cs[0] >> 3 !== cs[1] >> 3 ? ['Каре', { 2: 150, 4: 200 }[cs[0] & 7] || 100] : cs.length === 3 ? ['Терца', 20] : cs.length === 4 ? ['Кварта', 50] : ['Квинта', 100];
+  /** Пита за всеки анонс поотделно: казваш ли го, или го пропускаш. После остава само малък ред, от който изборът се сменя. */
+  function annAsk(G, l) {
+    if (!l.length) return '';
+    const m = mum.no === G.no ? mum : { off: [], done: [] }, i = l.findIndex((_, x) => !m.done.includes(x)), of = x => kindOf(annCards(l[x]));
+    if (i < 0) return `<div class="annp said" role="group" aria-label="Анонси">${l.map((_, x) => `<button class="btn" data-do="reann" data-x="${x}" aria-label="${of(x)[0]}: ${m.off.includes(x) ? 'пропускаш' : 'казваш'}. Промени">${m.off.includes(x) ? 'Пропускаш' : 'Казваш'}: <b>${of(x)[0]}</b> <u>Промени</u></button>`).join('')}</div>`;
+    const [n, p] = of(i);
+    return `<div class="annp annq" role="group" aria-label="Анонс: ${n}"><p>Имаш <b>${n.toLowerCase()}</b></p><p class="annc">${little(annCards(l[i]))}</p><div><button class="btn main" data-do="ann" data-x="${i}1">${n}! +${p}</button><button class="btn" data-do="ann" data-x="${i}0">Пропусни</button></div></div>`;
+  }
   const conHtml = c => (c.t < 4 ? K.suitSvg(c.t) + ' ' : '') + CON[c.t] + (MUL[c.m] || '');
   const ORDER = [0, 1, 3, 2];
   function sorted(h, t) {
@@ -335,8 +345,8 @@
       <div class="table">${[0, 1, 2, 3].map(seat).join('')}
       ${trick.map((x, i) => `<div class="tr t${p(x.s)} ${i === w ? 'win' : ''}" data-c="${x.c}" style="rotate:${x.c * 37 % 9 - 4}deg" role="img" aria-label="${esc(name(x.s))}: ${K.label(x.c)}"><div class="card">${K.svg(x.c)}</div></div>`).join('')}
       ${G.down ? `<div class="down"><b>Свалям картите!</b><div class="df">${G.down.cards.map((c, i, a) => `<div class="card" style="--i:${i};--r:${((i - (a.length - 1) / 2) * 5).toFixed(1)}deg" role="img" aria-label="${K.label(c)}">${K.svg(c)}</div>`).join('')}</div><small>${G.down.s === my ? 'Ти' : esc(name(G.down.s))}${G.down.bel.length ? ` · Белот: ${G.down.bel.map(i => i === my ? 'ти' : esc(name(i))).join(', ')}` : ''}</small></div>` : ''}
-      ${askBel && askBel.v === G.v && mine ? `<div class="annp" role="group" aria-label="Белот"><p>Имаш белот. Казваш ли го?</p><div><button class="btn main" data-do="bel" data-x="1">Белот! +20</button><button class="btn" data-do="bel" data-x="0">Премълчавам</button></div></div>`
-        : (l => l.length ? `<div class="annp" role="group" aria-label="Анонси"><p>${l.length > 1 ? 'Твоите анонси' : 'Твоят анонс'}: докосни, за да премълчиш</p><div>${l.map((d, i) => { const off = mum.no === G.no && mum.off.includes(i), [n, p] = kindOf(annCards(d)); return `<button class="btn" data-do="mum" data-x="${i}" aria-pressed="${!off}">${off ? 'Премълчаваш: ' : 'Казваш: '}<b>${n} ${p}</b> ${little(annCards(d))}</button>`; }).join('')}</div></div>` : '')(myAnn(G, my))}
+      ${askBel && askBel.v === G.v && mine ? `<div class="annp annq" role="group" aria-label="Белот"><p>Имаш <b>белот</b></p><div><button class="btn main" data-do="bel" data-x="1">Белот! +20</button><button class="btn" data-do="bel" data-x="0">Пропусни</button></div></div>`
+        : annAsk(G, myAnn(G, my))}
       ${G.sure && mine && G.ph === 'play' && !trick.length ? '<button class="btn main downb" data-do="down">Свалям картите!</button>' : ''}
       ${bids ? `<div class="bids">${[0, 1, 2, 3].map(b => bb(b, '', K.suitSvg(b))).join('')}${bb(4, 'w', 'Без коз')}${bb(5, 'w', 'Всичко коз')}${bids.includes('k') ? bb('k', 'dbl', 'Контра') : ''}${bids.includes('r') ? bb('r', 'dbl', 'Реконтра') : ''}${bb('p', 'pass', 'Пас')}</div>` : ''}</div>
       <footer class="hand">${Talk.btns(v.seats)}${host && !Talk.real(v.seats) ? `<button class="tipb" data-do="tip" aria-label="Подсказка" title="Подсказка" ${mine && (G.ph === 'bid' || G.ph === 'play') ? '' : 'disabled'}><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.500 18.500q0-2.500-2-4.500a7 7 0 1 1 11 0q-2 2-2 4.500zM10.500 22.500h5"/></svg></button>` : ''}<p class="msg ${tip ? 'tipm' : you ? 'you' : ''}" role="status">${esc(msg)}<span id="tick"></span></p><div class="cards">${sorted(hand, G.con?.t).map((c, i) => `<div class="slot" style="--i:${i}"><button class="card ${G.ph === 'play' && mine ? can.includes(c) ? 'can' : 'no' : ''} ${tip && tip.x === c ? 'tip' : ''}" data-do="play" data-x="${c}" ${can.includes(c) ? '' : 'disabled'} aria-label="${K.label(c)}">${K.svg(c)}</button></div>`).join('')}</div></footer></section>`;
@@ -352,7 +362,7 @@
     if (live && (P.ph === 'trick' || P.ph === 'down') && (G.ph === 'result' || G.ph === 'over')) { hold = true; setTimeout(() => { hold = false; if (!active || !view || !view.G || view.G.no !== G.no) return; results(); finale(view); }, 950); }
     if (G && G.ph === 'over' && active && mySeat(v) >= 0) { const us = mySeat(v) & 1; Stats.add('belot', [v.code, G.target, G.no, G.sc, G.hist], G.sc[us] > G.sc[1 - us] ? 'w' : 'l', Talk.real(v.seats) ? 'people' : me.level); }
     draw(); tick(); if (live && mySeat(v) >= 0) react(v, P, was);
-    if (active) Talk.show(v.code || 'belot', v.talk, host ? 'me' : uid, { send, phr: SAY, skip: true });
+    if (active) Talk.show(v.code || 'belot', v.talk, host ? 'me' : uid, { send, phr: SAY.slice(0, PICK), skip: true });
   }
   /** Последните секунди за ход, само онлайн и само когато на ход е човек. */
   function tick() {
@@ -534,7 +544,8 @@
     },
     put(c, bel) { const G = view.G, l = myAnn(G, mySeat(view)); askBel = null; send({ k: 'play', x: c, v: G.v, bel, ann: l.length && mum.no === G.no ? l.map((_, i) => i).filter(i => !mum.off.includes(i)) : undefined }); },
     bel(x) { if (askBel) DO.put(askBel.c, x === '1'); },
-    mum(x) { const no = view.G.no, i = +x; if (mum.no !== no) mum = { no, off: [] }; mum.off = mum.off.includes(i) ? mum.off.filter(y => y !== i) : [...mum.off, i]; draw(); },
+    ann(x) { const no = view.G.no, i = +x[0]; if (mum.no !== no) mum = { no, off: [], done: [] }; mum.off = mum.off.filter(y => y !== i); if (x[1] === '0') mum.off.push(i); mum.done.push(i); draw(); },
+    reann(x) { mum.done = mum.done.filter(y => y !== +x); draw(); },
     reset: () => open(`<h2>Отначало?</h2><p>Резултатът се нулира и картите се раздават наново.${view.multi ? ' Това важи за всички на масата.' : ''}</p><button class="btn main" data-do="close">Не, играй нататък</button><button class="btn ghost" data-do="reset2">Да, отначало</button>`),
     reset2() { DO.again(); Fx.clear(); },
     down: () => send({ k: 'down', v: view.G.v }),

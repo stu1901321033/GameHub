@@ -2,6 +2,14 @@
    прозорецът и съобщенията, които изскачат за малко. Договорът с игрите е описан в AGENTS.md. */
 (function () {
   const PHR = ['Здравей!', 'Добра игра!', 'Браво!', 'Голям късмет!', 'Хайде де, играй!', 'Ау, как боли!', 'Ха-ха-ха!', 'Наздраве!', 'Момент, идвам', 'Извинявай!', 'Благодаря!', 'Искаш ли още една?'];
+  // Какво отговаря бот на бърза фраза. mate: ако е партньор на казалия я; foe: ако е противник; списък: всеки.
+  const HI = ['Здравейте!', 'Успех на всички!'], CALM = ['Няма страшно!', 'Горе главата!'], SKILL = ['Това е майсторство!', 'Късметът е с мен!', 'Благодаря!'], SOON = ['Момент, мисля.', 'Спокойно, няма влак!'];
+  const ANSWER = {
+    'Здравей!': HI, 'Здравейте!': HI, 'Добра игра!': ['Благодаря!', 'И на теб!'], 'Браво!': ['Благодаря!', 'Ще видим накрая!'], 'Браво, партньоре!': { mate: ['Благодаря!', 'Отбор сме!'], foe: ['Рано е за радост!', 'Ще видим накрая!'] },
+    'Много сте добри!': ['Благодаря!', 'Това е майсторство!'], 'Голям късмет!': SKILL, 'Стига с този късмет!': SKILL, 'Хайде де, играй!': SOON, 'Бързай малко!': SOON,
+    'Ех, тази карта…': { mate: CALM, foe: ['Ха-ха-ха!', 'Късметът е с мен!'] }, 'Ау, как боли!': { mate: CALM, foe: ['Ха-ха-ха!', 'Горе главата!'] }, 'Ха-ха-ха!': { mate: ['Ха-ха-ха!'], foe: ['Рано е за радост!', 'Ще видим накрая!'] },
+    'Наздраве!': ['Наздраве!'], 'Момент, идвам': ['Чакаме те!', 'Спокойно, няма влак!'], 'Извинявай!': CALM, 'Извинявай, партньоре!': { mate: CALM, foe: ['Ха-ха-ха!', 'Благодаря!'] },
+    'Благодаря!': ['Няма защо!'], 'Искаш ли още една?': ['Разбира се!'] };
   const GAP = 2000, MANY = 5, SPAN = 20000, QUIET = 20000, SAME = 15000, LEN = 80, KEEP = 8;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const tidy = t => String(t ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').replace(/(.)\1{5,}/gu, '$1$1$1$1$1').trim().slice(0, LEN);
@@ -16,20 +24,22 @@
     m.at.push(now); m.last = now; m.text = text; return 0;
   }
 
+  const answers = (t, mate) => { const l = ANSWER[t] || []; return Array.isArray(l) ? l : mate ? l.mate : l.foe; };
+
   // ---------- домакин ----------
   const real = seats => seats.some(x => x.k === 'net');
   function put(h, seat, w, t, q) { const l = h.talk ||= []; l.push({ i: h.talkI = Math.max(Date.now(), (h.talkI || 0) + 1), n: seat.n, w, t, q: q ? 1 : undefined }); if (l.length > KEEP) l.shift(); }
   /** Приема { k: 'phr', x } или { k: 'txt', t } от място s. done(място, номер на фразата или null) праща новото състояние. Връща true, ако действието е било разговор. */
-  function act(h, s, a, phr, done) {
+  function act(h, s, a, phr, done, mate) {
     if (!a || (a.k !== 'phr' && a.k !== 'txt')) return false;
     const seat = h.seats[s], q = a.k === 'phr', t = q ? phr[a.x] : tidy(a.t); if (!seat || !t || (!q && !real(h.seats))) return true;
     const w = seat.k === 'net' ? seat.u : 'me'; if (gate((h.rate ||= {})[w] ||= {}, t)) return true;
     put(h, seat, w, t, q); done(s, q ? +a.x : null);
-    // Понякога някой бот отговаря.
-    const bots = h.seats.map((x, i) => x.k === 'bot' ? i : -1).filter(i => i >= 0);
-    if (q && bots.length && Math.random() < .5) setTimeout(() => {
-      const b = bots[Math.random() * bots.length | 0], x = Math.random() * phr.length | 0; if (h.dead || !h.seats[b] || h.seats[b].k !== 'bot') return;
-      put(h, h.seats[b], 'bot', phr[x], true); done(b, x);
+    // Понякога някой бот отговаря на място. Ако фразата е за партньора, по-често отговаря той.
+    const all = h.seats.map((x, i) => x.k === 'bot' ? i : -1).filter(i => i >= 0), bots = all.includes(mate) && /партньоре/.test(t) ? [mate, mate, ...all] : all;
+    if (q && bots.length && Math.random() < .45) setTimeout(() => {
+      const b = bots[Math.random() * bots.length | 0], l = answers(t, b === mate); if (h.dead || !l.length || !h.seats[b] || h.seats[b].k !== 'bot') return;
+      const r = l[Math.random() * l.length | 0]; put(h, h.seats[b], 'bot', r, true); done(b, phr.indexOf(r));
     }, 1500 + Math.random() * 1500);
     return true;
   }
@@ -94,7 +104,7 @@
   // Излизане от играта: бутоните ги няма, значи и панелът трябва да си отиде.
   setInterval(() => { if (dock && !document.querySelector('.talkb')) close(); }, 300);
   const btn = (x, label, path) => `<button class="talkb ${x}" data-talk="open" data-x="${x}" aria-expanded="${open === x}" aria-label="${label}" title="${label}"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${path}</svg></button>`;
-  window.Talk = { PHR, gate, tidy, act, show, close, real, muted: () => mute, list: h => (h.talk || []).slice(-KEEP),
+  window.Talk = { answers, PHR, gate, tidy, act, show, close, real, muted: () => mute, list: h => (h.talk || []).slice(-KEEP),
     /** Бутоните до картите: фрази вляво, чат вдясно, само когато на масата има друг човек. Слагат се в блок с position:relative. */
     btns: seats => btn('phr', 'Бързи фрази', '<path d="M4 5h18v13H12l-5 4v-4H4z"/><path d="M14 7.500l-3.500 4.500h5L12 16" stroke-width="1.900"/>') + (real(seats) ? btn('chat', 'Чат', '<path d="M4 5h18v13H12l-5 4v-4H4z"/><path d="M9 10h8M9 13.500h5" stroke-width="1.900"/>') : '') };
 })();

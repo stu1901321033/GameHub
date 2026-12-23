@@ -29,6 +29,22 @@
     document.querySelectorAll('[data-face]').forEach(x => x.setAttribute('aria-pressed', x.dataset.face === face));
   });
 
+  // ---------- случаен прякор ----------
+  const LUCK = {
+    m: [['Тъмен', 'Хитър', 'Луд', 'Стар', 'Нощен', 'Тих', 'Кървав', 'Железен', 'Черен', 'Дързък', 'Весел', 'Сънен', 'Гладен', 'Бърз'], ['гарван', 'вампир', 'рицар', 'крал', 'вълк', 'граф', 'монах', 'котарак', 'дявол', 'бухал', 'таралеж', 'прилеп', 'дракон', 'шут'], ['Хитър Петър', 'Дядо Коз', 'Сър Цакан', 'Баш майстора', 'Граф Пас', 'Капо Капо', 'Бай Вале', 'Цар Капо']],
+    f: [['Тъмна', 'Хитра', 'Луда', 'Стара', 'Нощна', 'Тиха', 'Кървава', 'Желязна', 'Черна', 'Дръзка', 'Весела', 'Сънена', 'Гладна', 'Бърза'], ['вещица', 'лисица', 'кралица', 'сова', 'графиня', 'котка', 'врана', 'русалка', 'дама', 'вълчица', 'самодива', 'баница', 'змеица', 'луна'], ['Баба Коз', 'Леля Терца', 'Дама Пика', 'Кака Кварта', 'Баба Яга', 'Царица Капо', 'Лейди Пас', 'Мис Белот']] };
+  function luck() {
+    const [a, b, whole] = LUCK[face], one = l => l[Math.random() * l.length | 0]; let n = '';
+    do n = Math.random() < .2 ? one(whole) : one(a) + ' ' + one(b); while (n.length > 14 || n === nickname());
+    return n;
+  }
+  /** Полето за прякор с бутон за случаен. id: 'name' в игрите, 'nick' на главната страница. */
+  const nameBox = (id = 'name') => `<div class="nickbox"><label class="${id === 'nick' ? 'nick' : ''}">Твоят прякор<input type="text" id="${id}" maxlength="14" autocomplete="nickname" ${id === 'nick' ? 'enterkeyhint="done" ' : ''}placeholder="Измисли си прякор" value="${esc(nickname())}"></label><button type="button" class="dice" data-luck="${id}" aria-label="Случаен прякор" title="Случаен прякор"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="3" y="3" width="22" height="22" rx="4" fill="none" stroke="currentColor" stroke-width="2.200"/><g fill="currentColor"><circle cx="9" cy="9" r="2.200"/><circle cx="19" cy="9" r="2.200"/><circle cx="14" cy="14" r="2.200"/><circle cx="9" cy="19" r="2.200"/><circle cx="19" cy="19" r="2.200"/></g></svg></button></div>`;
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-luck]'), i = b && document.getElementById(b.dataset.luck); if (!i) return;
+    i.value = luck(); i.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
   // Пази се още при писане, за да не се загуби, ако човек смени играта.
   document.addEventListener('input', e => { if (e.target.id === 'nick' || e.target.id === 'name') nickname(e.target.value); });
   document.addEventListener('keydown', e => { if (e.target.id === 'nick' && e.key === 'Enter') e.target.blur(); });
@@ -75,7 +91,7 @@
   }
   function shelf() {
     document.body.className = 'hub'; document.title = 'GameHub'; theme.content = '#0b090f';
-    app.innerHTML = `<div class="shelf"><header>${rose}${bats}<claude-share></claude-share><h1>GameHub</h1></header><label class="nick">Твоят прякор<input type="text" id="nick" maxlength="14" autocomplete="nickname" enterkeyhint="done" placeholder="Измисли си прякор" value="${esc(nickname())}"></label>${faces()}${Stats.button}<div class="tiles">${GAMES.map(tile).join('')}</div></div>`;
+    app.innerHTML = `<div class="shelf"><header>${rose}${bats}<claude-share></claude-share><h1>GameHub</h1></header>${nameBox('nick')}${faces()}${Stats.button}<div class="tiles">${GAMES.map(tile).join('')}</div></div>`;
   }
   const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(); }; document.body.append(s); });
   const style = g => links[g.id] ? Promise.resolve() : new Promise((ok, no) => {
@@ -114,6 +130,8 @@
     nick: nickname,
     /** Лицето на играча: 'm' или 'f'. faces() е изборът до прякора, faceSvg(f) е иконата. */
     face: () => face, faces, faceSvg,
+    /** Полето за прякор с бутон за случаен прякор. */
+    nameBox,
     /** Прякор, който никой от seats няма: вторият „Иван“ на масата става „Иван 2“. */
     unique(n, seats) { let r = n; for (let k = 2; seats.some(x => x.n && x.n.toLowerCase() === r.toLowerCase()); k++) r = n.slice(0, 11).trim() + ' ' + k; return r; },
     /** Запазена игра продължава с новия прякор, освен ако двама играят на едно устройство. */

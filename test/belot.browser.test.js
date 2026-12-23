@@ -127,6 +127,10 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
   // Бутонът «назад» по време на игра пита, вместо да я прекъсне.
   await p.click('.goback'); await p.waitForSelector('.tiles'); await p.click('a[href="#belot"].game-tile'); await p.click('[data-do=resume]'); await p.waitForSelector('.goback');
   await p.waitForSelector('.bids', { timeout: 30000 }); await shot(p, 'bid');
+  // Всяка фраза има подходящ отговор от партньор и от противник, и ботът го казва на глас.
+  await p.click('.talkb.phr'); assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('[data-talk=phr]')].map(b => b.textContent).concat(Talk.PHR).filter(t => !Talk.answers(t, true)?.length || !Talk.answers(t, false)?.length)), []);
+  await p.evaluate(() => { window.rnd = Math.random; Math.random = () => .1; window.said = []; const f = BelotFx.say; BelotFx.say = (k, ...r) => { said.push(k); return f(k, ...r); }; });
+  await p.click('[data-talk=phr][data-x="15"]'); await p.waitForFunction(() => said.includes('s28'), null, { timeout: 9000 }); await p.evaluate(() => { Math.random = window.rnd; });
   await auto([p], async () => (await p.locator('.tr').count()) === 3 && (await p.locator('.can').count()) > 0); await shot(p, 'play');
   for (const w of [360, 844]) { await p.setViewportSize(w === 844 ? { width: 844, height: 390 } : { width: 360, height: 640 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await shot(p, 'w' + w); }
   await p.setViewportSize(phone);
@@ -148,7 +152,14 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
   await p.click('dialog [data-do=close]'); await p.evaluate(() => { const s = JSON.parse(localStorage['belot.save']), G = s.G; G.ph = 'result'; G.con = { t: 5, s: 0, m: 1 };
     G.res = { ...Belot.score(G.con, [150, 108], [5, 3], [100, 0], [20, 0], 0), raw: [150, 108], decl: [120, 0], bel: [20, 0], was: 0, shown: [{ s: 0, c: [16, 17, 18] }, { s: 2, c: [7, 15, 23, 31] }] }; window.keep = JSON.stringify(s); });
   const saved = await p.evaluate(() => window.keep); await p.addInitScript(s => { if (!sessionStorage.once) { sessionStorage.once = 1; localStorage['belot.save'] = s; } }, saved);
-  await p.reload(); await p.waitForSelector('#name'); await p.click('[data-do=resume]'); await p.waitForSelector('.ann'); await shot(p, 'ann'); console.log('ботове ок');
+  await p.reload(); await p.waitForSelector('#name'); await p.click('[data-do=resume]'); await p.waitForSelector('.ann'); await shot(p, 'ann');
+  // Анонсите: каре и терца се питат поотделно; карето се казва, терцата се пропуска.
+  const q = await c.newPage(); q.on('pageerror', e => errs.push(e.message)); await q.goto(p.url()); await q.waitForSelector('#name');
+  await q.evaluate(() => { const s = JSON.parse(localStorage['belot.save']), h = [0, 1, 2, 4, 12, 20, 28, 31], r = [...Array(32).keys()].filter(x => !h.includes(x)), G = Belot.create(151);
+    G.hands = [h, r.slice(0, 8), r.slice(8, 16), r.slice(16, 24)]; G.ph = 'play'; G.con = { t: 3, s: 2, m: 1 }; G.turn = 0; G.dealer = 3; G.deck = []; G.decl = G.hands.map(Belot.declarations); s.G = G; localStorage['belot.save'] = JSON.stringify(s); });
+  await q.reload(); await q.click('[data-do=resume]'); await q.getByRole('button', { name: 'Каре! +200' }).click(); await q.getByText('терца', { exact: true }).waitFor(); await q.getByRole('button', { name: 'Пропусни' }).click(); await q.waitForSelector('.annp.said');
+  await q.evaluate(() => document.querySelector('.cards .can').click()); await q.waitForFunction(() => JSON.parse(localStorage['belot.save']).G.log.length > 0); assert.deepEqual(await q.evaluate(() => JSON.parse(localStorage['belot.save']).G.ann[0]), ['c']); await q.close();
+  console.log('ботове ок');
   await c.close();
   await pair('webrtc');
   // Имитация на «room» на Claude между два раздела.
