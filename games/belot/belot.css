@@ -211,3 +211,16 @@ body.belot:has(.game){background:var(--deep)}
 .annp.said{padding:4px;display:flex;flex-wrap:wrap;gap:4px;justify-content:center}.annp.said .btn{min-height:44px;font-size:15px;padding:4px 12px}.annp.said u{text-underline-offset:3px;margin-left:4px}
 .table:has(.annp.annq) .downb{bottom:190px}
 @media(prefers-reduced-motion:no-preference){.annp.annq{animation:ann-in .28s cubic-bezier(.2,1.5,.5,1)}}@keyframes ann-in{from{opacity:0;scale:.8}}
+
+/* Тестето пред раздаващия и знак за първия */
+.dl{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.dl em{font-style:normal;font-weight:800;background:var(--gold);color:#17121b;border-radius:3px;padding:1px 7px;white-space:nowrap}.dl>span{white-space:nowrap}
+.dk{position:relative;width:30px;height:38px;flex:none}.dk i{position:absolute;left:0;top:4px;width:23px;height:34px;border-radius:3px;border:1.5px solid #ece2d0;background:var(--card-back);background-color:#17121b;box-shadow:1px 1px 2px #000a}.dk i:nth-child(2){left:3px;top:2px}.dk i:nth-child(3){left:6px;top:0}
+.d0{position:absolute;z-index:2;left:8px;top:56%;font-size:14px;font-weight:700;flex-direction:column;align-items:flex-start;gap:4px}
+.one{position:absolute;z-index:2;left:-9px;top:-9px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--gold);color:#17121b;font:900 17px/1 "Sofia Sans Extra Condensed",sans-serif;box-shadow:0 0 0 2px #17121b}
+
+/* Над името, за да не го скрива панелът за обявяване */
+.pl.p1 .dl,.pl.p3 .dl{position:absolute;bottom:calc(100% + 4px);flex-wrap:nowrap}.pl.p1 .dl{right:4px}.pl.p3 .dl{left:4px}.table:has(.bids) .d0{top:8px;flex-direction:row;align-items:center}
+@media(max-width:899px) and (min-height:561px){.pl.p2 .dl{position:absolute;left:calc(100% + 2px);top:32px;flex-direction:column;align-items:flex-start;gap:2px}}
+@media(max-height:760px) and (min-height:561px){.table:has(.bids) :is(.p1,.p3) .say{top:auto;bottom:26px;margin:0;z-index:3}}
+@media(max-width:899px) and (min-height:561px){.pl.p2 .dl:not(:has(.dk)){top:3px}}
+@media(min-width:900px) and (min-height:561px){.d0{left:max(16px,calc(50% - 470px));top:74%;font-size:16px}}

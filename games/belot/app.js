@@ -302,10 +302,9 @@
     return `<div class="annp annq" role="group" aria-label="Анонс: ${n}"><p>Имаш <b>${n.toLowerCase()}</b></p><p class="annc">${little(annCards(l[i]))}</p><div><button class="btn main" data-do="ann" data-x="${i}1">${n}! +${p}</button><button class="btn" data-do="ann" data-x="${i}0">Пропусни</button></div></div>`;
   }
   const conHtml = c => (c.t < 4 ? K.suitSvg(c.t) + ' ' : '') + CON[c.t] + (MUL[c.m] || '');
-  const ORDER = [0, 1, 3, 2];
   function sorted(h, t) {
     const ty = t ?? 4;
-    return h.slice().sort((a, b) => ORDER.indexOf(a >> 3) - ORDER.indexOf(b >> 3) || B.power(b, ty) - B.power(a, ty));
+    const ORDER = K.order(h); return h.slice().sort((a, b) => ORDER.indexOf(a >> 3) - ORDER.indexOf(b >> 3) || B.power(b, ty) - B.power(a, ty));
   }
   function table(v) {
     const G = v.G, my = mySeat(v), p = i => (i - my + 4) & 3, hand = G.hands[my], us = my & 1;
@@ -319,19 +318,22 @@
       if (hand.length >= 7 && G.tk[0] + G.tk[1] === 0 && G.ann[i].length) return G.ann[i].map(annName).join(' + ');
       return '';
     };
+    // Кой раздава (тестето е пред него) и кой е първи: в обявяването след раздаващия, после който започва ръката.
+    const first = G.ph === 'bid' ? (G.dealer + 1) & 3 : G.ph === 'play' ? trick.length ? trick[0].s : G.turn : -1;
+    const role = i => `${G.dealer === i ? `<span class="dk"><i></i><i></i><i></i></span><span>${i === my ? 'ти раздаваш' : 'раздава'}</span>` : ''}${first === i && i !== my ? '<em>първи</em>' : ''}`;
     const seat = i => {
       const s = v.seats[i], q = p(i), chat = SAY[s.say] && G.belSay !== i ? 'chat' : '', n = Array.isArray(G.hands[i]) ? G.hands[i].length : G.hands[i], t = say(i);
       const act = (G.ph === 'bid' || G.ph === 'play') && G.turn === i;
       if (q === 0) return t && !(G.ph === 'bid' && mine) ? `<div class="pl p0"><span class="say ${chat}">${t}</span></div>` : '';
       return `<div class="pl p${q} ${act ? 'on' : ''} ${s.on ? '' : 'off'}"><span class="nm">${Hub.faceSvg(s.f)}${esc(name(i))}</span>${Hub.faceSvg(s.f)}
-        <span class="mini" aria-hidden="true">${'<i></i>'.repeat(n)}</span><span class="dl">${s.on ? G.dealer === i ? 'раздава' : '' : 'няма връзка'}</span>${t ? `<span class="say ${chat}">${t}</span>` : ''}</div>`;
+        <span class="mini" aria-hidden="true">${'<i></i>'.repeat(n)}</span><span class="dl">${s.on ? role(i) : 'няма връзка'}</span>${t ? `<span class="say ${chat}">${t}</span>` : ''}</div>`;
     };
     let msg = '', you = false;
     if (lost) msg = 'Връзката с домакина прекъсна. Свързвам пак…';
     else if (G.ph === 'passed') msg = 'Всички пасуваха. Ново раздаване.';
     else if (G.ph === 'trick') msg = G.turn === my ? 'Ръката е твоя' : `Взема ${name(G.turn)}`;
     else if (G.down) msg = G.down.s === my ? 'Всички останали ръце са твои' : `${name(G.down.s)} взема всички останали ръце`;
-    else if (mine && G.ph === 'bid') { msg = 'Ти обявяваш'; you = true; }
+    else if (mine && G.ph === 'bid') { msg = G.bids.length ? 'Ти обявяваш' : 'Ти си първи, обяви'; you = true; }
     else if (mine && G.ph === 'play') { msg = trick.length ? 'Твой ред е' : 'Твой ред е, започни ръката'; you = true; }
     else if (G.ph === 'bid' || G.ph === 'play') msg = `На ход е ${name(G.turn)}`;
     const tip = hint && hint.v === G.v && mine ? hint : null; if (tip) msg = tip.t;
@@ -342,8 +344,8 @@
       ${G.last ? '<button class="ic" data-do="last" aria-label="Последна ръка"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.200"><rect x="3" y="7" width="11" height="16" rx="2"/><path d="M9 4l10 2.500-3 14"/></svg></button>' : ''}
       ${quicks()}
       <button class="ic" data-do="menu" aria-label="Меню"><svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"><path d="M4 7h18M4 13h18M4 19h18"/></svg></button></header>
-      <div class="table">${[0, 1, 2, 3].map(seat).join('')}
-      ${trick.map((x, i) => `<div class="tr t${p(x.s)} ${i === w ? 'win' : ''}" data-c="${x.c}" style="rotate:${x.c * 37 % 9 - 4}deg" role="img" aria-label="${esc(name(x.s))}: ${K.label(x.c)}"><div class="card">${K.svg(x.c)}</div></div>`).join('')}
+      <div class="table">${[0, 1, 2, 3].map(seat).join('')}${role(my) ? `<div class="dl d0">${role(my)}</div>` : ''}
+      ${trick.map((x, i) => `<div class="tr t${p(x.s)} ${i === w ? 'win' : ''}" data-c="${x.c}" style="rotate:${x.c * 37 % 9 - 4}deg" role="img" aria-label="${esc(name(x.s))}: ${K.label(x.c)}"><div class="card">${K.svg(x.c)}</div>${i ? '' : '<b class="one" aria-label="първа карта">1</b>'}</div>`).join('')}
       ${G.down ? `<div class="down"><b>Свалям картите!</b><div class="df">${G.down.cards.map((c, i, a) => `<div class="card" style="--i:${i};--r:${((i - (a.length - 1) / 2) * 5).toFixed(1)}deg" role="img" aria-label="${K.label(c)}">${K.svg(c)}</div>`).join('')}</div><small>${G.down.s === my ? 'Ти' : esc(name(G.down.s))}${G.down.bel.length ? ` · Белот: ${G.down.bel.map(i => i === my ? 'ти' : esc(name(i))).join(', ')}` : ''}</small></div>` : ''}
       ${askBel && askBel.v === G.v && mine ? `<div class="annp annq" role="group" aria-label="Белот"><p>Имаш <b>белот</b></p><div><button class="btn main" data-do="bel" data-x="1">Белот! +20</button><button class="btn" data-do="bel" data-x="0">Пропусни</button></div></div>`
         : annAsk(G, myAnn(G, my))}

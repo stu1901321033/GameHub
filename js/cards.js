@@ -51,5 +51,14 @@
   const st = document.documentElement.style;
   st.setProperty('--back', motif('#8d1026', '#e9dfcc', '#17121b'));
   st.setProperty('--band', motif('#a8998a', '#130a0f', '#b3152f'));
-  window.Cards = { SUIT, svg, suitSvg, RANK, RNAME, SNAME, label: c => RNAME[c & 7] + ' ' + SNAME[c >> 3] };
+  /** Ред на боите в ръката: черна, червена, черна, червена, когато може. last: боя, която по възможност е най-вдясно. */
+  function order(hand, last) {
+    const have = [0, 1, 3, 2].filter(s => hand.some(c => c >> 3 === s)), red = s => s === 1 || s === 2; let best = have, top = Infinity;
+    (function go(done, rest) {
+      if (!rest.length) { let v = 0; done.forEach((s, i) => { if (i && red(s) === red(done[i - 1])) v += 100; v += Math.abs(have.indexOf(s) - i); }); if (have.includes(last) && done[done.length - 1] !== last) v += 50; if (v < top) { top = v; best = done; } return; }
+      rest.forEach((s, i) => go([...done, s], rest.filter((_, k) => k !== i)));
+    })([], have);
+    return best;
+  }
+  window.Cards = { order, SUIT, svg, suitSvg, RANK, RNAME, SNAME, label: c => RNAME[c & 7] + ' ' + SNAME[c >> 3] };
 })();

@@ -93,10 +93,16 @@
     document.body.className = 'hub'; document.title = 'GameHub'; theme.content = '#0b090f';
     app.innerHTML = `<div class="shelf"><header>${rose}${bats}<claude-share></claude-share><h1>GameHub</h1></header>${nameBox('nick')}${faces()}${Stats.button}<div class="tiles">${GAMES.map(tile).join('')}</div></div>`;
   }
-  const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(); }; document.body.append(s); });
+  // Файловете на играта се теглят наведнъж, но се изпълняват подред. Щом сме на началната страница, всички игри се зареждат предварително и се отварят веднага.
+  const got = new Set, busy = {};
+  const script = src => got.has(src) ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.async = false; s.src = src; s.onload = () => { got.add(src); ok(); }; s.onerror = () => { s.remove(); no(); }; document.body.append(s); });
   const style = g => links[g.id] ? Promise.resolve() : new Promise((ok, no) => {
-    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = g.css; l.onload = () => { links[g.id] = l; ok(); }; l.onerror = () => { l.remove(); no(); }; document.head.append(l);
+    // media „not all“: стиловете не важат, докато играта не се отвори.
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.media = 'not all'; l.href = g.css; l.onload = () => { l.onload = null; l.disabled = true; l.media = 'all'; links[g.id] = l; ok(); }; l.onerror = () => { l.remove(); no(); }; document.head.append(l);
   });
+  const fetchGame = g => busy[g.id] ||= Promise.all([style(g), ...g.files.map(script)]).then(() => { if (!mods[g.id]) throw 0; }).catch(e => { delete busy[g.id]; throw e; });
+  /** Зарежда предварително останалите игри, една след друга. */
+  async function ahead() { for (const g of GAMES) if (g.files && g.files.length && !mods[g.id]) try { await fetchGame(g); } catch {} }
 
   async function route() {
     const [id, arg] = location.hash.slice(1).split('-'), g = GAMES.find(x => x.id === id && x.files && x.files.length);
@@ -108,9 +114,9 @@
     if (!g) return shelf();
     if (!mods[g.id]) {
       app.innerHTML = `<div class="load"><p role="status">Зареждам ${g.name}…</p></div>`;
-      try { await style(g); for (const f of g.files) if (!mods[g.id]) await script(f); }
-      catch { if (my === going) app.innerHTML = '<div class="load"><p>Играта не се зареди. Провери интернета и презареди страницата.</p><a href="#">Всички игри</a></div>'; if (links[g.id]) links[g.id].disabled = true; return; }
-      if (my !== going) { links[g.id].disabled = true; return; }
+      try { await fetchGame(g); }
+      catch { if (my === going) app.innerHTML = '<div class="load"><p>Играта не се зареди. Провери интернета и презареди страницата.</p><a href="#">Всички игри</a></div>'; return; }
+      if (my !== going) return;
     }
     links[g.id].disabled = false; cur = g.id; here = location.hash.slice(1);
     document.body.className = g.id; document.title = g.name; theme.content = g.theme;
@@ -142,6 +148,7 @@
     card: (c, x, y, w, r) => `<g transform="translate(${x} ${y}) rotate(${r})"><rect x="${-w / 2 - 2}" y="${-w * .75 - 2}" width="${w + 4}" height="${w * 1.5 + 4}" rx="6" fill="${LEAD}"/><rect x="${-w / 2}" y="${-w * .75}" width="${w}" height="${w * 1.5}" rx="5" fill="#e4d8c0"/>${Cards.svg(c).replace('<svg ', `<svg x="${-w / 2}" y="${-w * .75}" width="${w}" height="${w * 1.5}" font-family="Sofia Sans,sans-serif" font-weight="800" `)}</g>`,
     start() {
       addEventListener('hashchange', route); route();
+      const soon = () => setTimeout(ahead, cur || location.hash.length > 1 ? 4000 : 500); if (document.readyState === 'complete') soon(); else addEventListener('load', soon);
       // Веднъж заредени, игрите с ботове работят и без интернет.
       if (Net.inClaude || !navigator.serviceWorker || (location.protocol !== 'https:' && !window.HUB_SW)) return;
       navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => setTimeout(() => GAMES.flatMap(g => g.files ? [g.css, ...g.files] : []).forEach(f => fetch(f).catch(() => {})), 4000)).catch(() => {});

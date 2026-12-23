@@ -73,7 +73,7 @@ const FF = path.join(root, 'node_modules/@fontsource-variable');
       await a.waitForFunction(() => !document.querySelector('dialog[open] table'), null, { timeout: 40000 });
     }
     // Домакинът излиза: гостът разбира веднага.
-    if (await dlgOpen(a)) { await a.click('dialog [data-do=next]'); await b.click('dialog [data-do=next]'); }
+    if (await dlgOpen(a)) for (const p of [a, b]) await p.evaluate(() => document.querySelector('dialog [data-do=next]')?.click());
     await a.waitForFunction(() => !document.querySelector('dialog[open]')); await a.click('[data-do=menu]'); await a.click('[data-do=ask]'); await a.click('dialog [data-do=leave]');
     await b.getByText('Домакинът затвори масата').waitFor({ timeout: 8000 }); assert.equal(await b.locator('dialog[open]').count(), 0);
     console.log(tag, 'ок', code); await a.close(); await b.close();

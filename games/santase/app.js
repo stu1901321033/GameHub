@@ -183,7 +183,6 @@
       <div class="two"><button class="btn ghost" data-do="leave">Излез</button>${host ? `<button class="btn main" data-do="start">${full ? 'Започни' : 'Започни с бот'}</button>` : '<p class="hint" role="status">Домакинът ще започне играта.</p>'}</div></div></section>`;
   }
 
-  const ORDER = [0, 1, 3, 2];
   function table(v) {
     const G = v.G, my = mySeat(v), him = 1 - my, hand = G.hands[my], mine = G.ph === 'play' && G.turn === my && !lost, led = G.trick[0]?.c;
     const old = prev && prev.G && prev.G.no === G.no ? prev.G : null, oldHand = old && Array.isArray(old.hands[my]) ? old.hands[my] : null;
@@ -198,7 +197,7 @@
     else if (G.ph === 'claim') msg = 'Броим картите…';
     else if (mine) { you = true; msg = led === undefined ? 'Твой ред е, води' : hard ? 'Твой ред е, отговори на боята' : 'Твой ред е'; }
     else if (G.ph === 'play') msg = `На ход е ${name(v, G.turn)}`;
-    const sorted = hand.slice().sort((a, b) => (E.suit(a) === G.trump) - (E.suit(b) === G.trump) || ORDER.indexOf(E.suit(a)) - ORDER.indexOf(E.suit(b)) || E.power(b) - E.power(a));
+    const ORDER = Cards.order(hand, G.trump), sorted = hand.slice().sort((a, b) => ORDER.indexOf(E.suit(a)) - ORDER.indexOf(E.suit(b)) || E.power(b) - E.power(a));
     const on = i => (G.ph === 'play' && G.turn === i ? 'on ' : '') + (v.seats[i].on ? '' : 'off'), n = Array.isArray(G.hands[him]) ? G.hands[him].length : G.hands[him];
     return `<section class="game"><header class="bar">${Hub.back}<button class="m" data-do="score" aria-label="Резултат: ти ${G.sc[my]}, противникът ${G.sc[him]}"><b>${G.sc[my]} : ${G.sc[him]}</b></button>
       <div class="t">Коз ${K.suitSvg(G.trump)}</div>
