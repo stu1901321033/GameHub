@@ -155,3 +155,12 @@ test('мрежата за обяви: чете се цяла, казва поз�
   assert.equal(say([4, 2, 7, 3, 8]), 0, 'вале, девятка, асо и десет спатия'); assert.equal(say([0, 1, 8, 17, 25]), 'p', 'само седмици и осмици'); assert.equal(say([7, 15, 23, 31, 3]), 4, 'четири аса'); assert.equal(say([4, 12, 20, 28, 2]), 5, 'четири валета');
   for (let g = 0; g < 60; g++) { const G = E.create(151); while (G.ph === 'bid') { const b = Bot.chooseBid(G, G.turn, 'hard'); assert.ok(E.bidsFor(G, G.turn).includes(b)); E.bid(G, G.turn, b); } }
 });
+
+test('Майстори: знак се дава само между почти равни карти', () => {
+  const T = require('../games/belot/top.js'), E = require('../games/belot/engine.js'), Bot = require('../games/belot/bot.js'); globalThis.BelotBot = Bot;
+  const real = Bot.hints, G = E.create(151); Bot.hints = (g, s, c) => c.map(x => x === 7 ? 5 : 0);
+  try {
+    assert.equal(T.pick(G, 0, [0, 7], [0, 0, 3000, 7, 2700]), 7, 'почти равни: знакът решава'); assert.equal(T.pick(G, 0, [0, 7], [0, 0, 3000, 7, 2300]), 0, 'скъп знак не се дава');
+    assert.equal(T.pick(G, 0, [7], [0, 0, 3000]), null, 'непозволена карта'); assert.equal(T.pick(G, 0, [0, 7], null), null);
+  } finally { Bot.hints = real; }
+});

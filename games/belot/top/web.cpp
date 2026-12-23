@@ -2,8 +2,10 @@
 extern "C" int bl_load(){ return belot_models_load("/m"); }
 // v: светове, първи, точки С-Ю, И-З, висящи, seed, брой обяви, обяви..., за всяко място какво е казал (бит 0 каре, бит n поредица от n),
 // брой карти, карти... (+32, ако с картата е казан белот), 32 карти по реда на раздаване. Връща карта или < 0.
+// out: брой, после карта и стойност (хилядни от точка) за всяка разгледана карта.
 // Истинските карти служат само да се повтори играта по правилата; търсенето получава publicState, тоест ръката на играча и чутото.
-extern "C" int bl_ask(const int*v){
+extern "C" int bl_ask(const int*v,int*out){
+ *out=0;
  int worlds=*v++,f=*v++,sn=*v++,ew=*v++,h=*v++,seed=*v++; int nb=*v++; const int*b=v; v+=nb; const int*said=v; v+=4; int np=*v++; const int*p=v; v+=np;
  std::array<int,32>d; for(auto&x:d)x=*v++;
  try{ Round r(d,f,h); for(int i=0;i<nb;i++) if(int(r.bids().size())<=i) r.bid(indexToBid(b[i]));
@@ -16,5 +18,6 @@ extern "C" int bl_ask(const int*v){
   if(int(r.plays().size())>np) return r.plays()[np].second.first;
   if(r.finished()) return -4;
   const int s=r.toMove(); auto o=searchOptions(1,seed); o.worlds=worlds; NeuralSuite*q[3]={&o.suit_models,&o.nt_models,&o.at_models}; for(auto*x:q) if(!x->q) o.q_blend=0;
-  return searchCard(publicState(r,s,sn,ew),o).card;
+  const SearchResult z=searchCard(publicState(r,s,sn,ew),o); int*q2=out+1; for(const auto&[c,x]:z.values){ *q2++=c; *q2++=int(x*1000); ++*out; }
+  return z.card;
  }catch(const std::exception&e){ return -1; } }

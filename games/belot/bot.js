@@ -374,21 +374,9 @@
     const p = chance(a, b, goal), k = Math.max(.004, (chance(a + 4, b, goal) - chance(a, b + 4, goal)) / 8);
     return (x, y) => .85 * Math.max(-60, Math.min(60, (chance(a + x, b + y, goal) - p) / k)) + .15 * (x - y);
   }
-  /** Навиците на добрия играч: малка добавка към сметнатото наум. */
-  function habits(G, s, k, L) {
-    H[s] = k.my; load(k); const all = L.reduce((m, c) => m | 1 << c, 0), top = SC[rate(s, all)], out = L.map(c => (SC[c] - top) * CFG.lean);
-    const t = k.t, d = G.con.s, U = k.unseen;
-    if (!k.tn && t < 4 && (d ^ s) === 2 && U >>> t * 8 & 255 && !((k.vo[s + 1 & 3] & k.vo[s + 3 & 3]) >> t & 1)) {
-      // Партньорът е обявил: тръгни от коза му с най-високата си, за да извади силните на противника. Само с деветка и по-малка се тръгва от по-малката: той връща и деветката взема.
-      const first = !G.log.length, go = Math.random() < (first ? CFG.back : CFG.again); let hi = -1;
-      L.forEach(c => { if (c >> 3 === t && (c & 7) !== 6 && c > hi) hi = c; });
-      L.forEach((c, i) => { if (c >> 3 === t) { if (go) out[i] += first ? 5 : 3.5; if (go && c === hi) out[i] += 1.5; } });
-    }
-    // Обявилият с вале и деветка или с поне три коза събира козовете, докато противниците още може да имат.
-    if (!k.tn && d === s && t < 4) {
-      const mine = k.my >>> t * 8 & 255, rest = U >>> t * 8 & 255, up = TOP[mine];
-      if (mine && up > TOP[rest] && POP[rest] > 1 && (POP[mine] > 2 || POP[mine] > 1 && mine >> up - 1 & 1) && !((k.vo[s + 1 & 3] & k.vo[s + 3 & 3]) >> t & 1)) L.forEach((c, i) => { if (c === t * 8 + up) out[i] += CFG.draw; });
-    }
+  /** Знаците между партньори: четене и даване. Добавя към out. */
+  function signals(s, k, L, out) {
+    const t = k.t, U = k.unseen;
     // Боята, която партньорът поиска, му се играе, а която чисти, не. Боята, от която той тръгна да избива, се връща. Поисканата от противника не се пипа без най-силната.
     const asked = !k.tn && k.signs.some(q => q.i === (s + 2 & 3) && q.k === 'want' && !(k.vo[q.i] >> q.x & 1) && U >>> q.x * 8 & 255);
     if (!k.tn) L.forEach((c, i) => {
@@ -406,6 +394,26 @@
       if (up < TOP[o] || next < TOP[o] || POP[m] < 3 || !o) return;
       if ((c & 7) === up) out[i] += k.signs.some(q => q.i === s && q.x === x && q.k === 'want') || !sign ? 0 : CFG.sig; else out[i] -= .5;
     });
+    return out;
+  }
+  /** Само знаците, за нивото „Майстори“: добавка за всяка от картите. */
+  function hints(G, s, cards) { const k = know(G, s), L = cards.map(c => TO[k.t][c]); return signals(s, k, L, L.map(() => 0)); }
+  /** Навиците на добрия играч: малка добавка към сметнатото наум. */
+  function habits(G, s, k, L) {
+    H[s] = k.my; load(k); const all = L.reduce((m, c) => m | 1 << c, 0), top = SC[rate(s, all)], out = L.map(c => (SC[c] - top) * CFG.lean);
+    const t = k.t, d = G.con.s, U = k.unseen;
+    if (!k.tn && t < 4 && (d ^ s) === 2 && U >>> t * 8 & 255 && !((k.vo[s + 1 & 3] & k.vo[s + 3 & 3]) >> t & 1)) {
+      // Партньорът е обявил: тръгни от коза му с най-високата си, за да извади силните на противника. Само с деветка и по-малка се тръгва от по-малката: той връща и деветката взема.
+      const first = !G.log.length, go = Math.random() < (first ? CFG.back : CFG.again); let hi = -1;
+      L.forEach(c => { if (c >> 3 === t && (c & 7) !== 6 && c > hi) hi = c; });
+      L.forEach((c, i) => { if (c >> 3 === t) { if (go) out[i] += first ? 5 : 3.5; if (go && c === hi) out[i] += 1.5; } });
+    }
+    // Обявилият с вале и деветка или с поне три коза събира козовете, докато противниците още може да имат.
+    if (!k.tn && d === s && t < 4) {
+      const mine = k.my >>> t * 8 & 255, rest = U >>> t * 8 & 255, up = TOP[mine];
+      if (mine && up > TOP[rest] && POP[rest] > 1 && (POP[mine] > 2 || POP[mine] > 1 && mine >> up - 1 & 1) && !((k.vo[s + 1 & 3] & k.vo[s + 3 & 3]) >> t & 1)) L.forEach((c, i) => { if (c === t * 8 + up) out[i] += CFG.draw; });
+    }
+    signals(s, k, L, out);
     // Минаване ниско: понякога не взема веднага с най-силната, а пуска по-ниска и чака по-добра ръка за нея. Само когато сметката е почти равна и в ръката няма много точки.
     if (k.tn && k.tn < 3 && k.led !== t && t < 5 && k.pts < 10 && (k.bs ^ s) & 1 && Math.random() < CFG.dare) {
       const m = k.my >>> k.led * 8 & 255, top = TOP[m]; if (POP[m] > 1 && top > TOP[U >>> k.led * 8 & 255]) L.forEach((c, i) => { if (c >> 3 === k.led && (c & 7) < top && VAL[t][c] < 10) out[i] += CFG.under; });
@@ -724,6 +732,6 @@
     if (t < 4 && suit(x) !== led && !coz && my.length === 1 && mineOf(t).length) return 'Оставаш без тази боя, за да можеш после да я цакаш.';
     return v ? 'Не можеш да вземеш, затова даваш най-малко полезната карта.' : 'Не можеш да вземеш, затова не даваш точки.';
   }
-  root.BelotBot = { why, LEVEL, sane, sure, chooseBid, chooseCard };
+  root.BelotBot = { why, hints, LEVEL, sane, sure, chooseBid, chooseCard };
   if (typeof module !== 'undefined') module.exports = root.BelotBot;
 })(typeof window !== 'undefined' ? window : globalThis);

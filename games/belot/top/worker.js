@@ -13,12 +13,14 @@
   }
   async function start(make, opt, nets) {
     const M = await make(opt), n = unpack(M, nets); if (M._bl_load() !== n) throw Error('мрежите'); const at = M._malloc(1024);
-    return a => { M.HEAP32.set(a, at >> 2); return M._bl_ask(at); };
+    const out = at + 512;
+    // [избраната карта, карта, стойност, карта, стойност…]
+    return a => { M.HEAP32.set(a, at >> 2); const c = M._bl_ask(at, out), o = out >> 2; return [c, ...M.HEAP32.slice(o + 1, o + 1 + 2 * M.HEAP32[o])]; };
   }
   if (node) { module.exports = start; return; }
   importScripts('engine.js');
   const get = f => fetch(f).then(r => { if (!r.ok) throw Error(f); return r.arrayBuffer(); });
   const ask = Promise.all([get('nets.bin'), get('engine.wasm')]).then(([n, w]) => start(BelotNet, { wasmBinary: w }, new Uint8Array(n)));
   ask.then(() => postMessage({ up: true }), () => postMessage({ bad: true }));
-  onmessage = async ({ data }) => { try { postMessage({ id: data.id, x: (await ask)(data.a) }); } catch { postMessage({ id: data.id, x: -1 }); } };
+  onmessage = async ({ data }) => { try { postMessage({ id: data.id, x: (await ask)(data.a) }); } catch { postMessage({ id: data.id, x: null }); } };
 })(typeof self !== 'undefined' ? self : globalThis);
