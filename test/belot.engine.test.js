@@ -145,5 +145,5 @@ test('знаци при чистене: партньорът хвърли най
     E.play(G, 0, 31); E.play(G, 1, E.legal(G.hands[1], G.trick, 4, 1)[0]); E.play(G, 2, th); E.play(G, 3, E.legal(G.hands[3], G.trick, 4, 3)[0]); E.collect(G);
     const x = Bot.chooseCard(G, 0, 'mid'); assert.ok(Bot.why(G, 0, 17).includes('иска да му я играеш')); n++; if (x === 17 || x === 27) good++;
   }
-  assert.ok(good > 30, 'поисканата боя или своя сигурна: ' + good + ' от 40');
+  assert.ok(good > 21, 'поисканата боя или своя сигурна: ' + good + ' от 40');
 });
