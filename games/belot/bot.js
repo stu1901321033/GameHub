@@ -1,66 +1,190 @@
-/* Ботове. Ботът вижда само своята ръка и изиграните карти: раздава невидимите карти наслуки
-   много пъти, доиграва раздаването наум и избира хода с най-добър среден резултат. */
+/* Ботове. Ботът вижда само своята ръка, обявите и изиграните карти. Раздава невидимите карти много пъти
+   така, както подсказват обявите и играта досега, доиграва раздаването наум и избира най-добрия ход. */
 (function (root) {
   const B = root.Belot || require('./engine.js');
-  const { suit, team, power, value, winner, legal, shuffle } = B;
+  const { suit, team, power, value, winner, legal } = B;
   const ALL = [...Array(32).keys()];
 
-  /** Бърз и прост избор на карта, използван при доиграването наум. */
-  function quick(hand, trick, t, s) {
-    const L = legal(hand, trick, t, s);
-    if (L.length === 1) return L[0];
-    const cheap = () => L.reduce((a, c) => value(c, t) * 10 + power(c, t) < value(a, t) * 10 + power(a, t) ? c : a);
-    if (!trick.length) {
-      const top = L.filter(c => power(c, t) === 7);
-      return top.length ? top[Math.floor(Math.random() * top.length)] : Math.random() < .3 ? L[Math.floor(Math.random() * L.length)] : cheap();
-    }
-    const best = trick[winner(trick, t)], last = trick.length === 3, mine = team(best.s) === team(s);
-    if (mine && (last || power(best.c, t) === 7)) return L.reduce((a, c) => value(c, t) > value(a, t) ? c : a);
-    const win = L.filter(c => winner([...trick, { s, c }], t) === trick.length);
-    if (win.length && !mine) {
-      if (last) return win.reduce((a, c) => value(c, t) > value(a, t) ? c : a);
-      const top = win.reduce((a, c) => power(c, t) > power(a, t) ? c : a);
-      if (power(top, t) >= 6 || Math.random() < .3) return top;
-    }
-    return cheap();
+  // ---------- бързо смятане ----------
+  // Наум картата е боя*8 + сила при този договор, а ръката е едно 32-битово число: по-силната карта в боята е по-горен бит.
+  const POP = new Uint8Array(256), TOP = new Int8Array(256).fill(-1);
+  for (let i = 1; i < 256; i++) { POP[i] = POP[i >> 1] + (i & 1); TOP[i] = 31 - Math.clz32(i); }
+  const pop = m => POP[m & 255] + POP[m >>> 8 & 255] + POP[m >>> 16 & 255] + POP[m >>> 24];
+  const TO = [], VAL = [], SUM = [];
+  for (let t = 0; t < 6; t++) {
+    TO[t] = new Uint8Array(32); VAL[t] = new Uint8Array(32); SUM[t] = [];
+    for (const c of ALL) { const i = suit(c) * 8 + power(c, t); TO[t][c] = i; VAL[t][i] = value(c, t); }
+    for (let x = 0; x < 4; x++) { const a = SUM[t][x] = new Uint8Array(256); for (let m = 1; m < 256; m++) { const k = TOP[m]; a[m] = a[m ^ 1 << k] + VAL[t][x * 8 + k]; } }
   }
-  /** Точен край: при известни карти намира най-доброто за двата отбора. Връща разликата в точки за отбор 0. */
-  function solve(hands, trick, turn, t, left, a, b) {
-    if (!left) return 0;
-    const L = legal(hands[turn], trick, t, turn), mx = !team(turn); let best = mx ? -999 : 999;
-    const ord = L.length > 2 ? L.slice().sort((x, y) => power(y, t) - power(x, t)) : L;
-    for (const c of ord) {
-      const h = hands.slice(); h[turn] = hands[turn].filter(x => x !== c);
-      const tr = [...trick, { s: turn, c }]; let v;
-      if (tr.length < 4) v = solve(h, tr, (turn + 1) & 3, t, left - 1, a, b);
+  const mask = (cards, t) => { let m = 0; for (const c of cards) m |= 1 << TO[t][c]; return m; };
+  // Вероятност играч с n от N невидими карти да няма нито една от k дадени.
+  const NH = new Float64Array(9 * 33 * 9);
+  for (let n = 0; n < 9; n++) for (let N = 0; N < 33; N++) for (let k = 0; k < 9; k++) { let p = 1; for (let j = 0; j < n; j++) p *= N - j > 0 ? Math.max(0, N - k - j) / (N - j) : 1; NH[(n * 33 + N) * 9 + k] = p; }
+
+  // Състояние на доиграването: ръце, брой карти, бои, които играчът няма, и бои, от които е тръгвал.
+  const H = new Int32Array(4), CN = new Int32Array(4), VO = new Int32Array(4), LE = new Int32Array(4), SC = new Float64Array(32);
+  let T = 0, D = 0, gone = 0, tn = 0, led = 0, bc = 0, bs = 0, pts = 0, V = VAL[0], X = SUM[0];
+
+  const beats = (c, b) => c >> 3 === b >> 3 ? c > b : c >> 3 === T;
+  function allowed(s) {
+    const h = H[s]; if (!tn) return h;
+    const same = h & 255 << led * 8, over = 254 << (bc & 7) & 255;
+    if (same) { if (T !== 5 && led !== T) return same; return same & over << led * 8 || same; }
+    if (T > 3 || (bs ^ s) === 2) return h;
+    const tr = h & 255 << T * 8; if (!tr) return h;
+    if (bc >> 3 !== T) return tr;
+    return tr & over << T * 8 || h;
+  }
+
+  /* Тежести на правилата при коз за обявилия, за защитата, без коз, всичко коз, при коз за партньора на обявилия.
+     Нагласени са с хиляди раздавания бот срещу бот. */
+  const W = 0, M = 1, MV = 2, S2 = 3, GU = 4, TB = 5, TP = 6, LT = 7, LTM = 8, LS = 9, LR = 10, LO = 11, LL = 12, AV = 13, LD = 14, PT = 15, KL = 16, RU = 17, CM = 18, FD = 19, TH2 = 20, RS = 21;
+  const TH = [
+    [-1.3, 0.4, 0.8, 0.5, -0.1, 7.3, 5.6, 18.6, 14.1, -2, 2.9, 0.9, 0.7, 0.7, 6.1, 8, 0, 2.4, 0, 0, 0, 0.5],
+    [-2.6, 1, 0.3, 1, 0.3, 3.7, 7, -6, 6.7, 4, 7.1, -2, -1, 0.6, 0, 1.5, 0.6, 3, 0, 0, 0, 0.5],
+    [-5.6, 3.4, 1, 1.2, 0.6, 0, 0, 0, 0, 0, 7.6, -0.8, 0.5, 0.4, 0, 0, 1.6, 0, 0.9, 0, 0, 0.5],
+    [0.3, 0.5, 1.8, 0.6, -0.3, 0, 0, 0, 0, 0, 10.6, 0.3, 4.4, 0.6, 0, 0, 5.1, 0, 1.2, 0, 0, 0.5],
+    [-1.3, 0.4, 0.8, 0.5, -0.1, 7.3, 5.6, 16.2, 4.4, -2, 0.8, 0.1, 0.7, 0.7, 6.1, 8, 0, 2.4, 1.9, 0, -2.1, 0.5]].map(a => Float64Array.from(a));
+  const OUT = new Int32Array(4), PL = new Int32Array(4);
+  /** Вероятност играч o да бие карта b в текущата ръка (тръгната от боя l). */
+  function risk(o, b, l, U) {
+    const x = b >> 3, n = CN[o] * 33, v = VO[o], hi = POP[(U >>> x * 8 & 255) >> (b & 7) + 1];
+    // Обявилият държи повече козове от другите.
+    const own = o === D && T < 4 ? 1 : 0;
+    const none = v >> l & 1 ? 1 : NH[(n + PL[l]) * 9 + OUT[l]];
+    if (x !== l) { if (v >> x & 1) return 0; const q = NH[(n + PL[x]) * 9 + hi]; return none * (1 - (own ? q * q : q)); }
+    const q = NH[(n + PL[l]) * 9 + hi]; let p = v >> l & 1 ? 0 : 1 - (own && l === T ? q * q : q);
+    if (T < 4 && l !== T && !(v >> T & 1)) p += none * (1 - NH[(n + PL[T]) * 9 + OUT[T]]);
+    return p;
+  }
+  /** Оценява всяка позволена карта по правилата на добрия играч: коя ръка ще вземем, с колко точки и какво губим за после. */
+  function rate(s, L) {
+    const h = H[s], U = ~(gone | h), P = TH[T > 3 ? T - 2 : (D ^ s) & 1 ? 1 : s === D ? 0 : 4], o1 = s + 1 & 3, pa = s + 2 & 3, o3 = s + 3 & 3, rem = 3 - tn;
+    const n1 = CN[o1], np = CN[pa], n3 = CN[o3], all = n1 + np + n3; let vs = 0;
+    for (let x = 0; x < 4; x++) {
+      const o = U >>> x * 8 & 255; OUT[x] = POP[o]; vs += X[x][o];
+      PL[x] = (VO[o1] >> x & 1 ? 0 : n1) + (VO[pa] >> x & 1 ? 0 : np) + (VO[o3] >> x & 1 ? 0 : n3);
+    }
+    const base = pts + (all ? P[AV] * rem * vs / all : 0), myT = T < 4 ? POP[h >>> T * 8 & 255] : 0;
+    const oppT = T < 4 && OUT[T] > 0 && (VO[o1] & VO[o3]) >> T & 1 ^ 1;
+    const team1 = (b, l) => {
+      let p = 1; if (rem > 0) p -= risk(o1, b, l, U); if (rem > 2) p *= 1 - risk(o3, b, l, U);
+      return rem > 1 && p < 1 ? p + (1 - p) * P[RS] * risk(pa, b, l, U) : p;
+    };
+    let stay = -1, best = -1, bv = -1e9;
+    for (let m = L; m;) {
+      const c = 31 - Math.clz32(m); m ^= 1 << c;
+      const x = c >> 3, r = c & 7, v = V[c], mine = h >>> x * 8 & 255, out = U >>> x * 8 & 255, hi = POP[out >> r + 1], rest = mine ^ 1 << r;
+      let pw, q;
+      if (!tn) pw = team1(c, x);
+      else if (beats(c, bc)) pw = team1(c, led);
       else {
-        const w = tr[winner(tr, t)].s, g = (tr.reduce((q, x) => q + value(x.c, t), 0) + (left === 1 ? 10 : 0)) * (team(w) ? -1 : 1);
-        v = g + solve(h, [], w, t, left - 1, a - g, b - g);
+        if (stay < 0) stay = (bs ^ s) & 1 ? rem > 1 ? .8 * risk(pa, bc, led, U) : 0 : team1(bc, led);
+        pw = stay;
       }
-      if (mx ? v > best : v < best) { best = v; if (mx) a = Math.max(a, v); else b = Math.min(b, v); if (a >= b) break; }
+      q = (2 * pw - 1) * (base + v) + P[W] * pw;
+      if (x === T) q -= P[TB] + P[TP] * r;
+      else {
+        if (!hi) q -= P[M] + P[MV] * v; else if (hi === 1 && rest) q -= P[S2] * v;
+        if (rest) {
+          const k = TOP[rest], ht = POP[out >> k + 1];
+          if (k > r && ht && POP[rest] <= ht) q -= P[GU] * V[x * 8 + k];
+          if (hi && !ht && k > r) q -= P[KL];
+        } else if (myT) q += P[LS];
+      }
+      if (!tn) {
+        if (x === T) q += (D ^ s) & 1 ? -500 : oppT ? P[LT] + P[TH2] * r + (hi ? 0 : P[LTM]) : -P[PT]; // срещу чужд коз не се тръгва с коз
+        else {
+          if (LE[pa] >> x & 1) q += P[LR]; else if ((LE[o1] | LE[o3]) >> x & 1) q += P[LO];
+          q += P[LL] * (POP[mine] - 3);
+          // Вървяща боя: колко ръце поред са сигурни в нея.
+          if (!hi) { let g = 1; for (let k = r - 1; k >= 0 && mine >> k & 1 && !(out >> k & 1); k--) g++; q += P[CM] * (POP[out] <= g ? POP[mine] : g); }
+          if (T < 4 && (D ^ s) & 1 && VO[D] >> x & 1 && !(VO[D] >> T & 1)) q += P[FD];
+          if (T < 4 && VO[pa] >> x & 1 && !(VO[pa] >> T & 1) && OUT[T]) q += P[RU];
+        }
+      }
+      SC[c] = q; if (q > bv) { bv = q; best = c; }
     }
     return best;
   }
-  /** exact: последните толкова карти се доиграват точно, а не по бързото правило. */
-  function rollout(st, first, exact = 0) {
-    let { hands, trick, turn, raw, tk, t, left } = st, c = first;
-    while (left > 0) {
-      if (c === undefined && left <= exact && tk[0] && tk[1]) {
-        let sum = 10; for (const h of hands) for (const x of h) sum += value(x, t); for (const x of trick) sum += value(x.c, t);
-        const d = solve(hands, trick, turn, t, left, -999, 999); raw[0] += (sum + d) / 2; raw[1] += (sum - d) / 2;
-        return { raw, tk };
-      }
-      if (c === undefined) c = quick(hands[turn], trick, t, turn);
-      hands[turn].splice(hands[turn].indexOf(c), 1);
-      trick.push({ s: turn, c }); c = undefined; left--;
-      if (trick.length < 4) { turn = (turn + 1) & 3; continue; }
-      turn = trick[winner(trick, t)].s;
-      const k = team(turn);
-      for (const x of trick) raw[k] += value(x.c, t);
-      tk[k]++; if (!left) raw[k] += 10;
-      trick = [];
+  /** Слага картата на масата. Връща true, когато ръката е пълна. */
+  function put(s, c) {
+    const x = c >> 3; H[s] &= ~(1 << c); CN[s]--; gone |= 1 << c; pts += V[c];
+    if (!tn) { led = x; bc = c; bs = s; LE[s] |= 1 << x; }
+    else {
+      if (x !== led) { VO[s] |= 1 << led; if (T < 4 && x !== T && (bs ^ s) !== 2 && bc >> 3 !== T) VO[s] |= 1 << T; }
+      if (beats(c, bc)) { bc = c; bs = s; }
     }
-    return { raw, tk };
+    return ++tn === 4;
+  }
+
+  // Памет за точния край: при едно и също раздаване останалите карти и водещият казват всичко.
+  const MM = new Int32Array(8192), MG = new Int32Array(8192), LOW = new Int16Array(8192), UPP = new Int16Array(8192); let gen = 1;
+  /** Точен край при известни карти: разликата в точки за отбор 0. sw: отборът, взел всичко досега (или -1). */
+  function solve(s, n, l, b, w, p, left, lo, hi, sw) {
+    if (!left) return sw < 0 ? 0 : (sw ? -1 : 1) * (T === 4 ? 45 : 90);
+    const h = H[s];
+    const lo0 = lo, hi0 = hi; let at = -1;
+    if (!n && left > 4) {
+      // Ако и всичко останало не стига, за да се промени изборът, няма нужда от повече смятане.
+      let m = H[0] | H[1] | H[2] | H[3]; const all = 10 + X[0][m & 255] + X[1][m >>> 8 & 255] + X[2][m >>> 16 & 255] + X[3][m >>> 24], more = T === 4 ? 45 : 90;
+      if (all + (sw === 0 ? more : 0) <= lo) return lo; if (-all - (sw === 1 ? more : 0) >= hi) return hi;
+      const g = gen * 16 + s * 4 + sw + 1; at = Math.imul(m ^ s * 0x5bd1e995 ^ sw * 77, 0x9E3779B1) >>> 19;
+      if (MM[at] === m && MG[at] === g) {
+        const a = LOW[at], b = UPP[at]; if (a === b || a >= hi) return a; if (b <= lo) return b;
+        if (a > lo) lo = a; if (b < hi) hi = b;
+      } else { MM[at] = m; MG[at] = g; LOW[at] = -9999; UPP[at] = 9999; }
+    }
+    tn = n; led = l; bc = b; bs = w;
+    let L = n ? allowed(s) : h, res; const mx = !(s & 1), ns = s + 1 & 3; res = mx ? -999 : 999;
+    const smear = n && !((w ^ s) & 1), foe = n ? 0 : H[ns] | H[s + 3 & 3];
+    // При водене: първо картите, над които противниците нямат по-силна.
+    for (let ph = 0; ph < 2; ph++) for (let m = L; m;) {
+      // Първо картите, които вземат, от най-силната надолу; после останалите.
+      let c; if (ph && n && !smear) { c = 31 - Math.clz32(m & -m); } else c = 31 - Math.clz32(m);
+      m ^= 1 << c;
+      const x = c >> 3, win = !n || (x === b >> 3 ? c > b : x === T);
+      if ((n ? win : !(foe >>> x * 8 & 255 & 254 << (c & 7))) !== !ph) continue;
+      // Съседни празни карти са еднакви.
+      if (!V[c] && c & 7 && !V[c - 1] && L >> c - 1 & 1) continue;
+      H[s] = h & ~(1 << c); let v; const q = p + V[c], nb = win ? c : b, nw = win ? s : w;
+      if (n < 3) v = solve(ns, n + 1, n ? l : x, nb, nw, q, left - 1, lo, hi, sw);
+      else { const g = (nw & 1 ? -1 : 1) * (left === 1 ? q + 10 : q); v = g + solve(nw, 0, 0, 0, 0, 0, left - 1, lo - g, hi - g, sw === (nw & 1) ? sw : -1); }
+      if (mx ? v > res : v < res) { res = v; if (mx) { if (v > lo) lo = v; } else if (v < hi) hi = v; if (lo >= hi) { ph = 2; break; } }
+      tn = n; led = l; bc = b; bs = w;
+    }
+    H[s] = h;
+    if (at >= 0) {
+      // Мястото може вече да е заето от по-късна позиция.
+      const m = H[0] | H[1] | H[2] | H[3], g = gen * 16 + s * 4 + sw + 1;
+      if (MM[at] !== m || MG[at] !== g) { MM[at] = m; MG[at] = g; LOW[at] = -9999; UPP[at] = 9999; }
+      if (res > lo0 && res >= LOW[at]) LOW[at] = res; if (res < hi0 && res <= UPP[at]) UPP[at] = res;
+    }
+    return res;
+  }
+
+  // Резултатът от последното доиграване: точки, ръце и белоти по отбори.
+  const R = [0, 0], K = [0, 0], BL = [0, 0];
+  const pair = m => T === 4 ? 0 : T < 4 ? (m >>> T * 8 & 12) === 12 ? 1 : 0 : ((m & 12) === 12) + ((m >>> 8 & 12) === 12) + ((m >>> 16 & 12) === 12) + ((m >>> 24 & 12) === 12);
+  /** Доиграва от зададеното състояние: s е на ход, first е първата му карта (или -1), последните ex карти се играят точно. */
+  function run(s, left, first, ex) {
+    while (left > 0) {
+      if (left <= ex && first < 0) {
+        const rest = 10 + pts + X[0][H[0] & 255] + X[0][H[1] & 255] + X[0][H[2] & 255] + X[0][H[3] & 255] + X[1][H[0] >>> 8 & 255] + X[1][H[1] >>> 8 & 255] + X[1][H[2] >>> 8 & 255] + X[1][H[3] >>> 8 & 255]
+          + X[2][H[0] >>> 16 & 255] + X[2][H[1] >>> 16 & 255] + X[2][H[2] >>> 16 & 255] + X[2][H[3] >>> 16 & 255] + X[3][H[0] >>> 24] + X[3][H[1] >>> 24] + X[3][H[2] >>> 24] + X[3][H[3] >>> 24];
+        for (let i = 0; i < 4; i++) BL[i & 1] += 20 * pair(H[i]);
+        const sw = K[0] && K[1] ? -1 : K[0] ? 0 : K[1] ? 1 : -1, bonus = T === 4 ? 45 : 90; let d = solve(s, tn, led, bc, bs, pts, left, -999, 999, sw);
+        if (sw >= 0) { const g = sw ? -1 : 1, plain = d - g * bonus; if (plain * g >= rest) { d = plain; K[1 - sw] = 0; K[sw] = 8; } else K[1 - sw]++; }
+        R[0] += (rest + d) / 2; R[1] += (rest - d) / 2; return;
+      }
+      let c = first; first = -1;
+      if (c < 0) { const L = allowed(s); c = L & L - 1 ? rate(s, L) : 31 - Math.clz32(L); }
+      const x = c >> 3, r = c & 7;
+      if ((r === 2 || r === 3) && (x === T || T === 5 && (!tn || led === x)) && H[s] >> x * 8 + (5 - r) & 1) BL[s & 1] += 20;
+      left--;
+      if (!put(s, c)) { s = s + 1 & 3; continue; }
+      s = bs; R[s & 1] += pts + (left ? 0 : 10); K[s & 1]++; tn = pts = 0;
+    }
   }
 
   /** Какво не може да има всеки играч, съдейки по изиграното. */
@@ -73,25 +197,6 @@
           if (!legal([x, tr[j].c], tr.slice(0, j), t, tr[j].s).includes(tr[j].c)) no[tr[j].s].add(x);
     }
     return no;
-  }
-  function sample(unseen, need, no) {
-    for (let tries = 0; tries < 25; tries++) {
-      const h = [[], [], [], []], free = need.slice();
-      const cards = shuffle(unseen.slice());
-      if (no) { const n = c => no.reduce((a, x, i) => a + (need[i] && x.has(c) ? 1 : 0), 0); cards.sort((a, b) => n(b) - n(a)); }
-      let ok = true;
-      for (const c of cards) {
-        let sum = 0;
-        for (let i = 0; i < 4; i++) if (free[i] && !(no && no[i].has(c))) sum += free[i];
-        if (!sum) { ok = false; break; }
-        let r = Math.random() * sum, i = 0;
-        for (; i < 4; i++) if (free[i] && !(no && no[i].has(c))) { r -= free[i]; if (r < 0) break; }
-        if (i > 3) { ok = false; break; }
-        h[i].push(c); free[i]--;
-      }
-      if (ok) return h;
-    }
-    return no ? sample(unseen, need, null) : null;
   }
 
   /** Сигурни ли са всички останали ръце за s, каквото и да държат другите. Знае само видяното на масата.
@@ -113,90 +218,419 @@
     return order;
   }
 
-  /** Разумна ли е обявата с тези карти: никой не обявява боя, която няма, без коз без асо или всичко коз без вале. */
-  function sane(hand, t) {
-    const has = r => hand.filter(c => B.rank(c) === r).length;
-    if (t === 4) return has(7) >= 2 || (has(7) === 1 && has(3) >= 2);
-    if (t === 5) return has(4) >= 2 || (has(4) === 1 && has(2) + has(7) >= 2);
-    const my = hand.filter(c => suit(c) === t).map(c => B.rank(c)), J = my.includes(4), nine = my.includes(2);
-    return my.length >= 2 && (J || (nine && my.length >= 3) || my.length >= 4);
-  }
-  /** Каквото другите са обявили, издава картите им. Опитва няколко раздавания и взема първото, което отговаря на обявите. */
-  function guess(G, s, unseen, need, no) {
-    const said = [0, 1, 2, 3].filter(i => i !== s).map(i => [i, G.bids.filter(b => b.s === i && typeof b.b === 'number').map(b => b.b).pop()]).filter(x => x[1] !== undefined);
-    let h = sample(unseen, need, no);
-    for (let k = 0; said.length && k < 8; k++) {
-      const all = i => h[i].concat(G.log.filter(x => x.s === i).map(x => x.c));
-      if (said.every(([i, t]) => { const c = all(i); return t === 4 ? c.some(x => B.rank(x) === 7) : t === 5 ? c.some(x => B.rank(x) === 4) : c.filter(x => suit(x) === t).length >= 2 && c.some(x => suit(x) === t && (B.rank(x) === 4 || B.rank(x) === 2)); })) break;
-      h = sample(unseen, need, no);
+  // ---------- раздаване на невидимите карти ----------
+  const PERM = [0, 1].map(k => { const a = new Uint8Array(256); for (let m = 1; m < 256; m++) { let o = 0; for (let r = 0; r < 8; r++) if (m >> power(r, k ? 0 : 4) & 1) o |= 1 << r; a[m] = o; } return a; });
+  /** От подредба по сила към подредба по ранг. */
+  const plain = (m, t) => { let o = 0; for (let x = 0; x < 4; x++) o |= PERM[t === 5 || t === x ? 1 : 0][m >>> x * 8 & 255] << x * 8; return o; };
+  const cards = m => { const o = []; for (; m; m &= m - 1) o.push(31 - Math.clz32(m & -m)); return o; };
+  /** k случайни карти от число. */
+  function some(m, k) { let n = pop(m); for (; n > k; n--) { let j = Math.random() * n | 0, x = m; while (j--) x &= x - 1; m ^= x & -x; } return m; }
+  /** Раздава unseen по need карти на играч; can[i] е какво може да има i, must[i] какво със сигурност има. Пише в out. */
+  function dealOut(unseen, need, can, must, out) {
+    const m0 = need[0] ? can[0] : 0, m1 = need[1] ? can[1] : 0, m2 = need[2] ? can[2] : 0, m3 = need[3] ? can[3] : 0;
+    // Колко играчи може да имат всяка карта: сбор на четирите числа бит по бит. Първо се дават картите с един или двама възможни.
+    const s1 = m0 ^ m1, c1 = m0 & m1, s2 = m2 ^ m3, c2 = m2 & m3, k = s1 & s2, b0 = s1 ^ s2, b1 = c1 ^ c2 ^ k, b2 = c1 & c2 | c1 & k | c2 & k;
+    for (let tries = 0; tries < 30; tries++) {
+      let f0 = need[0], f1 = need[1], f2 = need[2], f3 = need[3], left = unseen, ok = true; out[0] = out[1] = out[2] = out[3] = 0;
+      if (must) for (let i = 0; i < 4; i++) if (must[i]) {
+        const g = must[i] & left, n = pop(g); out[i] = g; left &= ~g;
+        if (i === 0) f0 -= n; else if (i === 1) f1 -= n; else if (i === 2) f2 -= n; else f3 -= n;
+      }
+      if (f0 < 0 || f1 < 0 || f2 < 0 || f3 < 0) return false;
+      for (let q = 0; q < 4 && ok; q++) for (let m = left & (q === 0 ? ~b1 & ~b2 : q === 1 ? b1 & ~b0 : q === 2 ? b0 & b1 : b2); m; m &= m - 1) {
+        const c = m & -m, a0 = m0 & c ? f0 : 0, a1 = m1 & c ? f1 : 0, a2 = m2 & c ? f2 : 0, a3 = m3 & c ? f3 : 0, sum = a0 + a1 + a2 + a3;
+        if (!sum) { ok = false; break; }
+        const r = Math.random() * sum;
+        if (r < a0) { out[0] |= c; f0--; } else if (r < a0 + a1) { out[1] |= c; f1--; } else if (r < a0 + a1 + a2) { out[2] |= c; f2--; } else { out[3] |= c; f3--; }
+      }
+      if (ok) return true;
     }
-    return h;
+    return false;
   }
-
-  // Три нива: колко раздавания пробва наум за карта и за обява и дали чете обявите на другите.
-  const LEVEL = { easy: { n: 2, most: 2, bids: 8 }, mid: { n: 16, most: 16, bids: 30 }, hard: { n: 60, most: 400, bids: 150, read: true, exact: 12 } }, BUDGET = 220, now = () => performance.now();
-  function chooseCard(G, s, level) {
-    const L = legal(G.hands[s], G.trick, G.con.t, s), Q = LEVEL[level] || LEVEL.hard;
-    if (L.length === 1) return L[0];
-    const seen = new Set([...G.hands[s], ...G.log.map(x => x.c)]), unseen = ALL.filter(c => !seen.has(c));
-    const no = impossible(G, unseen), need = G.hands.map((h, i) => i === s ? 0 : h.length);
-    // Анонсите са известни на всички след първата взятка; преди това ботът брои само своите.
-    const dp = B.declPoints(G.decl.map((d, i) => i === s || G.log.length >= 4 ? d : []));
-    const tot = L.map(() => 0), me = team(s);
-    // Силният бот пробва колкото повече раздавания, толкова по-добре, но спира, преди да забави телефона.
-    const t0 = now();
-    for (let n = 0; n < Q.n || (n < Q.most && now() - t0 < BUDGET); n++) {
-      const h = Q.read ? guess(G, s, unseen, need, no) : sample(unseen, need, no); h[s] = G.hands[s];
-      L.forEach((c, i) => {
-        const r = rollout({ hands: h.map(x => x.slice()), trick: G.trick.slice(), turn: s, raw: G.raw.slice(), tk: G.tk.slice(), t: G.con.t, left: 32 - G.log.length }, c, Q.exact);
-        const f = B.score(G.con, r.raw, r.tk, dp, G.bel, G.hang);
-        tot[i] += f.add[me] - f.add[1 - me] + (r.raw[me] - r.raw[1 - me]) / 100;
-        if (B.isBelot(G.hands[s], G.trick, G.con.t, c)) tot[i] += 1;
-      });
-    }
-    return L[tot.indexOf(Math.max(...tot))];
-  }
-
-  /** Белотите в коз при това раздаване. */
-  function belots(h, t) {
-    const out = [0, 0]; if (t === 4) return out;
-    h.forEach((x, i) => { for (let y = 0; y < 4; y++) if (B.isTrump(y, t) && x.includes(y * 8 + 5) && x.includes(y * 8 + 6)) out[team(i)] += 20; });
+  /** Избира n от претеглените раздавания, толкова по-често, колкото по-вероятни са. */
+  function resample(pool, lw, n) {
+    const top = Math.max(...lw), out = []; let w, sum, al = 1;
+    // Ако две-три раздавания събират цялата тежест, доверието в изводите се намалява.
+    for (;; al *= .8) { w = lw.map(x => Math.exp((x - top) * al)); sum = w.reduce((a, b) => a + b, 0); if (sum * sum / w.reduce((a, b) => a + b * b, 0) >= n * CFG.ess || al < .1) break; }
+    let u = Math.random() * sum / n, acc = 0;
+    for (let i = 0; i < pool.length; i++) { acc += w[i]; while (u < acc && out.length < n) { out.push(pool[i]); u += sum / n; } }
+    while (out.length < n) out.push(pool[lw.indexOf(top)]);
     return out;
   }
-  function chooseBid(G, s, level) {
-    const opts = B.bidsFor(G, s), seen = new Set(G.hands[s]), unseen = ALL.filter(c => !seen.has(c)), me = team(s);
-    const Q = LEVEL[level] || LEVEL.hard, n = Q.bids, lead = (G.dealer + 1) & 3;
-    const deals = Array.from({ length: n }, () => {
-      const nd = [0, 1, 2, 3].map(i => i === s ? 3 : 8), h = Q.read ? guess(G, s, unseen, nd, null) : sample(unseen, nd, null);
-      h[s] = [...G.hands[s], ...h[s]];
-      return { h, d: h.map(B.declarations) };
-    });
-    const test = con => {
-      let ev = 0, won = 0;
-      for (const { h, d } of deals) {
-        const r = rollout({ hands: h.map(x => x.slice()), trick: [], turn: lead, raw: [0, 0], tk: [0, 0], t: con.t, left: 32 });
-        const f = B.score(con, r.raw, r.tk, con.t === 4 ? [0, 0] : B.declPoints(d), Q.read ? belots(h, con.t) : [0, 0], 0);
-        ev += f.add[me] - f.add[1 - me]; if (f.p[me] > f.p[1 - me]) won++;
+
+  // ---------- игра ----------
+  const CFG = { heat: 5, slip: .12, over: 12, fives: 3, ess: .35, play: true, batch: 20, match: true, cut: 40, lean: .01, back: .85, again: .7, waste: 3, draw: 1.5, fine: 1 / 16 };
+  /** Всичко, което играч s знае в този момент, веднъж за хода. */
+  function know(G, s) {
+    const t = G.con.t, to = TO[t], my = mask(G.hands[s], t), done = [0, 0, 0, 0], hist = [];
+    for (const x of G.log) done[x.s] |= 1 << to[x.c];
+    const seen = my | done[0] | done[1] | done[2] | done[3], unseen = ~seen, need = G.hands.map((h, i) => i === s ? 0 : h.length);
+    T = t; D = G.con.s; V = VAL[t]; X = SUM[t]; gone = tn = pts = 0; VO.fill(0); LE.fill(0); CN.fill(8); H.fill(0);
+    const can = [-1, -1, -1, -1], must = [0, 0, 0, 0]; can[s] = 0;
+    // Наново по изиграното: кой какво не е отговорил, не е качил или не е цакал.
+    for (const x of G.log) {
+      const c = to[x.c], i = x.s;
+      if (tn === 4) tn = pts = 0;
+      if (i !== s) hist.push({ s: i, c, gone, cn: [...CN], vo: [...VO], le: [...LE], tn, led, bc, bs, pts });
+      if (tn) {
+        const l = c >> 3, high = 254 << (bc & 7) & 255;
+        if (l !== led) {
+          can[i] &= ~(255 << led * 8);
+          if (t < 4 && (bs ^ i) !== 2) { if (bc >> 3 !== t) { if (l !== t) can[i] &= ~(255 << t * 8); } else if (l !== t || !beats(c, bc)) can[i] &= ~(high << t * 8); }
+        } else if ((t === 5 || led === t) && !beats(c, bc)) can[i] &= ~(high << led * 8);
       }
-      return { ev: ev / n, won: won / n };
-    };
-    let pick = 'p', best = -1.5, min = .45;
-    if (G.con) {
-      const now = test(G.con), ours = team(G.con.s) === me;
-      // Обявилият обикновено е по-силен от случайна ръка, затова оценката се измества в негова полза.
-      best = ours ? Math.max(now.ev, 0) + 9 : now.ev - 6 + 4;
-      min = ours ? .7 : .56;
-      if (G.con.m > 1) min = .66;
-      if (opts.includes('k') && now.won > .86 && now.ev > 12) { pick = 'k'; best = now.ev * 1.6; }
-      if (opts.includes('r') && now.won > .9) return 'r';
+      put(i, c);
     }
-    for (const t of opts) if (typeof t === 'number' && sane(G.hands[s], t)) {
-      const r = test({ t, s, m: 1 });
-      if (r.won >= min && r.ev > best) { best = r.ev; pick = t; }
-    }
-    return pick;
+    if (tn === 4) tn = pts = 0;
+    // Казан белот издава другата карта; неказан почти сигурно значи, че я няма.
+    for (const x of G.belWho || []) if (x.s !== s) must[x.s] |= 1 << (to[x.c] ^ 1) & unseen;
+    for (const h of hist) { const r = h.c & 7, x = h.c >> 3; if ((r === 2 || r === 3) && (x === t || t === 5 && (!h.tn || h.led === x)) && !(must[h.s] >> (h.c ^ 1) & 1)) can[h.s] &= ~(1 << (h.c ^ 1)); }
+    for (let i = 0; i < 4; i++) for (let x = 0; x < 4; x++) if (i !== s && !(can[i] & unseen & 255 << x * 8)) VO[i] |= 1 << x;
+    return { t, my, done, unseen, need, can, must, hist, gone, cn: [...CN], vo: [...VO], le: [...LE], tn, led, bc, bs, pts, ann: G.ann || [[], [], [], []] };
   }
-  const SUIT = ['спатия', 'каро', 'купа', 'пика'], many = (n, a, b) => `${n} ${n === 1 ? a : b}`, pts = n => many(n, 'точка', 'точки');
+  const load = q => { gone = q.gone; tn = q.tn; led = q.led; bc = q.bc; bs = q.bs; pts = q.pts; for (let i = 0; i < 4; i++) { CN[i] = q.cn[i]; VO[i] = q.vo[i]; LE[i] = q.le[i]; } };
+  const say = d => d.k === 'c' ? 'c' : d.len;
+  /** Анонсите на играч по осемте му карти. */
+  const annOf = m => B.declarations(cards(m));
+  /** Може ли в тези 8 карти въобще да има анонс (бърза проверка). */
+  const hasAnn = m => { if (m & m >>> 1 & m >>> 2 & 0x3f3f3f3f) return true; const a = m & m >>> 8 & m >>> 16 & m >>> 24 & 0xfc; return a !== 0; };
+  /** Избира случайно място за чут анонс, така че да е възможен. */
+  function place(k, i, need) {
+    const own = k.done[i], ok = own | k.unseen & k.can[i], g = k.must.slice();
+    for (const a of k.ann[i]) {
+      const opt = [], nat = plain(ok, k.t);
+      if (a === 'c') { for (const r of [2, 3, 4, 5, 6, 7]) { const m = 0x01010101 << r; if ((nat & m) === m) opt.push(m); } }
+      else for (let x = 0; x < 4; x++) for (let r = 0; r + a <= 8; r++) { const m = ((1 << a) - 1 << r) << x * 8; if ((nat & m) === m) opt.push(m); }
+      if (!opt.length) return null;
+      for (const c of cards(opt[Math.random() * opt.length | 0])) if (k.unseen >> TO[k.t][c] & 1) g[i] |= 1 << TO[k.t][c];
+    }
+    return g;
+  }
+  let FIT = 0;
+  /** Едно възможно раздаване с тежест според обявите, анонсите и играта на другите. */
+  function world(G, s, k, Q, out) {
+    let must = k.must;
+    if (Q.read) for (let i = 0; i < 4; i++) if (i !== s && k.ann[i].length && k.need[i]) { const g = place({ ...k, must }, i, k.need); if (g) must = g; }
+    if (!dealOut(k.unseen, k.need, k.can, must, out) && !dealOut(k.unseen, k.need, k.can, k.must, out) && !dealOut(k.unseen, k.need, k.can, null, out)) dealOut(k.unseen, k.need, [-1, -1, -1, -1], null, out);
+    out[s] = k.my;
+    let w = 0;
+    const eight = [0, 1, 2, 3].map(i => plain(out[i] | k.done[i], k.t));
+    out[4] = [0, 0];
+    if (k.t !== 4) {
+      const ds = eight.map((m, i) => {
+        const has = hasAnn(m) ? annOf(m) : [];
+        if (i === s) return G.log.some(x => x.s === s) ? G.decl[s] : has;
+        if (!k.done[i]) return has;
+        const said = k.ann[i];
+        if (!said.length) { if (has.length && Q.read) w -= 3; return []; }
+        // Чутото трябва да излиза с тези карти.
+        const left = has.slice(), got = []; for (const a of said) { const j = left.findIndex(d => say(d) === a); if (j < 0) { w -= 6; return []; } got.push(left.splice(j, 1)[0]); }
+        return got;
+      });
+      out[4] = ds.some(d => d.length) ? B.declPoints(ds) : [0, 0];
+    }
+    if (!Q.read) return 0;
+    for (let q = 0; q < CFG.fives; q++) { const x = Math.exp(bidFit(G, eight.map(m => some(m, 5)), s)); if (!q) FIT = 0; FIT += x; }
+    w += Math.log(FIT / CFG.fives);
+    if (CFG.play) for (const j of k.hist) {
+      const i = j.s; H[i] = (out[i] | k.done[i]) & ~j.gone; load(j);
+      const L = allowed(i); if (!(L & L - 1)) continue;
+      const top = SC[rate(i, L)]; let sum = 0, n = 0; for (let m = L; m; m &= m - 1) { sum += Math.exp((SC[31 - Math.clz32(m & -m)] - top) / CFG.heat); n++; }
+      w += Math.log((1 - CFG.slip) * Math.exp((SC[j.c] - top) / CFG.heat) / sum + CFG.slip / n);
+    }
+    return w;
+  }
+
+  // Три нива: n раздавания наум със сигурност, до most, докато има време; bids при обявяване; read: вади изводи от обявите и играта.
+  // gap и temp: от почти равните ходове избира наслуки, за да не се познава какво ще играе; явно по-слаб ход не играе.
+  const LEVEL = {
+    easy: { n: 0, most: 0, bids: 0, err: 14, forget: true },
+    mid: { n: 0, most: 0, bids: 24, err: 3 },
+    hard: { n: 60, most: 1500, bids: 120, read: true, exact: 12, deep: 16, gap: .7, temp: .25 }
+  }, BUDGET = 220, now = () => performance.now();
+  const best = a => { let i = 0; for (let j = 1; j < a.length; j++) if (a[j] > a[i]) i = j; return i; };
+  /** Избира измежду почти равните, по-доброто по-често. */
+  function mix(v, gap, temp) {
+    const top = v[best(v)], w = v.map(x => x < top - gap ? 0 : Math.exp((x - top) / temp)); let r = Math.random() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < v.length; i++) if (w[i] && (r -= w[i]) <= 0) return i;
+    return best(v);
+  }
+  /** Шанс да спечелим играта при резултат a на b, когато се играе до goal. */
+  function chance(a, b, goal) {
+    if ((a >= goal || b >= goal) && a !== b) return a > b ? 1 : 0;
+    const z = (a - b) / (14 * Math.sqrt(Math.max(1, goal - Math.max(a, b)) / 12 + .6)) * 1.7;
+    return 1 / (1 + Math.exp(-z));
+  }
+  /** Колко струва резултатът от раздаването за отбор me. Близо до края брои шанса за цялата игра, а не само точките. */
+  function stake(G, me) {
+    const a = G.sc[me], b = G.sc[1 - me], goal = G.target || 151;
+    if (!CFG.match || Math.max(a, b) < goal - 60) return (x, y) => x - y;
+    const p = chance(a, b, goal), k = Math.max(.004, (chance(a + 4, b, goal) - chance(a, b + 4, goal)) / 8);
+    return (x, y) => .85 * Math.max(-60, Math.min(60, (chance(a + x, b + y, goal) - p) / k)) + .15 * (x - y);
+  }
+  /** Навиците на добрия играч: малка добавка към сметнатото наум. */
+  function habits(G, s, k, L) {
+    H[s] = k.my; load(k); const all = L.reduce((m, c) => m | 1 << c, 0), top = SC[rate(s, all)], out = L.map(c => (SC[c] - top) * CFG.lean);
+    const t = k.t, d = G.con.s, U = k.unseen;
+    if (!k.tn && t < 4 && (d ^ s) === 2 && U >>> t * 8 & 255 && !((k.vo[s + 1 & 3] & k.vo[s + 3 & 3]) >> t & 1)) {
+      // Партньорът е обявил: върни му коза, за да събере козовете, и то със средна карта, която да извади асото или деветката.
+      const first = !G.log.length, go = Math.random() < (first ? CFG.back : CFG.again); let hi = -1;
+      L.forEach(c => { if (c >> 3 === t && (c & 7) < 6 && c > hi) hi = c; });
+      L.forEach((c, i) => { if (c >> 3 === t) { if (go) out[i] += first ? 5 : 2; if (go && c === hi) out[i] += 1.5; else if ((c & 7) > 5) out[i] -= 1; } });
+    }
+    // Обявилият с вале и деветка или с поне три коза събира козовете, докато противниците още може да имат.
+    if (!k.tn && d === s && t < 4) {
+      const mine = k.my >>> t * 8 & 255, rest = U >>> t * 8 & 255, up = TOP[mine];
+      if (mine && up > TOP[rest] && POP[rest] > 1 && (POP[mine] > 2 || POP[mine] > 1 && mine >> up - 1 & 1) && !((k.vo[s + 1 & 3] & k.vo[s + 3 & 3]) >> t & 1)) L.forEach((c, i) => { if (c === t * 8 + up) out[i] += CFG.draw; });
+    }
+    // Всичко коз: дълга боя с вале се тръгва от валето.
+    if (!k.tn && t === 5) L.forEach((c, i) => { const mine = k.my >>> (c & 24) & 255; if ((c & 7) === 7 && (POP[mine] > 2 || mine & 64)) out[i] += CFG.draw; });
+    // С десетка или деветка коз, над която още има по-силна, не се тръгва без причина.
+    if (!k.tn && !(t < 4 && d !== s && (d ^ s) === 2)) L.forEach((c, i) => { if (VAL[t][c] >= 10 && U >>> (c & 24) & 255 & 254 << (c & 7)) out[i] -= CFG.waste / 4; });
+    // От няколко подред най-силни се тръгва с горната.
+    if (!k.tn) L.forEach((c, i) => { if (!(U >>> (c & 24) & 255 & 254 << (c & 7)) && k.my >>> (c & 24) & 255 & 254 << (c & 7)) out[i] -= .5; });
+    if (k.tn) {
+      // Асо или десетка не се хвърля в ръка, която противникът вече държи сигурно.
+      // Последният не пуска на противника взятка с десет и повече точки, когато може да я вземе.
+      if (k.tn === 3 && (k.bs ^ s) & 1 && k.pts >= 10) L.forEach((c, i) => { if (c >> 3 === k.bc >> 3 ? c > k.bc : c >> 3 === t) out[i] += 1.5; });
+      const foe = (k.bs ^ s) & 1, last = k.tn === 3, low = Math.min(...L.map(c => VAL[t][c]));
+      L.forEach((c, i) => { const v = VAL[t][c]; if (foe && v >= 10 && v > low + 5 && !(c >> 3 === k.bc >> 3 ? c > k.bc : c >> 3 === t)) out[i] -= last ? CFG.waste * 1.6 : CFG.waste / 2; });
+    }
+    return out;
+  }
+  function chooseCard(G, s, level) {
+    let all = legal(G.hands[s], G.trick, G.con.t, s); const Q = LEVEL[level] || LEVEL.hard, t0 = now(), ct = G.con.t;
+    // С коза на противника не се тръгва, освен ако няма друго или всичко останало е сигурно наше.
+    if (!G.trick.length && ct < 4 && team(G.con.s) !== team(s)) { const o = all.filter(c => suit(c) !== ct); if (o.length && o.length < all.length && !sure(G, s)) all = o; }
+    if (all.length === 1) return all[0];
+    const k = know(G, s), to = TO[k.t], me = team(s);
+    if (!Q.n) return simple(G, s, k, all, Q);
+    const L = all.map(c => to[c]), left = 32 - G.log.length, lean = habits(G, s, k, L), worthIt = stake(G, me);
+    const tot = lean.map(() => 0), got = L.map(() => []); let n = 0, live = L.map((_, i) => i);
+    while (live.length > 1 && (n < Q.n || (n < Q.most && now() - t0 < BUDGET))) {
+      const size = Math.min(CFG.batch, (n < Q.n ? Q.n : Q.most) - n), pool = [], lw = [];
+      for (let i = 0; i < size * (Q.read ? CFG.over : 1); i++) { const h = [0, 0, 0, 0, null]; lw.push(world(G, s, k, Q, h)); pool.push(h); }
+      for (const h of Q.read ? resample(pool, lw, size) : pool) { gen++; for (const i of live) {
+        for (let j = 0; j < 4; j++) H[j] = h[j]; load(k);
+        R[0] = G.raw[0]; R[1] = G.raw[1]; K[0] = G.tk[0]; K[1] = G.tk[1]; BL[0] = G.bel[0]; BL[1] = G.bel[1];
+        run(s, left, L[i], k.t > 3 ? Q.deep : Q.exact);
+        const f = B.score(G.con, R, K, h[4], BL, G.hang), v = worthIt(f.add[me], f.add[1 - me]) + (R[me] - R[1 - me]) * CFG.fine;
+        tot[i] += v; got[i].push(v);
+      } }
+      n += size;
+      // Явно по-слабите карти отпадат и времето остава за близките.
+      if (n >= CFG.cut) {
+        const val = i => tot[i] / n + lean[i], top = live.reduce((a, i) => val(i) > val(a) ? i : a, live[0]);
+        live = live.filter(i => {
+          if (i === top) return true; let d = 0, q = 0; for (let j = 0; j < n; j++) { const x = got[top][j] - got[i][j]; d += x; q += x * x; }
+          d /= n; return d + lean[top] - lean[i] < Q.gap + 3 * Math.sqrt(Math.max(.01, q / n - d * d) / n);
+        });
+      }
+    }
+    return all[live[mix(live.map(i => tot[i] / n + lean[i]), Q.gap, Q.temp)]];
+  }
+  /** Играе само по правилата, без да пробва наум. Начинаещият (forget) помни само последната ръка и греши повече. */
+  function simple(G, s, k, all, Q) {
+    const L = all.map(c => TO[k.t][c]), add = Q.forget ? null : habits(G, s, k, L);
+    H[s] = k.my; load(k);
+    if (Q.forget) { VO.fill(0); LE.fill(0); gone = mask(G.trick.concat(G.last ? G.last.cards : []).map(x => x.c), k.t); }
+    rate(s, L.reduce((m, c) => m | 1 << c, 0));
+    return all[best(L.map((c, i) => SC[c] + (add ? add[i] * 6 : 0) + (Math.random() + Math.random() - 1) * Q.err))];
+  }
+
+  /** Доиграва четири ръце от по осем карти (бит = боя*8 + ранг) при договор con. */
+  function simulate(h, con, lead) {
+    T = con.t; D = con.s; V = VAL[T]; X = SUM[T]; gone = tn = pts = 0; VO.fill(0); LE.fill(0); CN.fill(8);
+    for (let j = 0; j < 4; j++) { let m = 0; for (let q = h[j]; q; q &= q - 1) m |= 1 << TO[T][31 - Math.clz32(q & -q)]; H[j] = m; }
+    R[0] = R[1] = K[0] = K[1] = BL[0] = BL[1] = 0; run(lead, 32, -1, 4);
+    return SIM;
+  }
+  const SIM = { R, K, BL };
+  const declsOf = h => { const a = h.map(m => hasAnn(m) ? annOf(m) : []); return a.some(d => d.length) ? B.declPoints(a) : [0, 0]; };
+
+  // ---------- обявяване ----------
+  /** Разумна ли е обявата с тези карти: никой не обявява боя, която няма, без коз без асо или всичко коз без вале. */
+  function sane(hand, t) {
+    const has = r => hand.filter(c => B.rank(c) === r).length, J = has(4), nine = has(2), ace = has(7);
+    if (t === 4) return ace >= 2 || (ace === 1 && has(3) >= 2);
+    if (t === 5) return J >= 2 || (J === 1 && (nine + ace >= 2 || hand.some(c => B.rank(c) === 4 && hand.includes(c - 2))));
+    const my = hand.filter(c => suit(c) === t).map(c => B.rank(c)), j = my.includes(4);
+    return my.length === 2 ? j && (my.includes(2) || my.some(r => r > 4)) : my.length > 2 && (j || my.includes(2) || my.length > 3);
+  }
+
+  // Колко игрови точки носи договорът според петте карти на обявилия, на партньора му и на противника (от стотици хиляди раздавания).
+  // FEAT: А К Д В 10 9, брой карти, В9, ВА, 9А, А10, КД, гола 10, вале с дължина, девятка без вале.
+  const FEAT = m => { const n = POP[m], b = r => m >> r & 1; return [b(7), b(6), b(5), b(4), b(3), b(2), +(n > 0), +(n > 1), +(n > 2), +(n > 3), +(n > 4), b(4) & b(2), b(4) & b(7), b(2) & b(7), b(7) & b(3), b(6) & b(5), b(3) & (b(7) ^ 1) & (n > 1), b(4) & (n > 2), b(2) & (b(4) ^ 1) & (n > 2)]; };
+  const BID = {
+    c: [[1.8, 1, 0.9, 5.8, 1.2, 2.9, -0.6, 0.5, 0.5, 2.3, 0, 1.8, -0.7, -0.6, -0.6, 1.5, 0.1, 2.2, 1.3, 2.7, 0.3, 0.4, 0.7, 0.7, 0.4, -2.7, -2.2, -2.3, -1.6, -1.5, 0.3, -0.8, -0.6, 0.5, 0.7, 0.7, 0.7, 0.7, -1.5],
+      [0.8, 0.2, -0.5, 5.1, -0.7, 2.2, 2, 1.7, 3, 1.1, 0.3, -0.1, -1, -0.3, -0.4, 2.6, 0.3, -0.5, -0.3, 3.6, 0.5, 0.8, 0.5, 1.6, 0.5, -0.8, -0.5, -0.8, -0.6, 3.5, 0.5, -0.5, -0.5, 0.5, 0.8, 0.9, 0.7, 0.4, 1.8],
+      [-1.2, -1.2, -1.4, -6.7, -1, -3.5, 1.5, -1, -3.1, -3, -0.8, -2.1, -0.4, 0, -0.2, -1.8, 0.5, -0.2, -1.6, -3.2, -0.4, -0.2, -0.3, -1, -0.5, 2.3, 2, 1.9, 1.1, -1.1, 0, 0.9, 0.7, 0.8, -0.6, -0.9, -1.2, -0.6, 0]],
+    n: [[7.4, 0.5, 0.1, 0.1, 1.7, 0, -2.6, -2.3, -2.3, -2.5, -0.2, -0.3, 0.1, -0.6, 1.4, 0.5, 1, 0.3, 0.1, -2],
+      [9.1, 0.8, 0, 0, 2.5, 0.1, -0.2, -0.1, -0.7, 0.3, -1.2, -0.6, 0.7, 0.1, 0.5, 0.7, 0.5, 0.4, 0.1, -0.4],
+      [-7, -0.3, 0, 0, -1.9, -0.2, 1.5, 1.4, 1.3, 1.9, -0.8, 0.1, -0.6, -0.5, -0.5, 0.1, -0.7, 0, 0, 1]],
+    v: [[1.3, 0.7, 0.7, 8.9, 0.7, 2.9, -3.6, -3, -3.2, -1.4, -0.8, 1.4, 0.1, -0.3, 0, 1.4, 0.4, 1.1, 0.5, -2.4],
+      [1.4, 0.8, 1.2, 10.4, 1.3, 3.3, -0.4, -0.4, -0.2, 1.1, -3, 1.5, 1.1, 0.5, -0.9, 1.5, -0.4, 0.6, 1.2, -0.6],
+      [-0.8, -0.5, -0.5, -8.9, -0.4, -2.4, 2.4, 1.9, 2.4, 0.4, 1, -0.3, -0.9, 0.3, -0.1, -2, -0.2, -1.5, -0.8, 1.6]]
+  };
+  const CON = [], TRT = [], SID = [];
+  [['c', 0], ['n', 1], ['v', 2]].forEach(([k, i]) => BID[k].forEach((w, r) => {
+    const tab = at => Float64Array.from({ length: 256 }, (_, m) => FEAT(m).reduce((a, f, j) => a + (f ? w[at + j] : 0), 0));
+    (CON[i] ||= [])[r] = w[w.length - 1]; (TRT[i] ||= [])[r] = tab(0); (SID[i] ||= [])[r] = i ? TRT[i][r] : tab(19);
+  }));
+  /** hand: пет карти като число (бит = боя*8 + ранг). role: 0 обявил, 1 партньор, 2 противник. */
+  function worth(hand, t, role) {
+    const i = t < 4 ? 0 : t - 3; let v = CON[i][role];
+    for (let x = 0; x < 4; x++) v += (x === t ? TRT : SID)[i][role][hand >>> x * 8 & 255];
+    return v;
+  }
+  const JJ = 0x10101010, AA = 0x80808080 | 0, TT = 0x08080808, NN = 0x04040404;
+  /** Същото правило като sane, но върху число. */
+  function fits(hand, t) {
+    const j = pop(hand & JJ), a = pop(hand & AA);
+    if (t === 4) return a > 1 || a === 1 && pop(hand & TT) > 1;
+    if (t === 5) return j > 1 || j === 1 && (pop(hand & NN) + a > 1 || (hand & JJ & (hand & NN) << 2) !== 0);
+    const m = hand >>> t * 8 & 255, n = POP[m]; return n === 2 ? (m & 16) !== 0 && (m & 228) !== 0 : n > 2 && ((m & 20) !== 0 || n > 3);
+  }
+  /* Прагове в игрови точки за [боя, без коз, всичко коз]: първа обява, над партньора, над противника; после: само две карти, контра, реконтра, разсейване.
+     Нагодени са така, че да предвиждат истинските обяви на силния бот. */
+  const BP = { open: [1.5, 1.5, 1.25], up: [-2.5, -2, -6], over: [4.75, 4.75, 5.75], two: 4.75, kon: 8.75, re: 12, spread: 1.9375 };
+  const U6 = new Float64Array(9);
+  /** Колко струва всяка обява за играч s: 0-5 договор, 6 пас, 7 контра, 8 реконтра. Недопустимите са -1e9. */
+  function wants(hand, s, con) {
+    const mate = con && !((con.s ^ s) & 1), base = con ? mate ? BP.up : BP.over : BP.open;
+    for (let t = 0; t < 6; t++) U6[t] = con && t <= con.t || !fits(hand, t) ? -1e9 : worth(hand, t, 0) - base[t < 4 ? 0 : t - 3] - (t < 4 && POP[hand >>> t * 8 & 255] < 3 ? BP.two : 0);
+    U6[6] = con ? (con.s === s ? worth(hand, con.t, 0) : mate ? worth(hand, con.t, 1) : -worth(hand, con.t, 2)) * con.m : 0;
+    U6[7] = con && !mate && con.m === 1 ? 2 * U6[6] - BP.kon : -1e9;
+    U6[8] = con && mate && con.m === 2 ? 2 * U6[6] - BP.re : -1e9;
+    return U6;
+  }
+  const after = (con, s, b) => b === 7 ? { t: con.t, s: con.s, m: 2 } : b === 8 ? { t: con.t, s: con.s, m: 4 } : { t: b, s, m: 1 };
+  const CODE = { p: 6, k: 7, r: 8 }, code = b => typeof b === 'number' ? b : CODE[b];
+  /** Логаритъм колко е вероятно играчите да са обявили това, което са обявили, с тези пет карти. */
+  function bidFit(G, five, me) {
+    let con = null, w = 0;
+    for (const { s, b } of G.bids) {
+      const k = code(b);
+      if (s !== me) {
+        const u = wants(five[s], s, con); let top = -1e9, sum = 0;
+        for (let i = 0; i < 9; i++) if (u[i] > top) top = u[i];
+        for (let i = 0; i < 9; i++) if (u[i] > -1e8) sum += Math.exp((u[i] - top) / BP.spread);
+        w += Math.log(.97 * (u[k] > -1e8 ? Math.exp((u[k] - top) / BP.spread) / sum : 0) + .004);
+      }
+      if (k !== 6) con = after(con, s, k);
+    }
+    return w;
+  }
+  /** Доиграва обявяването наум: всеки избира по силата на картите си, но не винаги еднакво. Връща крайния договор (или null). */
+  function auction(five, s, con, passes) {
+    for (let i = 0; i < 24; i++) {
+      if (con ? passes >= 3 : passes >= 4) return con;
+      const u = wants(five[s], s, con); let b = 6, v = -1e9;
+      for (let t = 0; t < 9; t++) if (u[t] > -1e8) { const x = u[t] - BP.spread * Math.log(-Math.log(Math.random() + 1e-12)); if (x > v) { v = x; b = t; } }
+      if (b === 6) passes++; else { con = after(con, s, b); passes = 0; }
+      s = s + 1 & 3;
+    }
+    return con;
+  }
+
+  // ---------- шанс за цялата игра ----------
+  /* Резултатите от едно раздаване: точки за единия и другия отбор и колко често се случват.
+     От тях се смята шансът за победа при всеки брой точки, които още не достигат. */
+  const DIST = [[26,0,103], [35,0,71], [28,0,36], [30,0,35], [18,0,35], [16,10,31], [20,6,30], [16,0,32], [12,6,22], [18,9,58], [14,5,49], [18,8,23], [20,7,44], [14,12,22], [11,7,28], [14,4,18], [16,11,39], [11,5,18], [12,4,20], [22,5,41], [24,3,41], [10,6,16], [10,8,33], [14,3,15], [22,4,19], [9,7,20], [16,3,36], [14,2,12], [20,0,26], [14,14,27]];
+  let EQ = null;
+  /** a и b: точките, които още не достигат на нас и на тях. Връща шанса да спечелим играта. */
+  function odds(a, b) {
+    if (a <= 0 || b <= 0) return a < b ? 1 : a > b ? 0 : .5;
+    if (!EQ) {
+      EQ = new Float64Array(152 * 152); const all = 2 * DIST.reduce((q, d) => q + d[2], 0), e = (x, y) => x <= 0 || y <= 0 ? x < y ? 1 : x > y ? 0 : .5 : EQ[x * 152 + y];
+      for (let x = 1; x < 152; x++) for (let y = 1; y <= x; y++) {
+        let v = 0; if (x === y) v = .5; else { for (const [p, q, n] of DIST) v += n * (e(x - p, y - q) + e(x - q, y - p)); v /= all; }
+        EQ[x * 152 + y] = v; EQ[y * 152 + x] = 1 - v;
+      }
+    }
+    return EQ[Math.min(a, 151) * 152 + Math.min(b, 151)];
+  }
+  /** Същото, когато виси и залог: печели го който вземе следващото раздаване. */
+  const oddsHang = (a, b, left) => left ? (odds(a - left, b) + odds(a, b - left)) / 2 : odds(a, b);
+
+  // Колко раздавания пробва наум (n сигурни, до most, докато има време), heat: колко често избира почти равностойна обява.
+  const BIDS = { easy: { err: 7 }, mid: { n: 60, most: 160, over: 4, heat: 1.2 }, hard: { n: 120, most: 800, over: 5, heat: .8, match: true } };
+  const TUNE = { two: .4, weak: .07, cut: .55, jump: .4, hold: .91, plain: .2, raise: .6, twoFee: .7, far: 2.5, kon: .56, konFee: -1.2, open: [.3, .6, 1], up: [1, 1, 1.5], over: [.3, .8, 1.5], time: 200, sure: .67, sure2: .78, fear: 12 };
+  /** Избира с вероятност според стойностите: почти равните се сменят, явно по-слабите никога. */
+  function pickSoft(ids, v, heat, far) {
+    const top = Math.max(...v), w = v.map(x => x < top - far ? 0 : Math.exp((x - top) / heat)); let r = Math.random() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < ids.length; i++) if ((r -= w[i]) < 0 && w[i]) return ids[i];
+    return ids[v.indexOf(top)];
+  }
+  /** Обявата на бота s: 'p' пас, 0-5 договор, 'k' контра, 'r' реконтра. */
+  function chooseBid(G, s, level, info) {
+    const opts = B.bidsFor(G, s), me = team(s), Q = BIDS[level] || BIDS.hard, lead = G.dealer + 1 & 3, hand = G.hands[s], con0 = G.con;
+    const mine = hand.reduce((m, c) => m | 1 << c, 0), foe = con0 && team(con0.s) !== me;
+    const len = t => POP[mine >>> t * 8 & 255], dice = Math.random(), good = pop(mine & JJ) + pop(mine & NN);
+    /* Боя само с две карти се обявява рядко и на късмет: вале и девятка по-често, вале с асо, поп или дама почти никога.
+       Върху боята на противника е по-смело, за да му отнеме договора, освен ако ботът вече държи неговите козове. */
+    const his = foe && con0.t < 4 ? mine >>> con0.t * 8 & 255 : 255, cut = POP[his] < 2 && !(his & 20);
+    const dare = t => dice < (cut ? TUNE.cut : (mine >>> t * 8 & 4) ? TUNE.two : TUNE.weak);
+    // Дори хубавото качване с три карти понякога се премълчава, за да не се познава.
+    const can = opts.filter(b => typeof b !== 'number' || sane(hand, b) && (b > 3 || (len(b) > 2 ? !foe || dice < TUNE.hold : dare(b))));
+    if (can.length < 2) return 'p';
+    if (Q.err) {
+      // Начинаещият гледа само своите карти и ги преценява на око.
+      const u = wants(mine, s, con0), v = can.map(b => u[code(b)] + (b === 'p' ? .5 : b === 'k' || b === 'r' ? -4 : (Math.random() + Math.random() - 1) * Q.err));
+      return can[v.indexOf(Math.max(...v))];
+    }
+    const t0 = now(), rest = ALL.filter(c => !hand.includes(c)), draw = n => { const j = Math.random() * (n + 1) | 0, c = rest[j]; rest[j] = rest[n]; return rest[n] = c; }, said = G.bids.length > 0;
+    let tail = 0; for (let i = G.bids.length - 1; i >= 0 && G.bids[i].b === 'p'; i--) tail++;
+    // Стойността е шансът за цялата игра, превърнат обратно в точки, за да важат едни и същи прагове.
+    const a0 = G.target - G.sc[me], b0 = G.target - G.sc[1 - me], unit = Q.match ? Math.max(.002, (odds(a0 - 8, b0) - odds(a0, b0 - 8)) / 16) : 1;
+    const gain = (x, y, left) => Q.match ? (1 - TUNE.plain) * oddsHang(a0 - x, b0 - y, left) / unit + TUNE.plain * (x - y) : x - y, zero = gain(0, 0, G.hang);
+    const cons = can.map(b => b === 'p' ? con0 : after(con0, s, code(b))), sum = can.map(() => 0), wins = can.map(() => 0); let n = 0;
+    while (n < Q.n || n < Q.most && now() - t0 < TUNE.time / 3) {
+      if (n && now() - t0 > TUNE.time) break;
+      const size = Math.min(40, Q.most - n), pool = [], lw = [];
+      for (let i = 0; i < size * (said ? Q.over : 1); i++) {
+        // Първо само петте карти, по които другите са обявявали; останалите се раздават после.
+        const five = [0, 0, 0, 0]; five[s] = mine; let k = 27;
+        for (let j = 0; j < 4; j++) if (j !== s) for (let q = 0; q < 5; q++) five[j] |= 1 << draw(--k);
+        pool.push(five); if (said) lw.push(bidFit(G, five, s));
+      }
+      for (const five of said ? resample(pool, lw, size) : pool) {
+        const h = five.slice(), used = five[0] | five[1] | five[2] | five[3]; let k = 0;
+        for (let i = 0; i < 27; i++) if (!(used >>> rest[i] & 1)) { const z = rest[k]; rest[k++] = rest[i]; rest[i] = z; }
+        for (let j = 0; j < 4; j++) for (let q = 0; q < 3; q++) h[j] |= 1 << draw(--k);
+        const memo = new Map; let ds = null;
+        const play = con => {
+          const key = con.t * 32 + con.s * 8 + con.m; let r = memo.get(key); if (r) return r;
+          const o = simulate(h, con, lead); if (con.t !== 4 && !ds) ds = declsOf(h);
+          const f = B.score(con, o.R, o.K, con.t === 4 ? [0, 0] : ds, o.BL, G.hang), x = f.add[me], y = f.add[1 - me];
+          memo.set(key, r = [gain(x, y, f.left), f.p[me] - f.p[1 - me]]); return r;
+        };
+        for (let i = 0; i < can.length; i++) {
+          const end = auction(five, s + 1 & 3, cons[i], can[i] === 'p' ? tail + 1 : 0);
+          sum[i] += end ? play(end)[0] : zero;
+          if (cons[i] && play(cons[i])[1] > 0) wins[i]++;
+        }
+      }
+      n += size;
+    }
+    const sureAt = Q.match && b0 <= 20 ? .08 : 0;
+    const v = can.map((b, i) => {
+      let e = sum[i] / n; if (b === 'p') return e;
+      // Обява, която често остава вътре, иска по-голяма полза; когато противникът почти е свършил, още повече.
+      if (typeof b === 'number') e -= Math.max(0, sureAt + (b > 3 ? TUNE.sure2 : TUNE.sure) - wins[i] / n) * TUNE.fear;
+      if (b === 'k') return wins[i] / n < TUNE.kon ? -1e9 : e - TUNE.konFee;
+      if (b === 'r') return wins[i] / n < .7 ? -1e9 : e;
+      // Партньорът е обявил боя: колкото повече валета и деветки (или аса за без коз) има, толкова по-често вдига.
+      if (con0 && !foe && b > 3) e += TUNE.raise * ((b === 5 ? good : pop(mine & AA)) - 1);
+      if (cut && b < 4 && mine >>> b * 8 & 16 && len(b) > 2) e += TUNE.jump;
+      return e - (!con0 ? TUNE.open : foe ? TUNE.over : TUNE.up)[b < 4 ? 0 : b - 3] - (b < 4 && len(b) < 3 ? TUNE.twoFee : 0);
+    });
+    if (info) Object.assign(info, { can, v: v.map(x => x - v[0]), wins: wins.map(x => x / n), n, ms: now() - t0, unit });
+    return pickSoft(can, v, Q.heat, TUNE.far);
+  }
+
+  const THE = ['седмицата', 'осмицата', 'деветката', 'десетката', 'валето', 'дамата', 'попът', 'асото'];
+  const SUIT = ['спатия', 'каро', 'купа', 'пика'], many = (n, a, b) => `${n} ${n === 1 ? a : b}`, points = n => many(n, 'точка', 'точки');
   /** Обяснява с думи избора на силния бот за s: x е карта или обява. Ползва само това, което играчът вижда. */
   function why(G, s, x) {
     const hand = G.hands[s], has = r => hand.filter(c => B.rank(c) === r).length;
@@ -209,22 +643,44 @@
       const my = hand.filter(c => suit(c) === x).map(c => B.rank(c)), top = [my.includes(4) && 'вале', my.includes(2) && 'деветка', my.includes(7) && 'асо'].filter(Boolean);
       return `${SUIT[x][0].toUpperCase() + SUIT[x].slice(1)}: имаш ${my.length} карти от боята${top.length ? `, сред тях ${top.join(' и ').replace(/ и (?=.* и )/, ', ')}` : ''}.`;
     }
-    const t = G.con.t, L = legal(hand, G.trick, t, s), v = value(x, t), coz = t < 4 && suit(x) === t;
+    const t = G.con.t, L = legal(hand, G.trick, t, s), v = value(x, t), coz = t < 4 && suit(x) === t, D = G.con.s;
     if (L.length === 1) return 'Само тази карта е позволена.';
-    const seen = new Set([...hand, ...G.log.map(y => y.c)]), out = ALL.filter(c => !seen.has(c)), boss = !out.some(c => suit(c) === suit(x) && power(c, t) > power(x, t)), cut = t < 4 && !coz && out.some(c => suit(c) === t);
+    const mineOf = y => hand.filter(c => suit(c) === y), my = mineOf(suit(x)), seen = new Set([...hand, ...G.log.map(y => y.c)]), out = ALL.filter(c => !seen.has(c)), no = impossible(G, out);
+    const over = c => out.some(o => suit(o) === suit(c) && power(o, t) > power(c, t)), boss = !over(x), foes = [s + 1 & 3, s + 3 & 3];
+    // Може ли противник да цака и коя по-силна карта от боята вече е минала.
+    const cut = t < 4 && !coz && out.some(c => suit(c) === t && foes.some(f => !no[f].has(c))), foeTrump = t < 4 && out.some(c => suit(c) === t && foes.some(f => !no[f].has(c)));
+    const past = G.log.map(y => y.c).filter(c => suit(c) === suit(x) && power(c, t) > power(x, t)).sort((a, b) => power(b, t) - power(a, t))[0], since = past === undefined ? '' : `: ${THE[B.rank(past)]} мина`;
     if (!G.trick.length) {
-      if (coz) return boss ? 'Най-силният останал коз: вземаш ръката и прибираш козове от другите.' : 'Водиш коз, за да не могат после да цакат силните ти карти.';
-      if (boss) return cut ? 'Най-силната останала в боята: взема, ако никой не я цака.' : 'Най-силната останала в боята: ръката е ваша.';
-      return v >= 10 ? 'Рискуваш точки, но най-често това се изплаща.' : 'Водиш евтина карта и пазиш силните за по-късно.';
+      const early = y => G.log.some((z, i) => i % 4 === 0 && z.s === (s ^ 2) && suit(z.c) === y), higher = my.some(c => power(c, t) > power(x, t));
+      if (coz) {
+        if (team(D) !== team(s)) return 'Козът е на противника: с него се тръгва само когато друго няма или всичко е твое.';
+        if (!foeTrump) return 'Противниците вече нямат козове: ръката е ваша.';
+        if (D !== s) return boss ? 'Връщаш коза на партньора с най-силния: прибирате козовете.' : v >= 10 ? 'Връщаш коза на партньора с висока карта, за да извадиш по-силните.' : 'Връщаш коза на партньора, за да прибере козовете.';
+        return boss ? 'Теглиш коз с най-силния, за да не ти цакат после.' : 'Теглиш коз: искаш по-силният от другите да падне.';
+      }
+      if (boss) {
+        if (!cut && my.length > 1 && t > 3 && my.filter(c => !over(c)).length > 1) return 'Вървяща боя: прибираш сигурните ръце, преди да дадеш хода.';
+        if (since) return `Вече е най-силната в боята${since}${cut ? '. Взема, ако не я цакат.' : ' и ръката е ваша.'}`;
+        return cut ? G.log.length < 12 ? 'Най-силната в боята: играеш я рано, преди да почнат да цакат.' : 'Най-силната в боята: взема, ако никой не я цака.' : 'Най-силната останала в боята: ръката е ваша.';
+      }
+      if (early(suit(x))) return 'Връщаш боята, от която тръгна партньорът.';
+      if (t < 4 && my.length === 1 && mineOf(t).length) return 'Единствена ти е в боята: после ще можеш да цакаш.';
+      if (v >= 10) return 'Рискуваш точки, за да извадиш по-силната карта от боята.';
+      if (my.length > 3 || (t > 3 && my.length > 2 && higher)) return 'Избиваш дългата си боя: по-силните падат и останалите ти карти тръгват.';
+      return higher ? 'Водиш ниско и пазиш по-силната от боята за после.' : 'Водиш евтина карта и пазиш силните за по-късно.';
     }
-    const now = G.trick[winner(G.trick, t)], sum = G.trick.reduce((a, y) => a + value(y.c, t), 0), takes = c => winner([...G.trick, { s, c }], t) === G.trick.length, last = G.trick.length === 3, mate = team(now.s) === team(s);
+    const now = G.trick[winner(G.trick, t)], led = suit(G.trick[0].c), sum = G.trick.reduce((a, y) => a + value(y.c, t), 0), takes = c => winner([...G.trick, { s, c }], t) === G.trick.length, last = G.trick.length === 3, mate = team(now.s) === team(s);
     if (takes(x)) {
-      if (coz && suit(G.trick[0].c) !== t) return `Цакаш: в ръката има ${pts(sum)}.`;
-      if (last) return `Последен си: вземаш ръката с ${pts(sum + v)}.`;
-      return boss && !cut ? 'По-силна няма: ръката е ваша.' : boss ? 'Най-силната в боята: взема, ако никой не цака.' : 'Качваш, за да вземат по-трудно след теб.';
+      if (coz && led !== t) return suit(now.c) === t ? `Надцакваш: в ръката има ${points(sum)}.` : `Цакаш: в ръката има ${points(sum)}.`;
+      if (last) return `Последен си: вземаш ръката с ${points(sum + v)}.`;
+      if (boss) return cut ? `По-силна от боята няма${since}. Взема, ако не я цакат.` : `По-силна няма${since}. Ръката е ваша.`;
+      return v >= 10 ? 'Качваш високо, за да извадиш по-силната карта от следващия.' : 'Качваш, за да вземат по-трудно след теб.';
     }
-    if (mate) return v >= 10 ? `Партньорът държи ръката: даваш му ${pts(v)}.` : 'Партньорът държи ръката, затова пазиш по-силните си карти.';
-    return L.some(takes) ? 'Можеш да вземеш, но силната карта ще ти трябва повече после.' : v ? 'Не можеш да вземеш, затова даваш най-малко полезната карта.' : 'Не можеш да вземеш, затова не даваш точки.';
+    if (mate) return v >= 10 ? `Партньорът държи ръката: даваш му ${points(v)}.` : 'Партньорът държи ръката, затова пазиш по-силните си карти.';
+    if (v >= 10 && L.some(c => value(c, t) < v)) return last ? `Губиш ${points(v)}: има смисъл само ако другите карти са по-ценни.` : `Рискуваш ${points(v)}: противникът държи ръката.`;
+    if (L.some(takes)) return 'Можеш да вземеш, но силната карта ще ти трябва повече после.';
+    if (t < 4 && suit(x) !== led && !coz && my.length === 1 && mineOf(t).length) return 'Оставаш без тази боя, за да можеш после да я цакаш.';
+    return v ? 'Не можеш да вземеш, затова даваш най-малко полезната карта.' : 'Не можеш да вземеш, затова не даваш точки.';
   }
   root.BelotBot = { why, LEVEL, sane, sure, chooseBid, chooseCard };
   if (typeof module !== 'undefined') module.exports = root.BelotBot;
