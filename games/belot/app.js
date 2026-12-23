@@ -1,6 +1,9 @@
 /* Белот: екрани и водене на играта. */
 (function () {
   const Fx = BelotFx, B = Belot, Bot = BelotBot, K = Cards;
+  /** Мрежата за обявите идва отделно, за да не бави отварянето. Докато я няма, трудният обявява със своята сметка. */
+  let asked = false;
+  const brain = () => { if (asked || BelotNet.ready) return; asked = true; fetch('games/belot/bids.bin').then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (!b || !BelotNet.load(new Uint8Array(b))) asked = false; }).catch(() => { asked = false; }); };
   let active = false;
   const app = document.getElementById('app'), dlg = document.getElementById('dlg');
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -568,7 +571,7 @@
   Net.watchTables('belot', t => { tables = t; if (S.at === 'home') draw(); });
   Hub.register('belot', {
     /** arg: код на маса от линк за покана. */
-    mount(arg) { active = true; last = ''; cloth(store.get('cloth', 'red')); if (arg && S.at === 'home') { joinCode = arg; invited = true; } draw(); },
+    mount(arg) { active = true; last = ''; brain(); cloth(store.get('cloth', 'red')); if (arg && S.at === 'home') { joinCode = arg; invited = true; } draw(); },
     /** Връща false, ако тече игра: тогава първо пита играча. */
     unmount() {
       // Игра без приятели: излиза веднага, а запазеното остава и главната показва „Продължи“.

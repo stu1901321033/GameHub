@@ -147,3 +147,11 @@ test('знаци при чистене: партньорът хвърли най
   }
   assert.ok(good > 21, 'поисканата боя или своя сигурна: ' + good + ' от 40');
 });
+
+test('мрежата за обяви: чете се цяла, казва позволени и смислени обяви', () => {
+  const N = require('../games/belot/net.js'), E = require('../games/belot/engine.js'), Bot = require('../games/belot/bot.js'), u = new Uint8Array(require('fs').readFileSync(require('path').join(__dirname, '../games/belot/bids.bin')));
+  assert.equal(N.load(u.slice(0, 1000)), false); assert.ok(N.load(u));
+  const say = (hand, con) => { const G = E.create(151); if (con) for (const b of con) E.bid(G, G.turn, b); const s = G.turn; G.hands[s] = hand; return N.choose(G, s, E.bidsFor(G, s)); };
+  assert.equal(say([4, 2, 7, 3, 15]), 0, 'вале, девятка, асо и десет спатия'); assert.equal(say([0, 1, 8, 17, 25]), 'p', 'само седмици и осмици'); assert.equal(say([7, 15, 23, 31, 3]), 4, 'четири аса'); assert.equal(say([4, 12, 20, 28, 2]), 5, 'четири валета');
+  for (let g = 0; g < 60; g++) { const G = E.create(151); while (G.ph === 'bid') { const b = Bot.chooseBid(G, G.turn, 'hard'); assert.ok(E.bidsFor(G, G.turn).includes(b)); E.bid(G, G.turn, b); } }
+});

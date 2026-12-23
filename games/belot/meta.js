@@ -1,6 +1,6 @@
 Hub.add({
   id: 'belot', name: 'Белот', text: 'С ботове или онлайн с приятели', color: '#b3152f', theme: '#17060b', big: true,
-  css: 'games/belot/belot.css', files: ['games/belot/engine.js', 'games/belot/bot.js', 'games/belot/fx.js', 'games/belot/cloth.js', 'games/belot/app.js'],
+  css: 'games/belot/belot.css', files: ['games/belot/engine.js', 'games/belot/net.js', 'games/belot/bot.js', 'games/belot/fx.js', 'games/belot/cloth.js', 'games/belot/app.js'],
   glass: ['#5e0d1e', '#7d1127', '#9e1128', '#430a17', '#b3152f', '#2c0911'], at: [100, 142],
   // Четирилистник с четирите бои.
   art: `<g stroke="${Hub.lead}" stroke-width="4"><circle cx="100" cy="98" r="33" fill="#120d17"/><circle cx="100" cy="186" r="33" fill="#120d17"/><circle cx="56" cy="142" r="33" fill="#d9ccb4"/><circle cx="144" cy="142" r="33" fill="#d9ccb4"/><path d="M100 116l26 26-26 26-26-26z" fill="#dba84a"/></g>

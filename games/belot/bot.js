@@ -586,8 +586,8 @@
   const oddsHang = (a, b, left) => left ? (odds(a - left, b) + odds(a, b - left)) / 2 : odds(a, b);
 
   // Колко раздавания пробва наум (n сигурни, до most, докато има време), heat: колко често избира почти равностойна обява.
-  const BIDS = { easy: { err: 7 }, mid: { n: 60, most: 160, over: 4, heat: 1.2 }, hard: { n: 120, most: 800, over: 5, heat: .8, match: true } };
-  const TUNE = { two: .4, weak: .07, cut: .55, jump: .4, hold: .91, plain: .2, raise: .6, twoFee: .7, far: 2.5, kon: .56, konFee: -1.2, open: [.3, .6, 1], up: [1, 1, 1.5], over: [.3, .8, 1.5], time: 200, sure: .67, sure2: .78, fear: 12 };
+  const BIDS = { easy: { err: 7 }, mid: { n: 60, most: 160, over: 4, heat: 1.2 }, hard: { n: 120, most: 800, over: 5, heat: .8, match: true, net: true } };
+  const TUNE = { two: .4, weak: .07, cut: .55, jump: .4, hold: .91, plain: .2, raise: .6, twoFee: .7, far: 2.5, kon: .56, konFee: -1.2, open: [.3, .6, 1], up: [1, 1, 1.5], over: [.3, .8, 1.5], time: 200, sure: .67, sure2: .78, fear: 12, end: 26 };
   /** Избира с вероятност според стойностите: почти равните се сменят, явно по-слабите никога. */
   function pickSoft(ids, v, heat, far) {
     const top = Math.max(...v), w = v.map(x => x < top - far ? 0 : Math.exp((x - top) / heat)); let r = Math.random() * w.reduce((a, b) => a + b, 0);
@@ -606,6 +606,8 @@
     // Дори хубавото качване с три карти понякога се премълчава, за да не се познава.
     const can = opts.filter(b => typeof b !== 'number' || sane(hand, b) && (b > 3 || (len(b) > 2 ? !foe || dice < TUNE.hold : dare(b))));
     if (can.length < 2) return 'p';
+    // Трудният пита мрежата. Тя не знае резултата, затова близо до края решава сметката за цялата игра.
+    if (Q.net && root.BelotNet && root.BelotNet.ready && Math.max(...G.sc) < G.target - TUNE.end) return root.BelotNet.choose(G, s, can);
     if (Q.err) {
       // Начинаещият гледа само своите карти и ги преценява на око.
       const u = wants(mine, s, con0), v = can.map(b => u[code(b)] + (b === 'p' ? .5 : b === 'k' || b === 'r' ? -4 : (Math.random() + Math.random() - 1) * Q.err));
