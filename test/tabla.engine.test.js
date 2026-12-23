@@ -142,16 +142,12 @@ test('един пул с двата зара: 3 и 4 стигат до 7, но �
 
 test('втората мрежа смята като оригинала, а бързото изброяване дава същите позиции като plays', () => {
   // Позиции и точки за хвърлящия от BackgammonGameEngine (C#); разликата е само от свиването до int8.
-  const V = { G: 'gul', T: 'tapa' }, read = c => {
-    const [v, r] = c.split(':'), t = V[v], b = mk(t, {}, {}), [p, bar, off] = r.split('|');
+  const read = c => {
+    const r = c.slice(2), t = 'tapa', b = mk(t, {}, {}), [p, bar, off] = r.split('|');
     p.split(',').forEach((x, i) => { if (!x) return; const n = parseInt(x), s = n > 0 ? 0 : 1, at = q => q ? T.opp(t, i + 1) : i + 1; b.p[s][at(s)] = Math.abs(n); if (x.endsWith('*')) { b.p[1 - s][at(1 - s)] = 1; b.z[1 - s][at(1 - s)] = 1; } });
     bar.split(',').forEach((x, s) => { b.p[s][25] = +x; }); off.split(',').forEach((x, s) => { b.p[s][0] = +x; }); return b;
   };
   for (const [code, me, r0, r1, pts] of [
-    ["G:1,-1,3,-2,,3,,1,-1,1,2,-8,,3,,,1,,,-1,,-1,-1,|0,0|0,0","1","6","4","-0.903683"],
-    ["G:7,1,1,-1,3,-2,,-1,,,-1,-3,-1,-2,-1,-1,,,,-1,,,,-1|0,0|3,0","0","6","3","1.792430"],
-    ["G:2,,,,,,-1,-1,,,1,-9,,1,2,,,3,6,-2,,-2,,|0,0|0,0","1","3","3","0.486900"],
-    ["G:2,6,-4,1,,-2,1,,-1,1,,-2,2,-3,-2,2,,,-1,,,,,|0,0|0,0","1","2","0","-0.789406"],
     ["T:-6,-1*,1,,,-1,-1,2,,,-1,,,1,,-1,-1*,,2,,-1,1,-2,6|0,0|0,0","0","6","0","-0.156032"],
     ["T:-7,,,1,,1,-2,-1,,,,,-2,,1,-1*,,1*,-1,1,1,,,8|0,0|0,0","1","3","1","1.074238"],
     ["T:,3,,,-1,1,-3,,-3,,1,-1,1*,1,,,1,3,1*,2,-2*,,-3,|0,0|0,0","1","0","0","0.485008"],
@@ -159,9 +155,16 @@ test('втората мрежа смята като оригинала, а бъ�
   ]) {
     const b = read(code), r = [+r0, +r1], s = 1 - me, second = 2 * Bot.equity(b, r, s, true) - Bot.equity(b, r, s);
     assert.ok(Math.abs(second + +pts) < .025, `${code} ${second} ${pts}`);
-    for (const q of [0, 1]) for (let i = 1; i < 7; i++) for (let j = i; j < 7; j++) {
-      const l = Bot.ends(Bot.flat(b), b.t, q, i, j); if (!l) continue;
-      assert.deepEqual(l.map(x => [...x.f].join()).sort(), [...new Set(Bot.plays(b, q, i === j ? [i, i, i, i] : [i, j]).map(x => [...Bot.flat(x.b)].join()))].sort());
+    assert.equal(Bot.equity({ ...b, t: 'gul' }, r, s, true), Bot.equity({ ...b, t: 'gul' }, r, s)); // втората мрежа е само за тапа
+  }
+  // Бързото изброяване: позиции от цели игри, и трите вида.
+  let n = 0; for (const t of T.TYPES) for (let g = 0, G = T.create(t, 1); g < 120;) {
+    if (G.ph === 'over') G = T.create(t, 1); else if (G.ph === 'open') T.begin(G); else if (G.ph === 'result') T.next(G); else if (G.ph === 'roll') G.shut ? T.skip(G, G.turn) : T.roll(G, G.turn); else if (G.stuck) T.done(G, G.turn);
+    else {
+      const i = 1 + g % 6, j = i + (g * 5) % (7 - i), b = G.b, l = Bot.ends(Bot.flat(b), t, G.turn, i, j); g++;
+      if (l && ++n) assert.deepEqual(l.map(x => [...x.f].join()).sort(), [...new Set(Bot.plays(b, G.turn, i === j ? [i, i, i, i] : [i, j]).map(x => [...Bot.flat(x.b)].join()))].sort());
+      for (const [f, d] of Bot.choose(G, 'mid')) T.step(G, G.turn, f, d);
     }
   }
+  assert.ok(n > 300, 'проверени ' + n);
 });
