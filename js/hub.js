@@ -151,7 +151,7 @@
       const soon = () => setTimeout(ahead, cur || location.hash.length > 1 ? 4000 : 500); if (document.readyState === 'complete') soon(); else addEventListener('load', soon);
       // Веднъж заредени, игрите с ботове работят и без интернет.
       if (Net.inClaude || !navigator.serviceWorker || (location.protocol !== 'https:' && !window.HUB_SW)) return;
-      navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => setTimeout(() => GAMES.flatMap(g => g.files ? [g.css, ...g.files] : []).forEach(f => fetch(f).catch(() => {})), 4000)).catch(() => {});
+      navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => setTimeout(() => GAMES.flatMap(g => g.files ? [g.css, `games/${g.id}/meta.js`, ...g.files] : []).forEach(f => fetch(f).catch(() => {})), 4000)).catch(() => {});
     }
   };
 })();
