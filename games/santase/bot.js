@@ -2,6 +2,7 @@
    наслуки много пъти, доиграва наум и избира хода с най-добър среден резултат. */
 (function (root) {
   const E = root.Santase || require('./engine.js');
+  const net = () => root.SantaseNet || (typeof require !== 'undefined' ? require('./net.js') : null);
   const { suit, rank, power, value, beats, legal, marriage, outcome, shuffle, DECK } = E;
 
   /** Бърз избор на карта за доиграването наум. */
@@ -70,7 +71,7 @@
     return best;
   }
 
-  const N = { easy: 3, mid: 12, hard: 160 }, MOST = 1500, BUDGET = 200, DEEP = 4, now = () => performance.now();
+  const N = { easy: 3, mid: 12, hard: 160 }, MOST = 1500, BUDGET = 200, DEEP = 4, TRUST = .25, now = () => performance.now();
   /** Връща действие: { k: 'swap' }, { k: 'close' } или { k: 'play', x: карта }. */
   function choose(G, s, level) {
     if (E.canSwap(G, s) && (level !== 'easy' || Math.random() < .6)) return { k: 'swap' };
@@ -96,7 +97,8 @@
       }
     }
     const opts = [...L.map(c => [c, false]), ...(shut ? L.map(c => [c, true]) : [])], tot = opts.map(() => 0);
-    for (let i = 0; i < (N[level] || N.hard) || (strong && i < root.SantaseBot.MOST && now() - t0 < BUDGET); i++) {
+    let i = 0;
+    for (; i < (N[level] || N.hard) || (strong && i < root.SantaseBot.MOST && now() - t0 < BUDGET); i++) {
       const mix = shuffle(free.slice()).sort((a, b) => cant.includes(a) - cant.includes(b));
       const his = [...G.known[o], ...mix.slice(0, cards)], rest = mix.slice(cards); if (up !== undefined) rest.push(up);
       if (cant.length) { const u = rest.pop(); shuffle(rest); if (u !== undefined) rest.push(u); }
@@ -105,7 +107,13 @@
         tot[k] += rollout({ hands, talon: rest.slice(), t: G.trump, closed: cl ? s : G.closed, pts: G.pts.slice(), tk: G.tk.slice(), turn: s, led, n: G.n }, s, c, strong ? root.SantaseBot.DEEP : 0);
       });
     }
-    const best = tot.indexOf(Math.max(...tot));
+    let best = tot.indexOf(Math.max(...tot));
+    // Силният пита и мрежата: при близки ходове натежава картата, която тя предпочита. Затварянето си остава само по сметката.
+    if (strong && L.length > 1 && G.talon.length && root.SantaseBot.TRUST && net()) {
+      const p = net().prior(G, s, L), q = L.map((c, k) => tot[k] / i + root.SantaseBot.TRUST * Math.log(p[k] + .01));
+      best = q.indexOf(Math.max(...q));
+      for (let k = L.length; k < opts.length; k++) if (tot[k] > tot[best]) best = k;
+    }
     return opts[best][1] ? { k: 'close' } : { k: 'play', x: opts[best][0] };
   }
   /** Колко греши ботът, докато брои наум своите точки: лесният до 20, средният до 10, силният не греши. */
@@ -114,6 +122,6 @@
   const blur = level => { const e = Math.round(Math.random() * (BLUR[level] || 0)); return Math.random() < .3 ? e : -e; };
   /** Мисли ли s, че има 66, при грешка off. */
   const enough = (G, s, off) => G.pts[s] > 0 && G.pts[s] + off >= 66;
-  root.SantaseBot = { MOST, DEEP, BLUR, blur, enough, choose };
+  root.SantaseBot = { MOST, DEEP, TRUST, BLUR, blur, enough, choose };
   if (typeof module !== 'undefined') module.exports = root.SantaseBot;
 })(typeof window !== 'undefined' ? window : globalThis);

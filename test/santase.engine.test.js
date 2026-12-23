@@ -100,3 +100,38 @@ test('20 и 40 се броят винаги: точките излизат съ�
   }
   assert.ok(both > 20, 'двете заедно: ' + both);
 });
+
+test('мрежата дава същите числа като оригинала на C# (SantaseGameEngine)', () => {
+  const Net = require('../games/santase/net.js');
+  // [място, позиция, 24 изхода на ClaudePlayerNeural]; ръката на другия и талонът са скрити: не му трябват
+  for (const [s, g, y] of [
+    [1,{"hands":[[],[4,22,3,28,6,18]],"talon":[-1,-1,-1,-1,-1,-1,-1,26],"trump":3,"seen":[10,27,2,13],"trick":[],"pts":[0,13],"n":2,"closed":null,"say":null},[-0.369,4.765,-1.628,4.865,3.471,0.627,-3.546,-0.078,-3.586,-9.867,-3.92,-5.505,4.573,-0.435,-0.371,0.548,-6.677,-7.745,-4.083,3.845,-9.982,-13.435,-12.452,-16.039]],
+    [0,{"hands":[[12,19,23,15,20,31],[]],"talon":[-1,-1,-1,26],"trump":3,"seen":[10,27,2,13,6,7,11,28],"trick":[{"s":1,"c":22}],"pts":[15,45],"n":4,"closed":null,"say":{"s":1,"m":20,"u":2}},[0.298,-0.641,-1.613,-3.316,-7.384,-11.128,-1.78,2.177,-0.622,-1.349,-3.496,-3.449,-2.147,1.085,-8.726,-5.281,7.461,8.285,0.256,3.219,-5.477,-6.732,0.074,2.259]],
+    [1,{"hands":[[],[11,29,14,27,2,28]],"talon":[-1,-1,-1,-1,-1,3],"trump":0,"seen":[26,30,6,18,7,20],"trick":[{"s":0,"c":4}],"pts":[21,0],"n":3,"closed":0,"say":null},[0.745,-3.712,-8.428,-10.071,-0.138,-9.096,3.057,-1.242,-5.835,1.848,1.649,-6.496,2.113,3.157,-0.708,3.148,-4.157,-9.479,-1.29,5.157,6.942,-7.48,4.219,-3.733]]
+  ]) { const o = Net.forward(Net.features(g, s)); y.forEach((v, i) => assert.ok(Math.abs(o[i] - v) < .01, i + ': ' + o[i] + ' / ' + v)); }
+});
+
+test('мрежата не гледа чужди карти и дава вероятности само за позволените', () => {
+  const Net = require('../games/santase/net.js'); let checked = 0;
+  for (let g = 0; g < 40; g++) {
+    const G = E.create();
+    while (G.ph === 'play' || G.ph === 'trick') {
+      if (G.ph === 'trick') { E.collect(G); continue; }
+      const s = G.turn, L = E.legal(G.hands[s], G.trick[0]?.c, G.trump, E.strict(G));
+      if (G.talon.length) {
+        const p = Net.prior(G, s, L), rest = E.shuffle([...G.hands[1 - s], ...G.talon.slice(0, -1)]), n = G.hands[1 - s].length, hands = [];
+        hands[s] = G.hands[s]; hands[1 - s] = rest.slice(0, n);
+        assert.deepEqual(Net.prior({ ...G, hands, talon: [...rest.slice(n), G.talon.at(-1)] }, s, L), p);
+        assert.equal(p.length, L.length); assert.ok(Math.abs(p.reduce((a, b) => a + b, 0) - 1) < 1e-6); checked++;
+      }
+      E.play(G, s, L[Math.random() * L.length | 0]);
+    }
+  }
+  assert.ok(checked > 200);
+});
+
+test('само силният пита мрежата', () => {
+  const Net = require('../games/santase/net.js'), old = Net.prior; let asked = 0; Net.prior = (...a) => { asked++; return old(...a); };
+  try { for (const [lv, want] of [['easy', 0], ['mid', 0], ['hard', 1]]) { asked = 0; const G = pos('Kh 9h Jd Qc', 'Ah Th Jh 9d', '9c Jc Kc As'); Bot.choose(G, 0, lv); assert.equal(asked, want, lv); } }
+  finally { Net.prior = old; }
+});
