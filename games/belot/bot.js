@@ -259,10 +259,10 @@
   }
 
   // ---------- игра ----------
-  const CFG = { heat: 5, slip: .12, over: 12, fives: 3, ess: .35, play: true, batch: 20, match: true, cut: 40, lean: .01, back: .88, again: .9, waste: 3, draw: 1.5, fine: 1 / 16 };
+  const CFG = { heat: 5, slip: .12, over: 12, fives: 3, ess: .35, play: true, batch: 20, match: true, cut: 40, lean: .01, back: .88, again: .9, waste: 3, draw: 1.5, fine: 1 / 16, sig: 5, give: .65, call: 8, under: 1, dare: .3, lwr: .9, clean: 1, foe: 1.2, back2: .6 };
   /** Всичко, което играч s знае в този момент, веднъж за хода. */
   function know(G, s) {
-    const t = G.con.t, to = TO[t], my = mask(G.hands[s], t), done = [0, 0, 0, 0], hist = [];
+    const t = G.con.t, to = TO[t], my = mask(G.hands[s], t), done = [0, 0, 0, 0], hist = [], signs = [];
     for (const x of G.log) done[x.s] |= 1 << to[x.c];
     const seen = my | done[0] | done[1] | done[2] | done[3], unseen = ~seen, need = G.hands.map((h, i) => i === s ? 0 : h.length);
     T = t; D = G.con.s; V = VAL[t]; X = SUM[t]; gone = tn = pts = 0; VO.fill(0); LE.fill(0); CN.fill(8); H.fill(0);
@@ -272,6 +272,10 @@
       const c = to[x.c], i = x.s;
       if (tn === 4) tn = pts = 0;
       if (i !== s) hist.push({ s: i, c, gone, cn: [...CN], vo: [...VO], le: [...LE], tn, led, bc, bs, pts });
+      // Знаци: най-силната карта, хвърлена върху ръка на партньора, иска боята; ниска карта значи, че боята не му трябва. Тръгването с несилна карта избива боята.
+      const cx = c >> 3, up = ~gone >>> cx * 8 & 255 & 254 << (c & 7), rest = ~gone >>> cx * 8 & 255 & ~(1 << (c & 7));
+      if (tn && cx !== led && (t > 3 || cx !== t)) { if (!up && (bs ^ i) === 2) signs.push({ i, x: cx, k: 'want', n: TOP[rest] }); else if (!V[c]) signs.push({ i, x: cx, k: 'clean', n: TOP[rest] }); }
+      else if (!tn && up && (t > 3 || cx !== t)) signs.push({ i, x: cx, k: 'knock', n: TOP[rest] });
       if (tn) {
         const l = c >> 3, high = 254 << (bc & 7) & 255;
         if (l !== led) {
@@ -286,7 +290,7 @@
     for (const x of G.belWho || []) if (x.s !== s) must[x.s] |= 1 << (to[x.c] ^ 1) & unseen;
     for (const h of hist) { const r = h.c & 7, x = h.c >> 3; if ((r === 2 || r === 3) && (x === t || t === 5 && (!h.tn || h.led === x)) && !(must[h.s] >> (h.c ^ 1) & 1)) can[h.s] &= ~(1 << (h.c ^ 1)); }
     for (let i = 0; i < 4; i++) for (let x = 0; x < 4; x++) if (i !== s && !(can[i] & unseen & 255 << x * 8)) VO[i] |= 1 << x;
-    return { t, my, done, unseen, need, can, must, hist, gone, cn: [...CN], vo: [...VO], le: [...LE], tn, led, bc, bs, pts, ann: G.ann || [[], [], [], []] };
+    return { t, my, done, unseen, need, can, must, hist, signs, gone, cn: [...CN], vo: [...VO], le: [...LE], tn, led, bc, bs, pts, ann: G.ann || [[], [], [], []] };
   }
   const load = q => { gone = q.gone; tn = q.tn; led = q.led; bc = q.bc; bs = q.bs; pts = q.pts; for (let i = 0; i < 4; i++) { CN[i] = q.cn[i]; VO[i] = q.vo[i]; LE[i] = q.le[i]; } };
   const say = d => d.k === 'c' ? 'c' : d.len;
@@ -330,6 +334,8 @@
       out[4] = ds.some(d => d.length) ? B.declPoints(ds) : [0, 0];
     }
     if (!Q.read) return 0;
+    // Знаците на другите: който е поискал боя, по-вероятно държи следващата най-силна в нея; който я е чистил, по-скоро я няма.
+    for (const g of k.signs) if (g.i !== s && g.n >= 0) { const has = (out[g.i] | k.done[g.i]) >>> g.x * 8 + g.n & 1; w += g.k === 'want' ? has ? CFG.lwr : -CFG.lwr : g.k === 'clean' && has ? -.4 : 0; }
     for (let q = 0; q < CFG.fives; q++) { const x = Math.exp(bidFit(G, eight.map(m => some(m, 5)), s)); if (!q) FIT = 0; FIT += x; }
     w += Math.log(FIT / CFG.fives);
     if (CFG.play) for (const j of k.hist) {
@@ -382,6 +388,27 @@
     if (!k.tn && d === s && t < 4) {
       const mine = k.my >>> t * 8 & 255, rest = U >>> t * 8 & 255, up = TOP[mine];
       if (mine && up > TOP[rest] && POP[rest] > 1 && (POP[mine] > 2 || POP[mine] > 1 && mine >> up - 1 & 1) && !((k.vo[s + 1 & 3] & k.vo[s + 3 & 3]) >> t & 1)) L.forEach((c, i) => { if (c === t * 8 + up) out[i] += CFG.draw; });
+    }
+    // Боята, която партньорът поиска, му се играе, а която чисти, не. Боята, от която той тръгна да избива, се връща. Поисканата от противника не се пипа без най-силната.
+    const asked = !k.tn && k.signs.some(q => q.i === (s + 2 & 3) && q.k === 'want' && !(k.vo[q.i] >> q.x & 1) && U >>> q.x * 8 & 255);
+    if (!k.tn) L.forEach((c, i) => {
+      const x = c >> 3; if (x === t) return; const g = k.signs.filter(q => q.x === x && q.i !== s), pa = s + 2 & 3, boss = !(U >>> x * 8 & 255 & 254 << (c & 7)), gone4 = !(U >>> x * 8 & 255);
+      // Първо може да прибере своите сигурни, после играе поисканата боя.
+      if (asked && boss) out[i] += CFG.call - .5;
+      if (gone4) return; const mate = g.filter(q => q.i === pa).pop(), low = !(k.my >>> x * 8 & (1 << (c & 7)) - 1);
+      if (mate && !(k.vo[pa] >> x & 1)) out[i] += mate.k === 'want' ? boss && asked ? .5 : CFG.call + (low ? .4 : 0) : mate.k === 'knock' ? CFG.back2 : t > 3 && !boss ? -CFG.clean : 0;
+      if (!boss && g.some(q => q.k === 'want' && q.i !== pa)) out[i] -= CFG.foe;
+    });
+    // Чистене върху ръка на партньора: най-силната от вървяща боя е знак да я играе; ниска от силна боя би го подвела.
+    const sign = Math.random() < CFG.give;
+    if (k.tn && (k.bs ^ s) === 2) L.forEach((c, i) => {
+      const x = c >> 3; if (x === k.led || x === t) return; const m = k.my >>> x * 8 & 255, o = U >>> x * 8 & 255, up = TOP[m], next = TOP[m & ~(1 << up)];
+      if (up < TOP[o] || next < TOP[o] || POP[m] < 3 || !o) return;
+      if ((c & 7) === up) out[i] += k.signs.some(q => q.i === s && q.x === x && q.k === 'want') || !sign ? 0 : CFG.sig; else out[i] -= .5;
+    });
+    // Минаване ниско: понякога не взема веднага с най-силната, а пуска по-ниска и чака по-добра ръка за нея. Само когато сметката е почти равна и в ръката няма много точки.
+    if (k.tn && k.tn < 3 && k.led !== t && t < 5 && k.pts < 10 && (k.bs ^ s) & 1 && Math.random() < CFG.dare) {
+      const m = k.my >>> k.led * 8 & 255, top = TOP[m]; if (POP[m] > 1 && top > TOP[U >>> k.led * 8 & 255]) L.forEach((c, i) => { if (c >> 3 === k.led && (c & 7) < top && VAL[t][c] < 10) out[i] += CFG.under; });
     }
     // Всичко коз: дълга боя с вале се тръгва от валето.
     if (!k.tn && t === 5) L.forEach((c, i) => { const mine = k.my >>> (c & 24) & 255; if ((c & 7) === 7 && (POP[mine] > 2 || mine & 64)) out[i] += CFG.draw; });
@@ -669,6 +696,8 @@
         if (since) return `Вече е най-силната в боята${since}${cut ? '. Взема, ако не я цакат.' : ' и ръката е ваша.'}`;
         return cut ? G.log.length < 12 ? 'Най-силната в боята: играеш я рано, преди да почнат да цакат.' : 'Най-силната в боята: взема, ако никой не я цака.' : 'Най-силната останала в боята: ръката е ваша.';
       }
+      const g = know(G, s).signs.filter(q => q.i === (s ^ 2) && q.x === suit(x)).pop();
+      if (g && g.k === 'want' && !coz) return 'Партньорът хвърли най-силната си от тази боя: иска да му я играеш.';
       if (early(suit(x))) return 'Връщаш боята, от която тръгна партньорът.';
       if (t < 4 && my.length === 1 && mineOf(t).length) return 'Единствена ти е в боята: после ще можеш да цакаш.';
       if (v >= 10) return 'Рискуваш точки, за да извадиш по-силната карта от боята.';
@@ -681,6 +710,11 @@
       if (last) return `Последен си: вземаш ръката с ${points(sum + v)}.`;
       if (boss) return cut ? `По-силна от боята няма${since}. Взема, ако не я цакат.` : `По-силна няма${since}. Ръката е ваша.`;
       return v >= 10 ? 'Качваш високо, за да извадиш по-силната карта от следващия.' : 'Качваш, за да вземат по-трудно след теб.';
+    }
+    if (mate && suit(x) !== suit(G.trick[0].c) && !coz) {
+      const own = my.filter(c => c !== x);
+      if (boss && own.length > 1 && !over(own.reduce((a, c) => power(c, t) > power(a, t) ? c : a))) return 'Знак към партньора: хвърляш най-силната, за да ти играе тази боя.';
+      if (!v) return 'Чистиш от боя, която не ти трябва.';
     }
     if (mate) return v >= 10 ? `Партньорът държи ръката: даваш му ${points(v)}.` : 'Партньорът държи ръката, затова пазиш по-силните си карти.';
     if (v >= 10 && L.some(c => value(c, t) < v)) return last ? `Губиш ${points(v)}: има смисъл само ако другите карти са по-ценни.` : `Рискуваш ${points(v)}: противникът държи ръката.`;

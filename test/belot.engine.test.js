@@ -135,3 +135,15 @@ test('партньорът на обявилия води най-високия 
     const x = Bot.chooseCard(G, 0, lv); assert.ok(x >> 3 !== 2 || x === 16 + want, lv + ' ' + tr + ' води ' + x);
   }
 });
+
+test('знаци при чистене: партньорът хвърли най-силната, значи иска боята', () => {
+  const E = require('../games/belot/engine.js'), Bot = require('../games/belot/bot.js'); let good = 0, n = 0;
+  while (n < 40) {
+    // Без коз: 0 води асо пика, партньорът му няма пика и хвърля асо купа.
+    const G = E.create(151), me = [31, 27, 30, 17, 13, 8, 1, 5], th = 23, r = E.shuffle([...Array(32).keys()].filter(c => !me.includes(c) && c !== th)), h2 = [th, ...r.filter(c => c >> 3 !== 3).slice(0, 7)], q = r.filter(c => !h2.includes(c));
+    Object.assign(G, { hands: [me, q.slice(0, 8), h2, q.slice(8)], ph: 'play', con: { t: 4, s: 0, m: 1 }, dealer: 3, turn: 0, bids: [{ s: 0, b: 4 }, { s: 1, b: 'p' }, { s: 2, b: 'p' }, { s: 3, b: 'p' }], deck: [], decl: [[], [], [], []] });
+    E.play(G, 0, 31); E.play(G, 1, E.legal(G.hands[1], G.trick, 4, 1)[0]); E.play(G, 2, th); E.play(G, 3, E.legal(G.hands[3], G.trick, 4, 3)[0]); E.collect(G);
+    const x = Bot.chooseCard(G, 0, 'mid'); assert.ok(Bot.why(G, 0, 17).includes('иска да му я играеш')); n++; if (x === 17 || x === 27) good++;
+  }
+  assert.ok(good > 30, 'поисканата боя или своя сигурна: ' + good + ' от 40');
+});
