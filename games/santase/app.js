@@ -253,10 +253,10 @@
     n.connect(audio.destination); n.start(audio.currentTime + at, Math.max(0, c[0] - .01), c[1] + .08);
   }
   // Обявите на глас: мъж, после жена.
-  const CALL = { m20: [.1, .709], m40: [1.059, .829], f20: [2.237, .744], f40: [3.231, .862] }; let spoken = null;
+  const CALL = { m20: [0.1, 0.539], m40: [0.889, 0.847], f20: [1.986, 0.483], f40: [2.719, 0.887] }; let spoken = null;
   function voice(k) {
     if (!me.sound || !audio || audio.state !== 'running') return;
-    spoken ||= fetch('games/santase/audio/calls.mp3').then(r => r.arrayBuffer()).then(b => audio.decodeAudioData(b)).catch(() => spoken = null);
+    spoken ||= fetch('games/santase/audio/call.mp3').then(r => r.arrayBuffer()).then(b => audio.decodeAudioData(b)).catch(() => spoken = null);
     spoken.then(b => { if (!b || !active) return; const n = audio.createBufferSource(); n.buffer = b; n.connect(audio.destination); n.start(0, CALL[k][0] - .01, CALL[k][1] + .08); });
   }
   function draw() {
@@ -303,7 +303,7 @@
   /** Бързи копчета върху самата игра: едно докосване включва или изключва. */
   const TOG = { sound: '<path d="M4 10v6h4l6 5V5L8 10z"/><path class="w" d="M17.500 9.500a5 5 0 0 1 0 7M20.500 6.500a9.500 9.500 0 0 1 0 13"/>' };
   const tog = (k, name, on, cls = '') => `<button class="tg ${cls}" data-do="${k}" aria-pressed="${!!on}" aria-label="${name}" title="${name}"><svg viewBox="0 0 26 26" aria-hidden="true">${TOG[k]}${on ? '' : '<path class="no" d="M4 4l18 18"/>'}</svg></button>`;
-  const menu = () => open(`<h2>Меню</h2>${view.multi ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn main" data-do="close">Обратно към играта</button><button class="btn" data-do="rules">Правила</button><button class="btn" data-do="pick">Гръб на картите</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button>${host ? '<button class="btn" data-do="reset">Започни отначало</button>' : ''}<button class="btn" data-do="ask">Излез от играта</button>`);
+  const menu = () => open(`<h2>Меню</h2>${view.multi ? `<p>Маса <b>${esc(view.code)}</b></p>` : ''}<button class="btn main" data-do="close">Обратно към играта</button><button class="btn" data-do="rules">Правила</button><button class="btn" data-do="pick">Гръб на картите</button><button class="btn" data-do="sound" aria-pressed="${me.sound}">Звук: ${me.sound ? 'включен' : 'изключен'}</button>${host ? '<button class="btn" data-do="reset">Започни отначало</button>' : ''}<button class="btn" data-do="ask">Излез от играта</button><p class="hint">Гласовете са компютърни.</p>`);
   const pick = () => open(`<h2>Гръб на картите</h2>${backs()}<button class="btn main" data-do="close">Готово</button>`);
   const rules = () => open(`<h2>Правила</h2><p>Играят двама с 24 карти, от деветка до асо. Всеки получава 6 карти, а една се открива: нейната боя е коз. Който пръв събере 66 и каже „Стигат ми“, печели раздаването. Играе се до 11 точки.</p>
     <h3>Сила и стойност</h3><p>Асо (A) 11, десетка 10, поп (K) 4, дама (Q) 3, вале (J) 2, деветка 0. Десетката бие попа.</p>
